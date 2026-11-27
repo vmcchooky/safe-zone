@@ -49,6 +49,11 @@ PR merges to `main`, oldest batch first.
   single-flight claim under one lock.
 
 ### Fixed
+- `core-api` and `dns-resolver` no longer lose SQLite persistence when they
+  start together on a fresh volume. Switching a new database to WAL returns
+  `SQLITE_BUSY` immediately when both processes race it, before `busy_timeout`
+  applies, so the loser used to continue without a session store and admin
+  login returned 503. The WAL PRAGMA now retries for up to five seconds.
 - RFC 8767 serve-stale now works in practice. A normal lookup always calls
   `Get` before the upstream-down path, and `Get` deleted an expired entry on
   the first miss, so the stale window was empty by the time `GetStale` ran.
