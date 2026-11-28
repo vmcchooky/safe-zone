@@ -56,7 +56,7 @@ to `/app/` so every operator reaches the React UI.
 Optional local Redis:
 
 ```bash
-docker run --rm -p 6379:6379 redis:7-alpine
+docker run --rm -p 6379:6379 redis:8-alpine
 $env:SAFE_ZONE_REDIS_ADDR = "localhost:6379"
 ```
 
