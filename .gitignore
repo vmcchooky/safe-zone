@@ -76,6 +76,7 @@ htmlcov/
 .idea/
 .vscode/
 .opencode/
+opencode.json
 .zcode/
 .gemini/
 .claude/
