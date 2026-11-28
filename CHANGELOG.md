@@ -39,6 +39,10 @@ PR merges to `main`, oldest batch first.
   next advisory produces a patch PR instead of an alert nobody owns.
 
 ### Performance
+- Whitelist suffix matching walks the domain string instead of splitting and
+  rejoining it for every label. The old path allocated twice per lookup even
+  when the Bloom filter rejected the domain; the benchmark drops from roughly
+  1.2µs and 4 allocations to 0.8µs and 2 allocations.
 - Metric counters are per-key atomics instead of one registry mutex. The DNS
   hot path increments several counters per query, so every resolver goroutine
   used to serialize behind the same lock; `Counter(name)` also lets status

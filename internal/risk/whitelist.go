@@ -335,25 +335,31 @@ func (w *Whitelist) IsAllowed(ctx context.Context, domain string) bool {
 	// Check exact match and parent domains (e.g. if google.com is allowed then
 	// mail.google.com is too), stopping at the registrable label so a
 	// public-suffix entry can never act as a wildcard.
-	parts := strings.Split(domain, ".")
+	//
+	// Walk the string instead of splitting and rejoining it: this runs on the
+	// DNS hot path, and Split/Join allocated once per label even when the
+	// Bloom filter rejected the first candidate.
 	floor := analysis.RegistrableWalkFloor(domain)
-	for i := 0; i < len(parts) && i <= floor; i++ {
+	candidate := domain
+	for i := 0; i <= floor; i++ {
 		if ctx != nil && ctx.Err() != nil {
 			// The caller gave up; nothing here is worth the walk.
 			return false
 		}
-		candidate := strings.Join(parts[i:], ".")
 		if candidate == "" {
-			continue
+			break
 		}
 		if bloom != nil && !bloom.Test(candidate) {
 			// Filter says no. With no filter loaded there is no cheap negative,
 			// so the exact index has to answer.
-			continue
-		}
-		if containsDomain(exact, candidate) {
+		} else if containsDomain(exact, candidate) {
 			return true
 		}
+		dot := strings.IndexByte(candidate, '.')
+		if dot < 0 {
+			break
+		}
+		candidate = candidate[dot+1:]
 	}
 	return false
 }
