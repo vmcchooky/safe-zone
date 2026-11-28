@@ -313,8 +313,39 @@ jobs:
 
       # Lint, build, the -race suite, the 65% coverage gate, gosec and
       # govulncheck, the frozen decision evaluation, and the research CLI tests.
-      - name: Run Go gates
-        run: mise run ci:go
+      # Split into one step per gate so a slow or stuck gate is identifiable
+      # from the steps UI instead of hiding inside a single 45-minute step
+      # (#282: the aggregate step outlived its 45m budget with no visible
+      # progress). mise run re-executes a task's depends per invocation, so
+      # gates whose depends overlap the bundle only re-run a cached no-op,
+      # and gates that would re-run another gate call the underlying command
+      # directly.
+      - name: Build UI bundle
+        run: mise run ui:bundle
+      - name: Lint
+        run: mise run go:lint
+      - name: Build
+        run: mise run go:build
+      - name: Race tests
+        run: mise run go:test
+      - name: Coverage gate
+        env:
+          SAFE_ZONE_COVER_RUN_TESTS: "0"
+        run: sh ./scripts/ops/coverage.sh
+      - name: Security scans
+        run: |
+          go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.4.0 ./...
+      - name: Decision evaluation
+        run: |
+          go run ./cmd/eval-decision check --corpus internal/eval/testdata/corpus.v2.json --expected internal/eval/testdata/expected.v2.json
+          go run ./cmd/eval-decision check --corpus internal/eval/testdata/contract.v1.json --expected internal/eval/testdata/expected-contract.v1.json
+          go run ./cmd/eval-decision check --corpus internal/eval/testdata/corpus-fpguard.v1.json --expected internal/eval/testdata/expected-fpguard.v1.json
+          go run ./cmd/eval-decision check --corpus internal/eval/testdata/contract-fpguard.v1.json --expected internal/eval/testdata/expected-contract-fpguard.v1.json
+      - name: Research CLI tests
+        run: go test -race ./tools/...
+      - name: Env docs check
+        run: go run ./tools/env-docs-check -repo-root .
 
       # Only the Go gates job saves the cache, and only on main. The UI e2e
       # shards restore the same key read-only: when all four jobs saved it,
