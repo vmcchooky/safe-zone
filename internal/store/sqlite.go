@@ -395,6 +395,48 @@ const telemetryBufferSize = 1000
 const cleanupInterval = 1 * time.Hour
 const whitelistInsertChunkSize = 500
 
+// SQLite result codes that mean "another connection holds a lock". The
+// modernc.org/sqlite driver exposes them through Code() on its error type.
+const (
+	sqliteBusyCode   = 5 // SQLITE_BUSY
+	sqliteLockedCode = 6 // SQLITE_LOCKED
+)
+
+// isSQLiteBusy reports whether err is lock contention that may clear on its
+// own. The interface check avoids importing the driver just for its error
+// type.
+func isSQLiteBusy(err error) bool {
+	var coded interface{ Code() int }
+	if !errors.As(err, &coded) {
+		return false
+	}
+	code := coded.Code()
+	return code == sqliteBusyCode || code == sqliteLockedCode
+}
+
+// execPragma retries a PRAGMA that returns SQLITE_BUSY. busy_timeout covers
+// ordinary statements, but switching a fresh database to WAL returns BUSY
+// immediately when another process is performing the same switch at startup,
+// so the timeout never gets a chance to wait. The retry is bounded to roughly
+// five seconds, matching the busy_timeout used for every other statement.
+func execPragma(db *sql.DB, pragma string) error {
+	const (
+		attempts = 100
+		wait     = 50 * time.Millisecond
+	)
+	var err error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if _, err = db.Exec(pragma); err == nil {
+			return nil
+		}
+		if !isSQLiteBusy(err) || attempt == attempts-1 {
+			return err
+		}
+		time.Sleep(wait)
+	}
+	return err
+}
+
 // New opens a SQLite database at the given path, runs migrations, and starts
 // background goroutines for async telemetry writes and periodic cleanup.
 // If path is empty, returns nil (disabled mode).
@@ -475,8 +517,13 @@ func New(path string, retentionDays int) (*DB, error) {
 	// lock, and when a second connection opens an existing WAL database it can
 	// find that lock held — at which point a busy_timeout set afterwards would
 	// be no help at all. Setting it first means every subsequent statement can
-	// actually wait. The ordering here was the reverse, which is why opening a
-	// second handle on the same file could fail with SQLITE_BUSY.
+	// actually wait.
+	//
+	// The ordering alone is not enough for journal_mode itself: SQLite returns
+	// SQLITE_BUSY immediately when two processes race the WAL switch at first
+	// startup, before the busy handler runs. execPragma retries that PRAGMA for
+	// up to five seconds so the loser waits for the winner instead of losing
+	// persistence for the process lifetime.
 	pragmas := []string{
 		"PRAGMA busy_timeout=5000",
 		"PRAGMA journal_mode=WAL",
@@ -490,7 +537,7 @@ func New(path string, retentionDays int) (*DB, error) {
 		"PRAGMA auto_vacuum=INCREMENTAL",
 	}
 	for _, pragma := range pragmas {
-		if _, err := sqlDB.Exec(pragma); err != nil {
+		if err := execPragma(sqlDB, pragma); err != nil {
 			_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
 			return nil, fmt.Errorf("exec %s: %w", pragma, err)
 		}
