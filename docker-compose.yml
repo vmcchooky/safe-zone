@@ -22,7 +22,7 @@ services:
         max-file: "${SAFE_ZONE_DOCKER_LOG_MAX_FILE:-5}"
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     # Threat-feed/status keys intentionally have no key TTL. Restrict eviction
     # to expiring cache keys so memory pressure cannot remove security state.
     command: redis-server --appendonly yes --maxmemory ${SAFE_ZONE_REDIS_MAXMEMORY:-256mb} --maxmemory-policy ${SAFE_ZONE_REDIS_MAXMEMORY_POLICY:-volatile-lru}

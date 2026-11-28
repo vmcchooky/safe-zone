@@ -3,7 +3,7 @@
 # directives) and Dockerfile (golang: image) must state this same version.
 go = "1.27.4"
 node = "26"
-python = "3.13.14"
+python = "3.13.18"
 golangci-lint = "2.15.0"
 # The security scanners are deliberately NOT installed here. On a runner whose
 # mise cache predates a toolchain bump, `mise install` reuses a `go:` binary
