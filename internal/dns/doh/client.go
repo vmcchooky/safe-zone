@@ -24,12 +24,22 @@ import (
 // disallowed target fails the exchange with an explicit error instead of
 // being followed or returned as success.
 func Exchange(ctx context.Context, client *http.Client, upstreamURL string, wire []byte) ([]byte, error) {
-	parsed, err := netguard.ValidateURL(upstreamURL, false)
-	if err != nil {
-		return nil, fmt.Errorf("blocked upstream DoH URL: %w", err)
-	}
-	if _, err := netguard.ResolveAllowedIPs(ctx, parsed.Hostname(), false); err != nil {
-		return nil, fmt.Errorf("blocked upstream DoH host: %w", err)
+	return exchange(ctx, client, upstreamURL, wire, false)
+}
+
+// exchange skips the pre-flight URL/DNS validation when skipPreflight is
+// set (the pool validated this endpoint moments ago). The guarded dial
+// still re-resolves and checks every connection, so skipping the
+// pre-flight does not weaken rebinding protection.
+func exchange(ctx context.Context, client *http.Client, upstreamURL string, wire []byte, skipPreflight bool) ([]byte, error) {
+	if !skipPreflight {
+		parsed, err := netguard.ValidateURL(upstreamURL, false)
+		if err != nil {
+			return nil, fmt.Errorf("blocked upstream DoH URL: %w", err)
+		}
+		if _, err := netguard.ResolveAllowedIPs(ctx, parsed.Hostname(), false); err != nil {
+			return nil, fmt.Errorf("blocked upstream DoH host: %w", err)
+		}
 	}
 	if client == nil {
 		// Pre-flight validation has passed for a public URL here, but the

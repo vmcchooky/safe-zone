@@ -155,6 +155,13 @@ PR merges to `main`, oldest batch first.
   provider HTTP call (the client snapshots its configuration under
   its own locks), and OSINT's in-memory cache read path uses a read
   lock.
+- Upstream DoH endpoints cache a successful outbound validation per
+  hostname for five minutes instead of resolving the hostname again
+  on every cache miss, probe and failover attempt. Only successes are
+  cached, IP literals always take the local check, and the guarded
+  dial still re-resolves and validates every connection, so rebinding
+  protection is unchanged. Single-endpoint pools also skip the
+  endpoint copy/sort in the forward path.
 
 ### Fixed
 - `core-api` and `dns-resolver` no longer lose SQLite persistence when they
