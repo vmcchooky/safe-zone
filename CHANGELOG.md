@@ -20,6 +20,12 @@ PR merges to `main`, oldest batch first.
   tool change starts from a fresh install.
 
 ### Security
+- The Go toolchain moves to 1.27.5 across `mise.toml`, `go.mod`, the
+  `Dockerfile`, and the documented prerequisite, and `golang.org/x/net`
+  moves to v0.64.0 (with `x/crypto` v0.60.0). `govulncheck` flagged five
+  standard-library vulnerabilities fixed in Go 1.27.5 and `x/net`
+  findings fixed in v0.64.0. The root npm audit likewise picks up the
+  patched `ws` (GHSA-37g9-w4hg-h9qr) via `npm audit fix`.
 - The Go toolchain moves to 1.26.11 across `mise.toml`, `go.mod`, the
   `Dockerfile`, and the documented prerequisite. `govulncheck` flagged
   GO-2026-6859 (HTTP/1 server crash from a `MaxBytesReader` header race in
