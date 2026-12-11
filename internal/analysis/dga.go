@@ -14,7 +14,38 @@ import "strings"
 // statistics) to 1 (every adjacent letter pair is a common English bigram).
 // Digit and hyphen boundaries count as irregular pairs, so embedded digits
 // keep the ratio low.
+// englishBigramTable mirrors englishBigrams for the ASCII path below.
+var englishBigramTable = func() (table [26][26]bool) {
+	for pair := range englishBigrams {
+		if len(pair) == 2 && pair[0] >= 'a' && pair[0] <= 'z' && pair[1] >= 'a' && pair[1] <= 'z' {
+			table[pair[0]-'a'][pair[1]-'a'] = true
+		}
+	}
+	return table
+}()
+
 func englishBigramRatio(label string) float64 {
+	// ASCII path: same letter/digit sequence, counted without allocating.
+	if isASCIIString(label) {
+		seqLen := 0
+		common := 0
+		var prev byte
+		for i := 0; i < len(label); i++ {
+			c := lowerASCIIByte(label[i])
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
+				continue
+			}
+			if seqLen > 0 && prev >= 'a' && prev <= 'z' && c >= 'a' && c <= 'z' && englishBigramTable[prev-'a'][c-'a'] {
+				common++
+			}
+			prev = c
+			seqLen++
+		}
+		if seqLen < 2 {
+			return 1
+		}
+		return float64(common) / float64(seqLen-1)
+	}
 	// Treat every digit as its own symbol in the sequence, so digit-letter
 	// boundaries count as irregular pairs like any unmatched letter pair.
 	seq := make([]rune, 0, len(label))
@@ -60,14 +91,14 @@ func isDGASuspected(mainLabel string, entropyThreshold float64) bool {
 		return false
 	}
 	entropy := ShannonEntropy(mainLabel)
-	ratio := englishBigramRatio(mainLabel)
+	// Ratio only gates the branches below; compute it there, not always.
 	if entropy > entropyThreshold {
-		return ratio < dgaIrregularBigramRatio
+		return englishBigramRatio(mainLabel) < dgaIrregularBigramRatio
 	}
 	if entropy > entropyThreshold*dgaSoftEntropyFactor {
 		// Wildly irregular pairs plus near-threshold entropy: catch DGAs with
 		// small character alphabets whose frequency entropy stays low.
-		return ratio < dgaIrregularBigramRatio/2
+		return englishBigramRatio(mainLabel) < dgaIrregularBigramRatio/2
 	}
 	return false
 }

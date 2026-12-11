@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/idna"
 )
@@ -283,8 +284,216 @@ var runeSlicePool = sync.Pool{
 	},
 }
 
+// isASCIIString: ASCII bytes are their own runes, so byte DP equals rune DP.
+func isASCIIString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+func lowerASCIIByte(c byte) byte {
+	if c >= 'A' && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+	return c
+}
+
+// keyboardAdjacencyTable mirrors keyboardAdjacency ([128][128]bool: a
+// uint64 mask cannot hold bits >= 64).
+var keyboardAdjacencyTable = func() (table [128][128]bool) {
+	for c, adj := range keyboardAdjacency {
+		for _, n := range adj {
+			if c < 128 && n < 128 {
+				table[byte(c)][byte(n)] = true
+			}
+		}
+	}
+	return table
+}()
+
+func weightedSubstitutionCostASCII(a, b byte) float64 {
+	if a == b {
+		return 0
+	}
+	la, lb := lowerASCIIByte(a), lowerASCIIByte(b)
+	if keyboardAdjacencyTable[la][lb] || keyboardAdjacencyTable[lb][la] {
+		return 0.5
+	}
+	return 1
+}
+
+func levenshteinASCII(s1, s2 string) int {
+	len1, len2 := len(s1), len(s2)
+	if len1 == 0 {
+		return len2
+	}
+	if len2 == 0 {
+		return len1
+	}
+	ptr := intSlicePool.Get().(*[]int)
+	column := *ptr
+	if cap(column) < len1+1 {
+		column = make([]int, len1+1)
+	} else {
+		column = column[:len1+1]
+	}
+	defer func() {
+		*ptr = column
+		intSlicePool.Put(ptr)
+	}()
+	for y := 1; y <= len1; y++ {
+		column[y] = y
+	}
+	for x := 1; x <= len2; x++ {
+		column[0] = x
+		lastkey := x - 1
+		for y := 1; y <= len1; y++ {
+			oldkey := column[y]
+			incr := 0
+			if s1[y-1] != s2[x-1] {
+				incr = 1
+			}
+			column[y] = minInt(column[y]+1, column[y-1]+1, lastkey+incr)
+			lastkey = oldkey
+		}
+	}
+	return column[len1]
+}
+
+func levenshteinASCIICapped(s1, s2 string, limit int) int {
+	len1, len2 := len(s1), len(s2)
+	if len1 == 0 {
+		return len2
+	}
+	if len2 == 0 {
+		return len1
+	}
+	ptr := intSlicePool.Get().(*[]int)
+	column := *ptr
+	if cap(column) < len1+1 {
+		column = make([]int, len1+1)
+	} else {
+		column = column[:len1+1]
+	}
+	defer func() {
+		*ptr = column
+		intSlicePool.Put(ptr)
+	}()
+	for y := 1; y <= len1; y++ {
+		column[y] = y
+	}
+	for x := 1; x <= len2; x++ {
+		column[0] = x
+		lastkey := x - 1
+		rowMin := x
+		for y := 1; y <= len1; y++ {
+			oldkey := column[y]
+			incr := 0
+			if s1[y-1] != s2[x-1] {
+				incr = 1
+			}
+			column[y] = minInt(column[y]+1, column[y-1]+1, lastkey+incr)
+			if column[y] < rowMin {
+				rowMin = column[y]
+			}
+			lastkey = oldkey
+		}
+		if rowMin > limit {
+			return limit + 1
+		}
+	}
+	if column[len1] > limit {
+		return limit + 1
+	}
+	return column[len1]
+}
+
+func weightedLevenshteinASCII(s1, s2 string) float64 {
+	len1, len2 := len(s1), len(s2)
+	if len1 == 0 {
+		return float64(len2)
+	}
+	if len2 == 0 {
+		return float64(len1)
+	}
+	ptr := floatSlicePool.Get().(*[]float64)
+	dp := *ptr
+	if cap(dp) < len1+1 {
+		dp = make([]float64, len1+1)
+	} else {
+		dp = dp[:len1+1]
+	}
+	defer func() {
+		*ptr = dp
+		floatSlicePool.Put(ptr)
+	}()
+	for y := 1; y <= len1; y++ {
+		dp[y] = float64(y)
+	}
+	for x := 1; x <= len2; x++ {
+		dp[0] = float64(x)
+		lastkey := float64(x - 1)
+		for y := 1; y <= len1; y++ {
+			oldkey := dp[y]
+			dp[y] = minFloat(dp[y]+1.0, dp[y-1]+1.0, lastkey+weightedSubstitutionCostASCII(s1[y-1], s2[x-1]))
+			lastkey = oldkey
+		}
+	}
+	return dp[len1]
+}
+
+func weightedLevenshteinASCIICapped(s1, s2 string, limit float64) float64 {
+	len1, len2 := len(s1), len(s2)
+	if len1 == 0 {
+		return float64(len2)
+	}
+	if len2 == 0 {
+		return float64(len1)
+	}
+	ptr := floatSlicePool.Get().(*[]float64)
+	dp := *ptr
+	if cap(dp) < len1+1 {
+		dp = make([]float64, len1+1)
+	} else {
+		dp = dp[:len1+1]
+	}
+	defer func() {
+		*ptr = dp
+		floatSlicePool.Put(ptr)
+	}()
+	for y := 1; y <= len1; y++ {
+		dp[y] = float64(y)
+	}
+	for x := 1; x <= len2; x++ {
+		dp[0] = float64(x)
+		lastkey := float64(x - 1)
+		rowMin := float64(x)
+		for y := 1; y <= len1; y++ {
+			oldkey := dp[y]
+			dp[y] = minFloat(dp[y]+1.0, dp[y-1]+1.0, lastkey+weightedSubstitutionCostASCII(s1[y-1], s2[x-1]))
+			if dp[y] < rowMin {
+				rowMin = dp[y]
+			}
+			lastkey = oldkey
+		}
+		if rowMin > limit {
+			return limit + 1.0
+		}
+	}
+	if dp[len1] > limit {
+		return limit + 1.0
+	}
+	return dp[len1]
+}
+
 // LevenshteinDistance calculates the minimum edit distance between two strings using runes.
 func LevenshteinDistance(s1, s2 string) int {
+	if isASCIIString(s1) && isASCIIString(s2) {
+		return levenshteinASCII(s1, s2)
+	}
 	r1, r2 := []rune(s1), []rune(s2)
 	len1, len2 := len(r1), len(r2)
 
@@ -334,6 +543,16 @@ func LevenshteinDistance(s1, s2 string) int {
 // pass cap >= maxDist; the result is then interchangeable with
 // LevenshteinDistance for that comparison.
 func LevenshteinDistanceCapped(s1, s2 string, limit int) int {
+	// Distance >= |Δlen|; a larger gap already exceeds the cap.
+	if isASCIIString(s1) && isASCIIString(s2) {
+		if absInt(len(s1)-len(s2)) > limit {
+			return limit + 1
+		}
+		return levenshteinASCIICapped(s1, s2, limit)
+	}
+	if absInt(utf8.RuneCountInString(s1)-utf8.RuneCountInString(s2)) > limit {
+		return limit + 1
+	}
 	r1, r2 := []rune(s1), []rune(s2)
 	len1, len2 := len(r1), len(r2)
 
@@ -402,6 +621,23 @@ func minInt(a, b, c int) int {
 func ShannonEntropy(s string) float64 {
 	if len(s) == 0 {
 		return 0
+	}
+	// Denominator stays the byte length, as in the map version below.
+	if isASCIIString(s) {
+		var frequencies [128]int
+		for i := 0; i < len(s); i++ {
+			frequencies[s[i]]++
+		}
+		entropy := 0.0
+		length := float64(len(s))
+		for _, count := range frequencies {
+			if count == 0 {
+				continue
+			}
+			p := float64(count) / length
+			entropy -= p * math.Log2(p)
+		}
+		return entropy
 	}
 	frequencies := make(map[rune]int)
 	for _, r := range s {
@@ -489,12 +725,41 @@ func buildTR39Confusables() map[rune]rune {
 	return m
 }
 
+// skeletonChanges mirrors the mapping loops (TR39 wins when extended).
+// Invalid UTF-8 counts as a change: []rune would replace it with U+FFFD.
+func skeletonChanges(s string, extended bool) bool {
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			return true
+		}
+		if extended {
+			if mapped, ok := tr39Confusables[r]; ok {
+				if mapped != r {
+					return true
+				}
+				i += size
+				continue
+			}
+		}
+		if mapped, ok := homoglyphMap[r]; ok && mapped != r {
+			return true
+		}
+		i += size
+	}
+	return false
+}
+
 // ToSkeletonExtended maps Unicode confusables (Unicode TR39) plus the v1
 // homoglyph set into their ASCII skeletons. TR39 entries win where both
 // tables define a mapping. Only the lexical brand-spoof path uses this —
 // the ML feature path must keep calling ToSkeleton so frozen feature
 // values stay stable.
 func ToSkeletonExtended(s string) string {
+	// No-op fast path: most inputs (plain ASCII domains) map to themselves.
+	if !skeletonChanges(s, true) {
+		return s
+	}
 	runes := []rune(s)
 	n := len(runes)
 
@@ -594,17 +859,17 @@ func IsTrustedInfraSuffix(domain string) bool {
 //     2026-09-20 + single-app-session co-resolution with acs-m.lazada.sg
 //     in VPS telemetry 2026-09-18/20. Kills the keyword fire on Lazada's
 //     own regional domain and the dist-2 typosquat fire on its CDN.
-func officialDomainAliases() map[string][]string {
-	return map[string][]string{
-		"lazada": {"lazada.sg", "lazcdn.com"},
-	}
+//
+// officialDomainAliasesMap is a compile-time constant. Read-only.
+var officialDomainAliasesMap = map[string][]string{
+	"lazada": {"lazada.sg", "lazcdn.com"},
 }
 
 // isOfficialAlias reports whether rootDomain is a listed owned alias of
 // the brand, independent of the brand record source (seed, detection
 // extras, or operator store): ownership facts outlive record provenance.
 func isOfficialAlias(brandName, rootDomain string) bool {
-	aliases, ok := officialDomainAliases()[strings.ToLower(strings.TrimSpace(brandName))]
+	aliases, ok := officialDomainAliasesMap[strings.ToLower(strings.TrimSpace(brandName))]
 	if !ok {
 		return false
 	}
@@ -821,6 +1086,9 @@ func IsSharedServingHost(host string) bool {
 
 // ToSkeleton normalizes homoglyphs in a string into Latin equivalents.
 func ToSkeleton(s string) string {
+	if !skeletonChanges(s, false) {
+		return s
+	}
 	runes := []rune(s)
 	n := len(runes)
 
@@ -847,6 +1115,9 @@ func ToSkeleton(s string) string {
 
 // WeightedLevenshteinDistance calculates edit distance where keyboard adjacent errors cost 0.5.
 func WeightedLevenshteinDistance(s1, s2 string) float64 {
+	if isASCIIString(s1) && isASCIIString(s2) {
+		return weightedLevenshteinASCII(s1, s2)
+	}
 	r1, r2 := []rune(s1), []rune(s2)
 	len1, len2 := len(r1), len(r2)
 
@@ -903,6 +1174,16 @@ func WeightedLevenshteinDistance(s1, s2 string) float64 {
 // LevenshteinDistanceCapped: exact result at or below cap, cap+1.0 above.
 // Callers comparing against a threshold must pass cap >= that threshold.
 func WeightedLevenshteinDistanceCapped(s1, s2 string, limit float64) float64 {
+	// Weighted distance >= |Δlen| (insert/delete cost 1, substitution >= 0).
+	if isASCIIString(s1) && isASCIIString(s2) {
+		if float64(absInt(len(s1)-len(s2))) > limit {
+			return limit + 1.0
+		}
+		return weightedLevenshteinASCIICapped(s1, s2, limit)
+	}
+	if float64(absInt(utf8.RuneCountInString(s1)-utf8.RuneCountInString(s2))) > limit {
+		return limit + 1.0
+	}
 	r1, r2 := []rune(s1), []rune(s2)
 	len1, len2 := len(r1), len(r2)
 
@@ -1069,6 +1350,17 @@ func cloneBrands(brands []Brand) []Brand {
 	return cloned
 }
 
+// hasLabelSuffix is domain == suffix || HasSuffix(domain, "."+suffix), alloc-free.
+func hasLabelSuffix(domain, suffix string) bool {
+	if domain == suffix {
+		return true
+	}
+	if len(domain) <= len(suffix) {
+		return false
+	}
+	return domain[len(domain)-len(suffix)-1] == '.' && strings.HasSuffix(domain, suffix)
+}
+
 // IsTrustedBrandSuffix reports whether a domain is an official trusted brand
 // domain or a subdomain beneath one of its official or alternative domains.
 func IsTrustedBrandSuffix(domain string, brands []Brand) bool {
@@ -1079,11 +1371,11 @@ func IsTrustedBrandSuffix(domain string, brands []Brand) bool {
 	for _, brand := range brands {
 		brand = normalizeBrandRecord(brand)
 		official := brand.OfficialDomain
-		if official != "" && (domain == official || strings.HasSuffix(domain, "."+official)) {
+		if official != "" && hasLabelSuffix(domain, official) {
 			return true
 		}
 		for _, alt := range brand.AltDomains {
-			if domain == alt || strings.HasSuffix(domain, "."+alt) {
+			if hasLabelSuffix(domain, alt) {
 				return true
 			}
 		}
@@ -1106,10 +1398,13 @@ func CheckBrandSpoofingWithBrands(domain string, brandSpoofingScore int, brands 
 		brands = DetectionBrands(DefaultTrustedBrands())
 	}
 
-	// 0. Decode Punycode (IDN) to Unicode to handle homoglyphs
-	unicodeDomain, err := idna.ToUnicode(domain)
-	if err != nil {
-		unicodeDomain = domain
+	// 0. Decode Punycode to Unicode. ASCII without xn-- is already Unicode
+	// form (ToUnicode identity; its error fallback is the input itself).
+	unicodeDomain := domain
+	if !isASCIIString(domain) || strings.Contains(domain, "xn--") {
+		if decoded, err := idna.ToUnicode(domain); err == nil {
+			unicodeDomain = decoded
+		}
 	}
 
 	rootDomain := getRootDomain(domain)
@@ -1140,6 +1435,15 @@ func CheckBrandSpoofingWithBrands(domain string, brandSpoofingScore int, brands 
 	// cdnInfra marks delegations beneath shared infrastructure: fuzzy
 	// brand similarity there is advisory (see cdnInfraAdvisoryPenalty).
 	cdnInfra := IsCDNRoot(rootDomain)
+
+	// Loop-invariant across brands; computed once.
+	keywordExemptRoot := isBrandKeywordExemptRoot(rootDomain)
+	mainLabelLower, mainLabelParts := suspiciousLabelParts(getMainLabel(rootDomain))
+	skeletonMainLabelLower, skeletonMainLabelParts := suspiciousLabelParts(getMainLabel(skeletonRootDomain))
+	rootPartsCount := len(rootParts)
+	if rootPartsCount == 0 {
+		rootPartsCount = 2
+	}
 
 	for _, brand := range brands {
 		brand = normalizeBrandRecord(brand)
@@ -1239,8 +1543,8 @@ func CheckBrandSpoofingWithBrands(domain string, brandSpoofingScore int, brands 
 		// 3. Suspicious Brand Keyword Mention. Skipped when the root itself
 		// is known infrastructure whose name embeds the brand
 		// (amazonaws.com, googleadservices.com).
-		if !isBrandKeywordExemptRoot(rootDomain) &&
-			(isSuspiciousLabel(getMainLabel(rootDomain), brand.Name) || isSuspiciousLabel(getMainLabel(skeletonRootDomain), brand.Name)) {
+		if !keywordExemptRoot &&
+			(matchesSuspiciousLabel(mainLabelLower, mainLabelParts, brand.Name) || matchesSuspiciousLabel(skeletonMainLabelLower, skeletonMainLabelParts, brand.Name)) {
 			penalty := brandSpoofingScore
 			if suspiciousTLDs[tld] {
 				penalty += 20
@@ -1255,12 +1559,6 @@ func CheckBrandSpoofingWithBrands(domain string, brandSpoofingScore int, brands 
 				skLabel = skeletonLabels[i]
 			} else {
 				skLabel = label
-			}
-
-			rootPartsCount := 2
-			rootParts := strings.Split(rootDomain, ".")
-			if len(rootParts) > 0 {
-				rootPartsCount = len(rootParts)
 			}
 
 			if i < len(labels)-rootPartsCount {
@@ -1293,15 +1591,18 @@ func isVietnamGovernmentRoot(rootDomain string) bool {
 	return rootDomain == "gov.vn" || strings.HasSuffix(rootDomain, ".gov.vn")
 }
 
-// isSuspiciousLabel checks if a label suspiciously uses a brand name,
-// preventing false positives for short brand names like "shb" matching "dashboard".
-func isSuspiciousLabel(label, brandName string) bool {
-	label = strings.ToLower(label)
-	brandName = strings.ToLower(brandName)
-	if label == brandName {
+// suspiciousLabelParts returns the lowered label and its hyphen parts.
+func suspiciousLabelParts(label string) (string, []string) {
+	lower := strings.ToLower(label)
+	return lower, strings.Split(lower, "-")
+}
+
+// matchesSuspiciousLabel: exact, hyphen-part, or substring (brand len >= 6).
+// brandName must be normalized lowercase (the spoof loop ensures this).
+func matchesSuspiciousLabel(lower string, parts []string, brandName string) bool {
+	if lower == brandName {
 		return true
 	}
-	parts := strings.Split(label, "-")
 	for _, p := range parts {
 		if p == brandName {
 			return true
@@ -1310,5 +1611,5 @@ func isSuspiciousLabel(label, brandName string) bool {
 	if len(brandName) < 6 {
 		return false
 	}
-	return strings.Contains(label, brandName)
+	return strings.Contains(lower, brandName)
 }

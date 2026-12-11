@@ -1,7 +1,6 @@
 package risk
 
 import (
-	"hash/fnv"
 	"math"
 )
 
@@ -46,11 +45,17 @@ func NewBloomFilter(n int, p float64) *BloomFilter {
 }
 
 // hash generates two 32-bit hashes from a single 64-bit FNV-1a hash
-// using Kirsch-Mitzenmacher optimization.
+// using Kirsch-Mitzenmacher optimization (inline, bit-identical to hash/fnv).
 func (bf *BloomFilter) hash(data string) (uint32, uint32) {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(data))
-	sum := h.Sum64()
+	const (
+		offsetBasis64 = 14695981039346656037
+		prime64       = 1099511628211
+	)
+	sum := uint64(offsetBasis64)
+	for i := 0; i < len(data); i++ {
+		sum ^= uint64(data[i])
+		sum *= prime64
+	}
 	h1 := uint32(sum & 0xffffffff)
 	h2 := uint32(sum >> 32)
 	return h1, h2

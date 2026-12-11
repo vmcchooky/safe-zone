@@ -33,7 +33,8 @@ func (e *FeedEngine) feedResult(ctx context.Context, domain string, brands []ana
 	// root. Redis errors stay fail-open, as before.
 	// PR-08b/M7 shadow: the returned scope is observability only and never
 	// gates the verdict.
-	exactHit, err := e.matchExactThreatFeed(ctx, domain)
+	candidates := ThreatFeedCandidates(domain)
+	exactHit, err := e.matchExactThreatFeedCandidates(ctx, candidates)
 	if err != nil {
 		if !errors.Is(err, cache.ErrDisabled) {
 			e.noteFeedLookupErr()
@@ -62,7 +63,7 @@ func (e *FeedEngine) feedResult(ctx context.Context, domain string, brands []ana
 		return analysis.Result{}, FeedScope{TrustBypassed: true}
 	}
 
-	candidate, err := e.matchParentCandidate(ctx, domain)
+	candidate, err := e.matchParentThreatFeedCandidates(ctx, candidates)
 	if err != nil {
 		if !errors.Is(err, cache.ErrDisabled) {
 			e.noteFeedLookupErr()
@@ -136,7 +137,8 @@ func isSharedFeedApex(host string) bool {
 	if analysis.IsSharedServingHost(h) {
 		return true
 	}
-	return h == whois.RegisteredDomain(h) && analysis.IsSharedHostingRoot(h)
+	// Pure checks, cheap one first (RegisteredDomain splits/joins).
+	return analysis.IsSharedHostingRoot(h) && h == whois.RegisteredDomain(h)
 }
 
 // matchExactThreatFeed reports whether the exact domain itself is a live
@@ -146,7 +148,13 @@ func (e *FeedEngine) matchExactThreatFeed(parent context.Context, domain string)
 	if e == nil {
 		return false, cache.ErrDisabled
 	}
-	candidates := ThreatFeedCandidates(domain)
+	return e.matchExactThreatFeedCandidates(parent, ThreatFeedCandidates(domain))
+}
+
+func (e *FeedEngine) matchExactThreatFeedCandidates(parent context.Context, candidates []string) (bool, error) {
+	if e == nil {
+		return false, cache.ErrDisabled
+	}
 	if len(candidates) == 0 {
 		return false, nil
 	}
@@ -164,7 +172,14 @@ func (e *FeedEngine) matchParentCandidate(parent context.Context, domain string)
 	if e == nil {
 		return "", cache.ErrDisabled
 	}
-	candidates := ThreatFeedCandidates(domain)
+	return e.matchParentThreatFeedCandidates(parent, ThreatFeedCandidates(domain))
+}
+
+// candidates is consumed in place below; do not reuse it after this call.
+func (e *FeedEngine) matchParentThreatFeedCandidates(parent context.Context, candidates []string) (string, error) {
+	if e == nil {
+		return "", cache.ErrDisabled
+	}
 	if len(candidates) <= 1 {
 		return "", nil
 	}
@@ -227,13 +242,18 @@ func (e *FeedEngine) matchAnyThreatFeedCandidate(parent context.Context, candida
 // protection (whitelist) or override the pipeline (override). Do not add a
 // registrable-label floor here without re-reading those three functions.
 func ThreatFeedCandidates(domain string) []string {
-	parts := strings.Split(domain, ".")
-	candidates := make([]string, 0, len(parts))
-	for i := 0; i < len(parts); i++ {
-		candidate := strings.Join(parts[i:], ".")
-		if candidate != "" {
+	// Substring suffixes via dot-scan; empty suffix after trailing dot skipped.
+	candidates := make([]string, 0, strings.Count(domain, ".")+1)
+	start := 0
+	for {
+		if candidate := domain[start:]; candidate != "" {
 			candidates = append(candidates, candidate)
 		}
+		dot := strings.IndexByte(domain[start:], '.')
+		if dot < 0 {
+			break
+		}
+		start += dot + 1
 	}
 
 	return candidates

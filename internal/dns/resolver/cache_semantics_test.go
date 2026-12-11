@@ -101,6 +101,25 @@ func BenchmarkResponseCacheHit(b *testing.B) {
 	}
 }
 
+// HitParallel: hits copy outside the cache mutex.
+func BenchmarkResponseCacheHitParallel(b *testing.B) {
+	now := time.Unix(1_700_000_000, 0)
+	cache := newResponseCache(4096, DNSCacheMaxTTLSeconds, func() time.Time { return now })
+	query := cacheTestQuery(1, "example.com")
+	cache.Put(query, cacheTestAResponse(query, 300))
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if _, ok := cache.Get(query); !ok {
+				b.Error("expected hit")
+				return
+			}
+		}
+	})
+}
+
 func BenchmarkResponseCacheMiss(b *testing.B) {
 	now := time.Unix(1_700_000_000, 0)
 	cache := newResponseCache(4096, DNSCacheMaxTTLSeconds, func() time.Time { return now })

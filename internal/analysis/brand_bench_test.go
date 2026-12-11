@@ -24,3 +24,38 @@ func BenchmarkToSkeleton(b *testing.B) {
 		ToSkeleton(s)
 	}
 }
+
+func BenchmarkLevenshteinDistanceCappedASCII(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		LevenshteinDistanceCapped("goofle", "google", 2)
+	}
+}
+
+func BenchmarkWeightedLevenshteinDistanceCappedASCII(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		WeightedLevenshteinDistanceCapped("faceb00k", "facebook", 1.5)
+	}
+}
+
+func BenchmarkToSkeletonASCII(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		ToSkeleton("secure-login-wallet-example.com")
+	}
+}
+
+func BenchmarkShannonEntropyASCII(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		ShannonEntropy("xkcdjqpvzqmw")
+	}
+}
+
+func BenchmarkEnglishBigramRatioASCII(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		englishBigramRatio("xkcdjqpvzqmw")
+	}
+}

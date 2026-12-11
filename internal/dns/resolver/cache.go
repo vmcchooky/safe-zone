@@ -133,24 +133,65 @@ func (c *ResponseCache) Get(query *dns.Msg) (*dns.Msg, bool) {
 // is false for a query that can never be cached (so it must not be counted as
 // a miss), and the third reports whether an entry was actually served.
 func (c *ResponseCache) Lookup(query *dns.Msg) (*dns.Msg, bool, bool) {
+	response, cacheable, hit, _ := c.lookup(query, false)
+	return response, cacheable, hit
+}
+
+// LookupWithRefreshClaim is Lookup plus an atomic refresh-ahead claim.
+// A claimed slot MUST be released with EndRefresh if not launched.
+func (c *ResponseCache) LookupWithRefreshClaim(query *dns.Msg) (*dns.Msg, bool, bool, bool) {
+	return c.lookup(query, true)
+}
+
+func (c *ResponseCache) lookup(query *dns.Msg, claimRefresh bool) (*dns.Msg, bool, bool, bool) {
 	if c == nil || c.maxEntries <= 0 {
-		return nil, false, false
+		return nil, false, false, false
 	}
 	key, ok := responseCacheKeyFor(query)
 	if !ok {
-		return nil, false, false
+		return nil, false, false, false
 	}
 
+	message, cachedName, ageSeconds, hit := c.snapshotHit(key)
+	if !hit {
+		return nil, true, false, false
+	}
+
+	// Copy outside the lock: published messages are never mutated in place
+	// (Put swaps the pointer for a fresh copy).
+	response := message.Copy()
+	response.Id = query.Id
+	response.Question[0].Name = query.Question[0].Name
+	for _, section := range [][]dns.RR{response.Answer, response.Ns, response.Extra} {
+		for _, rr := range section {
+			// A 0x20 client expects its own spelling in the reply, while the
+			// upstream answer was stored with the first caller's spelling.
+			if strings.EqualFold(rr.Header().Name, cachedName) {
+				rr.Header().Name = query.Question[0].Name
+			}
+			ageRecordTTL(rr, ageSeconds)
+		}
+	}
+
+	refreshClaimed := false
+	if claimRefresh {
+		refreshClaimed = c.claimRefreshIfDue(key)
+	}
+	return response, true, true, refreshClaimed
+}
+
+// snapshotHit counts and promotes a fresh hit and returns its published
+// message for copying outside the lock.
+func (c *ResponseCache) snapshotHit(key responseCacheKey) (*dns.Msg, string, uint32, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	element, ok := c.entries[key]
 	if !ok {
-		return nil, true, false
+		return nil, "", 0, false
 	}
 	entry := element.Value.(*responseCacheEntry)
-	now := c.now()
-	age := now.Sub(entry.storedAt)
+	age := c.now().Sub(entry.storedAt)
 	if age < 0 {
 		age = 0
 	}
@@ -164,27 +205,26 @@ func (c *ResponseCache) Lookup(query *dns.Msg) (*dns.Msg, bool, bool) {
 			c.lru.Remove(element)
 			delete(c.entries, key)
 		}
-		return nil, true, false
+		return nil, "", 0, false
 	}
 	entry.hits++
 	c.lru.MoveToFront(element)
+	return entry.message, entry.message.Question[0].Name, uint32(age / time.Second), true
+}
 
-	response := entry.message.Copy()
-	response.Id = query.Id
-	cachedName := entry.message.Question[0].Name
-	response.Question[0].Name = query.Question[0].Name
-	ageSeconds := uint32(age / time.Second)
-	for _, section := range [][]dns.RR{response.Answer, response.Ns, response.Extra} {
-		for _, rr := range section {
-			// A 0x20 client expects its own spelling in the reply, while the
-			// upstream answer was stored with the first caller's spelling.
-			if strings.EqualFold(rr.Header().Name, cachedName) {
-				rr.Header().Name = query.Question[0].Name
-			}
-			ageRecordTTL(rr, ageSeconds)
-		}
+func (c *ResponseCache) claimRefreshIfDue(key responseCacheKey) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	element, ok := c.entries[key]
+	if !ok || c.refreshing[key] {
+		return false
 	}
-	return response, true, true
+	if !refreshDue(element.Value.(*responseCacheEntry), c.now()) {
+		return false
+	}
+	c.refreshing[key] = true
+	return true
 }
 
 // Put stores a copy of response. It returns whether the response was stored
@@ -402,26 +442,15 @@ func (c *ResponseCache) GetStale(query *dns.Msg) *dns.Msg {
 		return nil
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	element, ok := c.entries[key]
-	if !ok {
-		return nil
-	}
-	entry := element.Value.(*responseCacheEntry)
-	now := c.now()
-	age := now.Sub(entry.storedAt)
-	if age < 0 {
-		age = 0
-	}
-	if age < time.Duration(entry.ttl)*time.Second || age > time.Duration(entry.ttl)*time.Second+DNSCacheStaleWindow {
+	message := c.snapshotStale(key)
+	if message == nil {
 		return nil
 	}
 
-	response := entry.message.Copy()
+	// Copy outside the lock (see lookup).
+	cachedName := message.Question[0].Name
+	response := message.Copy()
 	response.Id = query.Id
-	cachedName := entry.message.Question[0].Name
 	response.Question[0].Name = query.Question[0].Name
 	for _, section := range [][]dns.RR{response.Answer, response.Ns, response.Extra} {
 		for _, rr := range section {
@@ -441,6 +470,25 @@ func (c *ResponseCache) GetStale(query *dns.Msg) *dns.Msg {
 		}
 	}
 	return response
+}
+
+func (c *ResponseCache) snapshotStale(key responseCacheKey) *dns.Msg {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	element, ok := c.entries[key]
+	if !ok {
+		return nil
+	}
+	entry := element.Value.(*responseCacheEntry)
+	age := c.now().Sub(entry.storedAt)
+	if age < 0 {
+		age = 0
+	}
+	if age < time.Duration(entry.ttl)*time.Second || age > time.Duration(entry.ttl)*time.Second+DNSCacheStaleWindow {
+		return nil
+	}
+	return entry.message
 }
 
 // ShouldRefresh reports whether the entry for query is popular enough and old
