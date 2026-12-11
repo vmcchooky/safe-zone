@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertCircle, Info, CheckCircle2 } from 'lucide-react';
@@ -36,7 +36,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     },
   );
 
-  const showDialog = (options: string | DialogOptions, isConfirm: boolean) => {
+  const showDialog = useCallback((options: string | DialogOptions, isConfirm: boolean) => {
     return new Promise<any>((resolve) => {
       const opts = typeof options === 'string' ? { message: options } : options;
       setConfig({
@@ -50,20 +50,25 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       });
       setIsOpen(true);
     });
-  };
+  }, []);
 
-  const alert = (options: string | DialogOptions) => showDialog(options, false);
-  const confirm = (options: string | DialogOptions) => showDialog(options, true);
+  const alert = useCallback((options: string | DialogOptions) => showDialog(options, false), [showDialog]);
+  const confirm = useCallback((options: string | DialogOptions) => showDialog(options, true), [showDialog]);
 
-  const handleConfirm = () => {
+  const resolveRef = useRef(config.resolve);
+  resolveRef.current = config.resolve;
+
+  const handleConfirm = useCallback(() => {
     setIsOpen(false);
-    config.resolve(true);
-  };
+    resolveRef.current(true);
+  }, []);
 
-  const handleCancel = () => {
+  const handleCancel = useCallback(() => {
     setIsOpen(false);
-    config.resolve(false);
-  };
+    resolveRef.current(false);
+  }, []);
+
+  const contextValue = useMemo<DialogContextType>(() => ({ alert, confirm }), [alert, confirm]);
 
   const getIcon = () => {
     switch (config.type) {
@@ -94,17 +99,17 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <DialogContext.Provider value={{ alert, confirm }}>
+    <DialogContext.Provider value={contextValue}>
       {children}
       <AnimatePresence>
         {isOpen && (
           <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
             <motion.div
-              initial={{ opacity: 0, backdropFilter: 'blur(0px)' }}
-              animate={{ opacity: 1, backdropFilter: 'blur(8px)' }}
-              exit={{ opacity: 0, backdropFilter: 'blur(0px)' }}
-              transition={{ duration: 0.3 }}
-              className="absolute inset-0 bg-slate-900/20"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              className="absolute inset-0 bg-slate-900/20 [backdrop-filter:blur(8px)]"
               onClick={handleCancel}
             />
             <motion.div

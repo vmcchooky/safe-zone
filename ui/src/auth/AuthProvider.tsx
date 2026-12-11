@@ -15,11 +15,9 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-// Single source of truth for the intentional minimum loader display time.
-// It is consumed once per loading sequence — never stacked on top of a
-// caller that already waited. 2.2s keeps the Moody Dog scene transition
-// smooth while the Analysis chunk preloads in parallel.
-const MIN_LOADER_DURATION_MS = 2200;
+// Short floor so a fast session check does not flash the loader for a
+// single frame; consumed once per loading sequence, never stacked.
+const MIN_LOADER_DURATION_MS = 300;
 const backgroundImageURL = `${import.meta.env.BASE_URL}app-background.avif?v=1`;
 
 const minLoaderDelay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -47,21 +45,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // session verification. Static module fetch only — no protected API,
       // never rejects, and not an authorization check of any kind.
       const analysisChunk = preloadAnalysisRoute();
-      const bgImage = preloadBackgroundImage();
+      void preloadBackgroundImage();
       const req = apiFetch<AuthSession>('/v1/auth/session');
       const [nextSession] = await Promise.all([
         req,
         minLoaderDelay(options?.minDelayMs ?? MIN_LOADER_DURATION_MS),
-        bgImage,
       ]);
       if (!nextSession || typeof nextSession !== 'object' || Array.isArray(nextSession)) {
         throw new Error(
           'The Safe Zone API returned an invalid session response. Check the API origin and restart the UI after changing it.',
         );
       }
-      // Keep the single continuous loader until the landing module is ready
-      // to paint, so the overlay never hides and re-shows.
-      await analysisChunk;
+      // Keep the single continuous loader until the landing module is
+      // ready to paint (authenticated landings only), so the overlay
+      // never hides and re-shows.
+      if (nextSession) {
+        await analysisChunk;
+      }
       startTransition(() => {
         setSession(nextSession);
         setError(null);
@@ -98,9 +98,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Preload the Analysis chunk and app background image alongside the auth request
         // and the single intentional minimum loader duration — one wait, one loader chain.
         const analysisChunk = preloadAnalysisRoute();
-        const bgImage = preloadBackgroundImage();
+        void preloadBackgroundImage();
         const req = apiJSON<{ status: string }>('/v1/auth/login', { username, password }, { method: 'POST' });
-        await Promise.all([req, minLoaderDelay(MIN_LOADER_DURATION_MS), analysisChunk, bgImage]);
+        await Promise.all([req, minLoaderDelay(MIN_LOADER_DURATION_MS), analysisChunk]);
         // Session already covered the minimum delay above; verify at the
         // server without stacking a second wait onto the same sequence.
         await refreshSession({ minDelayMs: 0 });

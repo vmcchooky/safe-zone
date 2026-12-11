@@ -8,6 +8,61 @@ import (
 	"testing/fstest"
 )
 
+func TestNewHandlerServesPrecompressedVariants(t *testing.T) {
+	handler := NewHandler(fstest.MapFS{
+		"index.html":          &fstest.MapFile{Data: []byte("<html>spa</html>")},
+		"assets/index.js":     &fstest.MapFile{Data: []byte("console.log('app')")},
+		"assets/index.js.br":  &fstest.MapFile{Data: []byte("brotli-bytes")},
+		"assets/index.js.gz":  &fstest.MapFile{Data: []byte("gzip-bytes")},
+		"assets/index.css":    &fstest.MapFile{Data: []byte("body{}")},
+		"assets/index.css.gz": &fstest.MapFile{Data: []byte("gzip-css")},
+	})
+
+	cases := []struct {
+		name           string
+		path           string
+		acceptEncoding string
+		wantBody       string
+		wantEncoding   string
+	}{
+		{name: "brotli preferred", path: "/app/assets/index.js", acceptEncoding: "gzip, br", wantBody: "brotli-bytes", wantEncoding: "br"},
+		{name: "gzip fallback", path: "/app/assets/index.js", acceptEncoding: "gzip", wantBody: "gzip-bytes", wantEncoding: "gzip"},
+		{name: "css gzip from sibling", path: "/app/assets/index.css", acceptEncoding: "br, gzip", wantBody: "gzip-css", wantEncoding: "gzip"},
+		{name: "no accept-encoding serves raw", path: "/app/assets/index.js", acceptEncoding: "", wantBody: "console.log('app')", wantEncoding: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			if tc.acceptEncoding != "" {
+				req.Header.Set("Accept-Encoding", tc.acceptEncoding)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d", rec.Code)
+			}
+			body, err := io.ReadAll(rec.Body)
+			if err != nil {
+				t.Fatalf("read body: %v", err)
+			}
+			if string(body) != tc.wantBody {
+				t.Fatalf("body = %q, want %q", body, tc.wantBody)
+			}
+			if got := rec.Header().Get("Content-Encoding"); got != tc.wantEncoding {
+				t.Fatalf("Content-Encoding = %q, want %q", got, tc.wantEncoding)
+			}
+			if tc.wantEncoding != "" {
+				if got := rec.Header().Get("Content-Type"); got == "" || got == "application/octet-stream" {
+					t.Fatalf("compressed variant lost its Content-Type: %q", got)
+				}
+				if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
+					t.Fatalf("Vary = %q, want Accept-Encoding", got)
+				}
+			}
+		})
+	}
+}
+
 func TestNewHandlerServesIndexForAppRoutes(t *testing.T) {
 	handler := NewHandler(fstest.MapFS{
 		"index.html":       &fstest.MapFile{Data: []byte("<html>spa</html>")},

@@ -44,8 +44,14 @@ const COMPACT_NUMBER_FORMATTER = new Intl.NumberFormat('en', {
   notation: 'compact',
   maximumFractionDigits: 1,
 });
-const TELEMETRY_SWR_OPTIONS = {
-  refreshInterval: 5000,
+const TELEMETRY_STATS_SWR_OPTIONS = {
+  refreshInterval: 15000,
+  keepPreviousData: true,
+  refreshWhenHidden: false,
+  refreshWhenOffline: false,
+};
+const TELEMETRY_RECENT_SWR_OPTIONS = {
+  refreshInterval: 10000,
   keepPreviousData: true,
   refreshWhenHidden: false,
   refreshWhenOffline: false,
@@ -199,6 +205,13 @@ const TelemetryCharts = memo(function TelemetryCharts({
 }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [chartsAnimated, setChartsAnimated] = useState(true);
+
+  useEffect(() => {
+    setChartsAnimated(true);
+    const timer = window.setTimeout(() => setChartsAnimated(false), CHART_MOTION_DURATION);
+    return () => window.clearTimeout(timer);
+  }, [period]);
 
   const handleMouseEnter = useCallback(
     (index: number) => {
@@ -321,7 +334,7 @@ const TelemetryCharts = memo(function TelemetryCharts({
                       strokeDasharray: '4 4',
                       style: { transition: 'all 0.1s ease' },
                     }}
-                    isAnimationActive
+                    isAnimationActive={chartsAnimated}
                     animationDuration={150}
                     animationEasing="ease-out"
                     content={({ active, payload, label }) => {
@@ -362,7 +375,7 @@ const TelemetryCharts = memo(function TelemetryCharts({
                     fillOpacity={1}
                     fill="url(#pattern-safe-area)"
                     activeDot={{ r: 6, strokeWidth: 0, fill: '#14b8a6' }}
-                    isAnimationActive
+                    isAnimationActive={chartsAnimated}
                     animationDuration={CHART_MOTION_DURATION}
                     animationEasing={CHART_MOTION_EASING}
                     animationMatchBy="index"
@@ -377,7 +390,7 @@ const TelemetryCharts = memo(function TelemetryCharts({
                     fillOpacity={1}
                     fill="url(#pattern-suspicious-area)"
                     activeDot={{ r: 6, strokeWidth: 0, fill: '#f59e0b' }}
-                    isAnimationActive
+                    isAnimationActive={chartsAnimated}
                     animationDuration={CHART_MOTION_DURATION}
                     animationEasing={CHART_MOTION_EASING}
                     animationMatchBy="index"
@@ -392,7 +405,7 @@ const TelemetryCharts = memo(function TelemetryCharts({
                     fillOpacity={1}
                     fill="url(#pattern-malicious-area)"
                     activeDot={{ r: 6, strokeWidth: 0, fill: '#f43f5e' }}
-                    isAnimationActive
+                    isAnimationActive={chartsAnimated}
                     animationDuration={CHART_MOTION_DURATION}
                     animationEasing={CHART_MOTION_EASING}
                     animationMatchBy="index"
@@ -453,7 +466,7 @@ const TelemetryCharts = memo(function TelemetryCharts({
                     stroke="none"
                     startAngle={90}
                     endAngle={-270}
-                    isAnimationActive
+                    isAnimationActive={chartsAnimated}
                     animationDuration={CHART_MOTION_DURATION}
                     animationEasing={CHART_MOTION_EASING}
                     animationMatchBy="index"
@@ -593,7 +606,7 @@ const TelemetryCharts = memo(function TelemetryCharts({
                     dataKey="value"
                     radius={[6, 6, 0, 0]}
                     maxBarSize={48}
-                    isAnimationActive
+                    isAnimationActive={chartsAnimated}
                     animationDuration={CHART_MOTION_DURATION}
                     animationEasing={CHART_MOTION_EASING}
                     animationMatchBy="index"
@@ -644,19 +657,17 @@ export function TelemetryPage() {
   const {
     data: fetchedStats,
     error: statsErr,
-    isValidating: refreshingStats,
     mutate: mutateStats,
-  } = useSWR<TelemetryStats>(statsUrl, apiFetch, TELEMETRY_SWR_OPTIONS);
+  } = useSWR<TelemetryStats>(statsUrl, apiFetch, TELEMETRY_STATS_SWR_OPTIONS);
   const {
     data: recentRes,
     error: recentErr,
-    isValidating: refreshingRecent,
     mutate: mutateRecent,
-  } = useSWR<{ items: TelemetryEntry[] }>(recentUrl, apiFetch, TELEMETRY_SWR_OPTIONS);
+  } = useSWR<{ items: TelemetryEntry[] }>(recentUrl, apiFetch, TELEMETRY_RECENT_SWR_OPTIONS);
 
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const stats = useStableValue(fetchedStats);
   const entries = recentRes?.items || [];
-  const refreshing = refreshingStats || refreshingRecent;
   const loadingRecent = !recentRes && !recentErr;
 
   const changePage = useCallback((delta: number) => {
@@ -695,7 +706,12 @@ export function TelemetryPage() {
   const error = errorObj ? messageFromError(errorObj) : null;
 
   const loadTelemetry = useCallback(async () => {
-    await Promise.all([mutateStats(), mutateRecent()]);
+    setManualRefreshing(true);
+    try {
+      await Promise.all([mutateStats(), mutateRecent()]);
+    } finally {
+      setManualRefreshing(false);
+    }
   }, [mutateStats, mutateRecent]);
 
   const nextDistribution = useMemo(() => {
@@ -833,7 +849,7 @@ export function TelemetryPage() {
               type="button"
               onClick={() => void loadTelemetry()}
             >
-              {refreshing ? (
+              {manualRefreshing ? (
                 <LoaderCircle size={20} className="animate-spin text-sky-500" />
               ) : (
                 <RefreshCcw size={20} className="text-sky-500" />
@@ -927,21 +943,19 @@ export function TelemetryPage() {
               <AnimatedMetric value={riskRatio} suffix="% risk" />
             </strong>
           </div>
-          <div className="w-full h-5 rounded-full bg-slate-100 relative z-10 overflow-hidden shadow-inner flex">
+          <div className="w-full h-5 rounded-full bg-slate-100 relative z-10 overflow-hidden shadow-inner">
             <motion.div
               initial={false}
-              animate={{ flexGrow: 100 - riskRatio }}
+              animate={{ width: `${100 - riskRatio}%` }}
               transition={{ duration: CHART_MOTION_DURATION / 1000, ease: [0.22, 1, 0.36, 1] }}
-              className="h-full bg-teal-500"
-              style={{ flexBasis: 0 }}
+              className="absolute inset-y-0 left-0 bg-teal-500"
             />
             <motion.div
               initial={false}
-              animate={{ flexGrow: riskRatio }}
+              animate={{ width: `${riskRatio}%` }}
               transition={{ duration: CHART_MOTION_DURATION / 1000, ease: [0.22, 1, 0.36, 1] }}
-              className="h-full bg-rose-500"
+              className="absolute inset-y-0 right-0 bg-rose-500"
               style={{
-                flexBasis: 0,
                 backgroundImage: 'radial-gradient(circle, rgba(255, 255, 255, 0.35) 20%, transparent 20%)',
                 backgroundSize: '6px 6px',
               }}
@@ -971,7 +985,7 @@ export function TelemetryPage() {
                 <h2 className="text-xl font-bold text-slate-800">Recent activity</h2>
                 <InfoTooltip content="Real-time log of security triage results and network telemetry events with dynamic filtering." />
               </div>
-              {refreshing ? <LoaderCircle size={20} className="animate-spin text-sky-500" /> : null}
+              {manualRefreshing ? <LoaderCircle size={20} className="animate-spin text-sky-500" /> : null}
             </div>
 
             {/* Table Filters */}
@@ -1105,7 +1119,7 @@ export function TelemetryPage() {
                 </thead>
                 <tbody
                   className={`divide-y divide-black/5 text-slate-800 transition-opacity duration-200 ${
-                    refreshingRecent ? 'opacity-60 pointer-events-none' : 'opacity-100'
+                    manualRefreshing ? 'opacity-60' : 'opacity-100'
                   }`}
                 >
                   {loadingRecent ? (
@@ -1232,7 +1246,7 @@ export function TelemetryPage() {
                 <button
                   className="px-6 py-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-2xl font-bold transition-all duration-200 ease-out active:duration-100 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_6px_14px_-4px_rgba(0,0,0,0.08)]"
                   type="button"
-                  disabled={page === 1 || refreshingRecent}
+                  disabled={page === 1}
                   onClick={() => changePage(-1)}
                 >
                   Previous
@@ -1240,7 +1254,7 @@ export function TelemetryPage() {
                 <button
                   className="px-6 py-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-2xl font-bold transition-all duration-200 ease-out active:duration-100 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_6px_14px_-4px_rgba(0,0,0,0.08)]"
                   type="button"
-                  disabled={entries.length < PAGE_SIZE || refreshingRecent}
+                  disabled={entries.length < PAGE_SIZE}
                   onClick={() => changePage(1)}
                 >
                   Next

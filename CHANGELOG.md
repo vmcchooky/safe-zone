@@ -162,6 +162,17 @@ PR merges to `main`, oldest batch first.
   dial still re-resolves and validates every connection, so rebinding
   protection is unchanged. Single-endpoint pools also skip the
   endpoint copy/sort in the forward path.
+- The dashboard's cold load drops from ~1.12MB of preloaded JS to
+  ~560KB: recharts is no longer forced into the entry preload graph
+  (it loads lazily with the Telemetry route), the lottie player and
+  its 1.2MB wasm load only when a loader is still visible after
+  300ms, the artificial 2.2s loader floor is now 300ms, and the
+  background image no longer gates authentication. Built assets ship
+  precompressed `.br`/`.gz` siblings that the embedded file server
+  negotiates by `Accept-Encoding`. On the Telemetry page, background
+  polls no longer dim or disable the table, charts animate only on
+  mount/period change instead of every 5s poll, and the threat bar
+  animates by width instead of flex layout.
 - Production services now carry memory ceilings (`mem_limit` plus
   `GOMEMLIMIT` on the Go services) sized from documented footprints —
   whitelist RAM index, adblock trie, feed parse peak — so one
