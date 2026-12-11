@@ -70,9 +70,42 @@ func (d *DB) cleanupLoop() {
 	}
 }
 
+// retentionDeleteBatch bounds one DELETE so sweeps release the single
+// connection between batches; the deleted row set is unchanged.
+const retentionDeleteBatch = 1000
+
+// deleteInBatches: table/where are internal constants, values parameterized.
+func (d *DB) deleteInBatches(table, where string, args ...any) (int64, error) {
+	// #nosec G201 -- table/where are internal constants; values are bound parameters.
+	query := fmt.Sprintf("DELETE FROM %s WHERE rowid IN (SELECT rowid FROM %s WHERE %s LIMIT %d)",
+		table, table, where, retentionDeleteBatch)
+	var total int64
+	for {
+		select {
+		case <-d.done:
+			return total, nil
+		default:
+		}
+		result, err := d.db.ExecContext(context.Background(), query, args...)
+		if err != nil {
+			return total, err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += n
+		if n < retentionDeleteBatch {
+			return total, nil
+		}
+	}
+}
+
 func (d *DB) cleanup() {
+	var totalDeleted int64
 	cutoff := time.Now().AddDate(0, 0, -d.GetRetentionDays(context.Background())).UTC().Format(time.RFC3339)
-	result, err := d.db.ExecContext(context.Background(), `DELETE FROM analysis_log WHERE analyzed_at < ?`, cutoff)
+	removed, err := d.deleteInBatches("analysis_log", "analyzed_at < ?", cutoff)
+	totalDeleted += removed
 	if err != nil {
 		logjson.Error("telemetry cleanup failed", map[string]any{
 			"service": "store",
@@ -81,27 +114,31 @@ func (d *DB) cleanup() {
 		})
 		return
 	}
-	if n, _ := result.RowsAffected(); n > 0 {
+	if removed > 0 {
 		logjson.Info("telemetry cleanup removed old entries", map[string]any{
 			"service": "store",
 			"cutoff":  cutoff,
-			"removed": n,
+			"removed": removed,
 		})
 	}
-	if _, err := d.db.ExecContext(context.Background(), `DELETE FROM whois_cache WHERE expires_at <= ?`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+	whoisRemoved, whoisErr := d.deleteInBatches("whois_cache", "expires_at <= ?", time.Now().UTC().Format(time.RFC3339Nano))
+	totalDeleted += whoisRemoved
+	if whoisErr != nil {
 		logjson.Error("whois cache cleanup failed", map[string]any{
 			"service": "store",
-			"error":   err.Error(),
+			"error":   whoisErr.Error(),
 		})
 	}
 	// Expired and revoked admin sessions. This was only ever called from the
 	// login handler, so a deployment that was not being logged into accumulated
 	// rows, and the idx on expires_at grew with them. It belongs here with the
 	// other retention sweeps rather than on a timer of its own.
-	if _, err := d.CleanupExpiredAdminSessions(context.Background()); err != nil {
+	sessionsRemoved, sessionsErr := d.CleanupExpiredAdminSessions(context.Background())
+	totalDeleted += sessionsRemoved
+	if sessionsErr != nil {
 		logjson.Warn("admin session cleanup failed", map[string]any{
 			"service": "store",
-			"error":   err.Error(),
+			"error":   sessionsErr.Error(),
 		})
 	}
 	// Decided user reports (resolved/rejected) age out with telemetry
@@ -109,17 +146,19 @@ func (d *DB) cleanup() {
 	// operator's review queue. created_at uses CURRENT_TIMESTAMP (space
 	// separator), so the cutoff is formatted to match for correct
 	// lexicographic comparison.
-	if result, err := d.db.ExecContext(context.Background(),
-		`DELETE FROM block_reports WHERE status IN ('resolved', 'rejected') AND created_at < ?`,
-		time.Now().AddDate(0, 0, -d.GetRetentionDays(context.Background())).UTC().Format("2006-01-02 15:04:05")); err != nil {
+	reportsRemoved, reportsErr := d.deleteInBatches("block_reports",
+		"status IN ('resolved', 'rejected') AND created_at < ?",
+		time.Now().AddDate(0, 0, -d.GetRetentionDays(context.Background())).UTC().Format("2006-01-02 15:04:05"))
+	totalDeleted += reportsRemoved
+	if reportsErr != nil {
 		logjson.Error("block report cleanup failed", map[string]any{
 			"service": "store",
-			"error":   err.Error(),
+			"error":   reportsErr.Error(),
 		})
-	} else if n, _ := result.RowsAffected(); n > 0 {
+	} else if reportsRemoved > 0 {
 		logjson.Info("block report cleanup removed decided entries", map[string]any{
 			"service": "store",
-			"removed": n,
+			"removed": reportsRemoved,
 		})
 	}
 	// Agent proposals are reviewable evidence, not operator policy: the
@@ -128,22 +167,22 @@ func (d *DB) cleanup() {
 	// has lapsed while still pending. Pending, unexpired rows are the review
 	// queue and are never deleted here.
 	proposalCutoff := time.Now().AddDate(0, 0, -d.proposalRetentionDays).UTC().Format("2006-01-02 15:04:05")
-	if result, err := d.db.ExecContext(context.Background(), `
-		DELETE FROM agent_proposals
-		WHERE (status = ? AND datetime(expires_at) < datetime(?))
-		   OR (status IN (?, ?, ?) AND datetime(updated_at) < datetime(?))`,
+	proposalsRemoved, proposalsErr := d.deleteInBatches("agent_proposals",
+		"(status = ? AND datetime(expires_at) < datetime(?)) OR (status IN (?, ?, ?) AND datetime(updated_at) < datetime(?))",
 		AgentProposalPending, proposalCutoff,
-		AgentProposalApproved, AgentProposalRejected, AgentProposalExpired, proposalCutoff); err != nil {
+		AgentProposalApproved, AgentProposalRejected, AgentProposalExpired, proposalCutoff)
+	totalDeleted += proposalsRemoved
+	if proposalsErr != nil {
 		logjson.Error("agent proposal cleanup failed", map[string]any{
 			"service": "store",
 			"cutoff":  proposalCutoff,
-			"error":   err.Error(),
+			"error":   proposalsErr.Error(),
 		})
-	} else if n, _ := result.RowsAffected(); n > 0 {
+	} else if proposalsRemoved > 0 {
 		logjson.Info("agent proposal cleanup removed decided or expired entries", map[string]any{
 			"service": "store",
 			"cutoff":  proposalCutoff,
-			"removed": n,
+			"removed": proposalsRemoved,
 		})
 	}
 
@@ -152,24 +191,29 @@ func (d *DB) cleanup() {
 	// pruned, but they are not kept forever: created_at uses the SQLite space
 	// timestamp format, matched by the cutoff above.
 	auditCutoff := time.Now().AddDate(0, 0, -d.auditRetentionDays).UTC().Format("2006-01-02 15:04:05")
-	if result, err := d.db.ExecContext(context.Background(),
-		`DELETE FROM agent_audit_log WHERE datetime(created_at) < datetime(?)`, auditCutoff); err != nil {
+	auditRemoved, auditErr := d.deleteInBatches("agent_audit_log", "datetime(created_at) < datetime(?)", auditCutoff)
+	totalDeleted += auditRemoved
+	if auditErr != nil {
 		logjson.Error("agent audit cleanup failed", map[string]any{
 			"service": "store",
 			"cutoff":  auditCutoff,
-			"error":   err.Error(),
+			"error":   auditErr.Error(),
 		})
-	} else if n, _ := result.RowsAffected(); n > 0 {
+	} else if auditRemoved > 0 {
 		logjson.Info("agent audit cleanup removed old events", map[string]any{
 			"service": "store",
 			"cutoff":  auditCutoff,
-			"removed": n,
+			"removed": auditRemoved,
 		})
 	}
 
 	// Return a bounded number of freelist pages to the OS. Unlike a full
 	// VACUUM this never rewrites the whole file, so retention deletes do
-	// not grow the database file without bound.
+	// not grow the database file without bound. Skipped when this sweep
+	// deleted nothing — there are no new freelist pages to return.
+	if totalDeleted == 0 {
+		return
+	}
 	if _, err := d.db.ExecContext(context.Background(), `PRAGMA incremental_vacuum(100)`); err != nil {
 		logjson.Warn("incremental vacuum failed", map[string]any{
 			"service": "store",

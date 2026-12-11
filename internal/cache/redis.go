@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,14 +66,20 @@ func NewRedis(addr, password string, db int) *Redis {
 		return &Redis{}
 	}
 
+	poolSize := 10 * runtime.GOMAXPROCS(0)
+	if poolSize < 32 {
+		poolSize = 32
+	}
 	return &Redis{
 		client: redis.NewClient(&redis.Options{
-			Addr:         addr,
-			Password:     password,
-			DB:           db,
-			DialTimeout:  500 * time.Millisecond,
-			ReadTimeout:  500 * time.Millisecond,
-			WriteTimeout: 500 * time.Millisecond,
+			Addr:             addr,
+			Password:         password,
+			DB:               db,
+			DialTimeout:      500 * time.Millisecond,
+			ReadTimeout:      500 * time.Millisecond,
+			WriteTimeout:     500 * time.Millisecond,
+			PoolSize:         poolSize,
+			PipelinePoolSize: poolSize,
 		}),
 	}
 }
@@ -156,7 +163,7 @@ func (r *Redis) GetJSON(ctx context.Context, key string, target any) (bool, erro
 		return false, ErrDisabled
 	}
 
-	value, err := r.client.Get(ctx, key).Result()
+	value, err := r.client.Get(ctx, key).Bytes()
 	if errors.Is(err, redis.Nil) {
 		return false, nil
 	}
@@ -164,7 +171,7 @@ func (r *Redis) GetJSON(ctx context.Context, key string, target any) (bool, erro
 		return false, err
 	}
 
-	if err := json.Unmarshal([]byte(value), target); err != nil {
+	if err := json.Unmarshal(value, target); err != nil {
 		return false, err
 	}
 
@@ -539,6 +546,11 @@ func (r *Redis) ZRemRangeByScore(ctx context.Context, key string, minScore, maxS
 }
 
 func (r *Redis) PushJSON(ctx context.Context, key string, value any, maxLen int64) error {
+	return r.PushJSONWithTTL(ctx, key, value, maxLen, 0)
+}
+
+// PushJSONWithTTL is PushJSON plus TTL refresh, only after a successful push.
+func (r *Redis) PushJSONWithTTL(ctx context.Context, key string, value any, maxLen int64, ttl time.Duration) error {
 	if !r.Enabled() {
 		return ErrDisabled
 	}
@@ -553,8 +565,13 @@ func (r *Redis) PushJSON(ctx context.Context, key string, value any, maxLen int6
 	if maxLen > 0 {
 		pipe.LTrim(ctx, key, 0, maxLen-1)
 	}
-	_, err = pipe.Exec(ctx)
-	return err
+	if _, err := pipe.Exec(ctx); err != nil {
+		return err
+	}
+	if ttl > 0 {
+		return r.Expire(ctx, key, ttl)
+	}
+	return nil
 }
 
 func (r *Redis) ListJSON(ctx context.Context, key string, start, stop int64, appendItem func([]byte) error) error {

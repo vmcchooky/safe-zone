@@ -533,6 +533,11 @@ func (e *FeatureExtractor) extractBrandFeatures(features []float64, canonical ca
 		return
 	}
 	isHomoglyph := skeletonDomain != canonical.unicode
+	skeletonMainLabel := ToSkeleton(canonical.mainLabel)
+	skeletonSubdomainLabels := make([]string, len(canonical.subdomainLabels))
+	for i, sub := range canonical.subdomainLabels {
+		skeletonSubdomainLabels[i] = ToSkeleton(sub)
+	}
 	for _, brand := range e.brands {
 		brandName := strings.ToLower(brand.Name)
 		if brandName == "" || brand.OfficialDomain == "" {
@@ -559,11 +564,11 @@ func (e *FeatureExtractor) extractBrandFeatures(features []float64, canonical ca
 				features[19] = 1
 			}
 		}
-		if isSuspiciousFeatureLabel(canonical.mainLabel, brandName) || isSuspiciousFeatureLabel(ToSkeleton(canonical.mainLabel), brandName) {
+		if isSuspiciousFeatureLabel(canonical.mainLabel, brandName) || isSuspiciousFeatureLabel(skeletonMainLabel, brandName) {
 			features[20] = 1
 		}
-		for _, sub := range canonical.subdomainLabels {
-			if isSuspiciousFeatureLabel(sub, brandName) || isSuspiciousFeatureLabel(ToSkeleton(sub), brandName) {
+		for i, sub := range canonical.subdomainLabels {
+			if isSuspiciousFeatureLabel(sub, brandName) || isSuspiciousFeatureLabel(skeletonSubdomainLabels[i], brandName) {
 				features[21] = 1
 			}
 		}
