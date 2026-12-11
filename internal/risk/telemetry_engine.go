@@ -1,12 +1,20 @@
 package risk
 
 import (
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"safe-zone/internal/cache"
 	"safe-zone/internal/store"
 )
+
+type statsCacheEntry struct {
+	stats store.Stats
+	at    time.Time
+}
+
+const telemetryStatsCacheTTL = 15 * time.Second
 
 // TelemetryEngine owns telemetry state: the recent-analysis ring buffer
 // bounds plus the platform handles that persist and serve it. Service
@@ -31,4 +39,7 @@ type TelemetryEngine struct {
 	samplePercent    int32
 	sampleConfigured bool
 	sampleSeq        atomic.Uint64
+
+	statsCacheMu sync.Mutex
+	statsCache   map[string]statsCacheEntry
 }

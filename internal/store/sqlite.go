@@ -212,6 +212,8 @@ CREATE TABLE IF NOT EXISTS analysis_log (
 CREATE INDEX IF NOT EXISTS idx_log_domain ON analysis_log(domain);
 CREATE INDEX IF NOT EXISTS idx_log_analyzed_at ON analysis_log(analyzed_at);
 CREATE INDEX IF NOT EXISTS idx_log_verdict ON analysis_log(verdict);
+CREATE INDEX IF NOT EXISTS idx_log_verdict_domain_at ON analysis_log(verdict, domain, analyzed_at);
+CREATE INDEX IF NOT EXISTS idx_log_at_verdict_score ON analysis_log(analyzed_at, verdict, score, cache_hit);
 
 CREATE TABLE IF NOT EXISTS local_overrides (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -254,6 +256,7 @@ CREATE TABLE IF NOT EXISTS agent_audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_agent_audit_task ON agent_audit_log(task_name);
 CREATE INDEX IF NOT EXISTS idx_agent_audit_created ON agent_audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_audit_created_id_type ON agent_audit_log(created_at, id, event_type);
 
 CREATE TABLE IF NOT EXISTS admin_sessions (
     session_fingerprint TEXT PRIMARY KEY,
@@ -355,6 +358,7 @@ CREATE TABLE IF NOT EXISTS block_reports (
     resolution_action TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_block_reports_status ON block_reports(status);
+CREATE INDEX IF NOT EXISTS idx_block_reports_status_created ON block_reports(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_block_reports_domain ON block_reports(domain);
 
 CREATE TABLE IF NOT EXISTS system_config (
@@ -551,26 +555,33 @@ func New(path string, retentionDays int) (*DB, error) {
 	}
 
 	// Dynamic migration for legacy analysis_log table (adding client_ip and client_id)
-	var hasClientIP, hasClientID bool
-	rows, err := sqlDB.Query("PRAGMA table_info(analysis_log)")
-	if err == nil {
-		for rows.Next() {
-			var cid int
-			var name, ctype string
-			var notnull int
-			var dfltVal any
-			var pk int
-			if err := rows.Scan(&cid, &name, &ctype, &notnull, &dfltVal, &pk); err == nil {
-				if name == "client_ip" {
-					hasClientIP = true
-				}
-				if name == "client_id" {
-					hasClientID = true
-				}
-			}
-		}
-		_ = rows.Close() // #nosec G104 -- rows read successfully; close error is non-critical
+	logColumns := make(map[string]bool)
+	logRows, logErr := sqlDB.Query("PRAGMA table_info(analysis_log)")
+	if logErr != nil {
+		_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
+		return nil, fmt.Errorf("inspect analysis_log schema: %w", logErr)
 	}
+	for logRows.Next() {
+		var cid int
+		var name, columnType string
+		var notNull int
+		var defaultValue any
+		var primaryKey int
+		if err := logRows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+			_ = logRows.Close() // #nosec G104 -- error path; primary error already captured
+			_ = sqlDB.Close()
+			return nil, fmt.Errorf("scan analysis_log schema: %w", err)
+		}
+		logColumns[name] = true
+	}
+	if err := logRows.Err(); err != nil {
+		_ = logRows.Close() // #nosec G104 -- error path; primary error already captured
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("read analysis_log schema: %w", err)
+	}
+	_ = logRows.Close() // #nosec G104 -- rows read successfully; close error is non-critical
+	hasClientIP := logColumns["client_ip"]
+	hasClientID := logColumns["client_id"]
 	// Unlike the prefix above, these two must fail closed, not warn: every
 	// telemetry insert names both columns, so a silently skipped ALTER
 	// turns into permanently failing writes with a healthy-looking startup.
@@ -599,31 +610,6 @@ func New(path string, retentionDays int) (*DB, error) {
 		{"decision_id", "ALTER TABLE analysis_log ADD COLUMN decision_id TEXT DEFAULT ''"},
 		{"trace", "ALTER TABLE analysis_log ADD COLUMN trace TEXT DEFAULT '{}'"},
 	}
-	logColumns := make(map[string]bool)
-	logRows, logErr := sqlDB.Query("PRAGMA table_info(analysis_log)")
-	if logErr != nil {
-		_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
-		return nil, fmt.Errorf("inspect analysis_log schema: %w", logErr)
-	}
-	for logRows.Next() {
-		var cid int
-		var name, columnType string
-		var notNull int
-		var defaultValue any
-		var primaryKey int
-		if err := logRows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
-			_ = logRows.Close() // #nosec G104 -- error path; primary error already captured
-			_ = sqlDB.Close()
-			return nil, fmt.Errorf("scan analysis_log schema: %w", err)
-		}
-		logColumns[name] = true
-	}
-	if err := logRows.Err(); err != nil {
-		_ = logRows.Close() // #nosec G104 -- error path; primary error already captured
-		_ = sqlDB.Close()
-		return nil, fmt.Errorf("read analysis_log schema: %w", err)
-	}
-	_ = logRows.Close() // #nosec G104 -- rows read successfully; close error is non-critical
 	for _, migration := range policyColumns {
 		if logColumns[migration.name] {
 			continue
@@ -634,7 +620,7 @@ func New(path string, retentionDays int) (*DB, error) {
 		}
 	}
 	blockReportColumns := make(map[string]bool)
-	rows, err = sqlDB.Query("PRAGMA table_info(block_reports)")
+	rows, err := sqlDB.Query("PRAGMA table_info(block_reports)")
 	if err != nil {
 		_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
 		return nil, fmt.Errorf("inspect block_reports schema: %w", err)

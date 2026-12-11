@@ -68,18 +68,18 @@ func NewWhitelist(db *store.DB) *Whitelist {
 // filter for negatives and a sorted, deduplicated slice for exact answers.
 // Duplicates are compacted here rather than relied on upstream, because a file
 // import can repeat a line and the slice is what the memory cost is paid on.
+// It sorts and compacts domains in place; callers must own the slice.
 func buildIndex(domains []string) (*BloomFilter, []string) {
-	exact := append([]string(nil), domains...)
-	sort.Strings(exact)
+	sort.Strings(domains)
 
-	kept := exact[:0]
-	for i, domain := range exact {
-		if i > 0 && domain == exact[i-1] {
+	kept := domains[:0]
+	for i, domain := range domains {
+		if i > 0 && domain == domains[i-1] {
 			continue
 		}
 		kept = append(kept, domain)
 	}
-	exact = kept
+	exact := kept
 
 	var bf *BloomFilter
 	if len(exact) > 0 {

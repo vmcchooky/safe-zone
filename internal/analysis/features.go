@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -341,6 +342,51 @@ func (e *FeatureExtractor) Manifest() FeatureManifest {
 	return manifest
 }
 
+// isStrictLDHDomain reports whether value (already lowercased, labels
+// validated) is letters/digits/hyphens with alphanumeric label edges and
+// no punycode label — the subset where both IDNA conversions are identity.
+func isStrictLDHDomain(value string) bool {
+	if strings.Contains(value, "xn--") {
+		return false
+	}
+	labelStart := 0
+	for i := 0; i <= len(value); i++ {
+		if i == len(value) || value[i] == '.' {
+			label := value[labelStart:i]
+			if label == "" {
+				return false
+			}
+			if !isAlnumByte(label[0]) || !isAlnumByte(label[len(label)-1]) {
+				return false
+			}
+			labelStart = i + 1
+			continue
+		}
+		c := value[i]
+		if !isAlnumByte(c) && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func isAlnumByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+}
+
+// registrableFromSuffix derives the eTLD+1 from the public suffix alone:
+// one label before the suffix. Empty when the domain is itself a suffix.
+func registrableFromSuffix(ascii, suffix string) string {
+	if suffix == "" || suffix == ascii {
+		return ""
+	}
+	prefix := strings.TrimSuffix(ascii[:len(ascii)-len(suffix)], ".")
+	if i := strings.LastIndexByte(prefix, '.'); i >= 0 {
+		return prefix[i+1:] + "." + suffix
+	}
+	return prefix + "." + suffix
+}
+
 func canonicalizeMLDomain(input string) (canonicalDomain, error) {
 	value := strings.ToLower(strings.TrimSpace(input))
 	if value == "" {
@@ -384,20 +430,24 @@ func canonicalizeMLDomain(input string) (canonicalDomain, error) {
 			return canonicalDomain{ascii: value}, errors.New("label_length_exceeded")
 		}
 	}
-	ascii, err := mlIDNAProfile.ToASCII(value)
-	if err != nil {
-		return canonicalDomain{ascii: value}, fmt.Errorf("idna_error: %w", err)
-	}
-	unicodeValue, err := mlIDNAProfile.ToUnicode(ascii)
-	if err != nil {
-		return canonicalDomain{ascii: ascii}, fmt.Errorf("idna_error: %w", err)
+	var ascii, unicodeValue string
+	if isStrictLDHDomain(value) {
+		ascii = value
+		unicodeValue = value
+	} else {
+		var err error
+		ascii, err = mlIDNAProfile.ToASCII(value)
+		if err != nil {
+			return canonicalDomain{ascii: value}, fmt.Errorf("idna_error: %w", err)
+		}
+		unicodeValue, err = mlIDNAProfile.ToUnicode(ascii)
+		if err != nil {
+			return canonicalDomain{ascii: ascii}, fmt.Errorf("idna_error: %w", err)
+		}
 	}
 	ascii = strings.ToLower(ascii)
 	suffix, icann := publicsuffix.PublicSuffix(ascii)
-	registrable, err := publicsuffix.EffectiveTLDPlusOne(ascii)
-	if err != nil {
-		registrable = ""
-	}
+	registrable := registrableFromSuffix(ascii, suffix)
 	mainLabel := ""
 	subdomainLabels := []string(nil)
 	if registrable != "" {
@@ -559,11 +609,15 @@ func (e *FeatureExtractor) extractBrandFeatures(features []float64, canonical ca
 			if min(len(brandName), len(skLabel)) < 4 || absInt(len(skLabel)-len(brandName)) > 2 {
 				continue
 			}
-			if distance := float64(LevenshteinDistance(skLabel, brandName)); distance < features[17] {
-				features[17] = distance
+			if features[17] > 0 {
+				if distance := LevenshteinDistanceCapped(skLabel, brandName, int(features[17])-1); float64(distance) < features[17] {
+					features[17] = float64(distance)
+				}
 			}
-			if distance := WeightedLevenshteinDistance(skLabel, brandName); distance < features[18] {
-				features[18] = distance
+			if features[18] > 0 {
+				if distance := WeightedLevenshteinDistanceCapped(skLabel, brandName, features[18]-0.5); distance < features[18] {
+					features[18] = distance
+				}
 			}
 			if skLabel == brandName && label != brandName && isHomoglyph {
 				features[19] = 1
@@ -587,27 +641,33 @@ func (e *FeatureExtractor) extractTFIDF(features []float64, ascii string) {
 			counts[ascii[i:i+n]]++
 		}
 	}
-	norm := 0.0
-	values := make([]float64, len(e.vocab))
-	for i, term := range e.vocab {
-		count := counts[term]
-		if count == 0 {
-			continue
+	present := make([]int, 0, len(counts))
+	for term := range counts {
+		if idx, ok := e.index[term]; ok {
+			present = append(present, idx)
 		}
-		tf := float64(count)
+	}
+	sort.Ints(present)
+	norm := 0.0
+	values := make(map[int]float64, len(present))
+	for _, idx := range present {
+		tf := float64(counts[e.vocab[idx]])
 		if e.manifest.TFIDFConfig.SublinearTF {
 			tf = 1 + math.Log(tf)
 		}
-		values[i] = tf * e.idf[i]
-		norm += values[i] * values[i]
+		v := tf * e.idf[idx]
+		values[idx] = v
+		norm += v * v
 	}
 	if norm == 0 {
 		return
 	}
 	norm = math.Sqrt(norm)
 	tfidfFeatures := features[handcraftedFeatureCount:]
-	for i := 0; i < len(values) && i < len(tfidfFeatures); i++ {
-		tfidfFeatures[i] = values[i] / norm
+	for _, idx := range present {
+		if idx < len(tfidfFeatures) {
+			tfidfFeatures[idx] = values[idx] / norm
+		}
 	}
 }
 

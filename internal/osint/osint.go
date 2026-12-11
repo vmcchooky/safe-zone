@@ -181,7 +181,7 @@ type Service struct {
 	allowPrivateSources bool
 	roleClassifier      DomainRoleClassifier
 	resolver            hostResolver
-	mu                  sync.Mutex
+	mu                  sync.RWMutex
 	memory              map[string]Report
 }
 
@@ -363,8 +363,8 @@ func (s *Service) Cached(ctx context.Context, domain string) (Report, bool) {
 		}
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	report, ok := s.memory[normalized]
 	if !ok || expired(report) {
 		return Report{}, false

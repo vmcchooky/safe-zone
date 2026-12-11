@@ -129,7 +129,7 @@ func NewAuditTask(db *store.DB, aiClient *ai.Client, redis *cache.Redis, cfg Aud
 		cursor: auditCursorState{Version: auditCursorVersion},
 	}
 	task.enrich = func(ctx context.Context, domain string) (tlsinspect.Result, whois.Result) {
-		return enrichDomainSignals(ctx, domain, task.config.EnrichTimeout)
+		return enrichDomainSignals(ctx, domain, task.config.EnrichTimeout, task.store)
 	}
 	if db != nil && db.Enabled() {
 		task.loadCursor(context.Background())
@@ -139,7 +139,7 @@ func NewAuditTask(db *store.DB, aiClient *ai.Client, redis *cache.Redis, cfg Aud
 
 // enrichDomainSignals runs TLS + WHOIS enrichment in parallel under a
 // shared timeout.
-func enrichDomainSignals(ctx context.Context, domain string, timeout time.Duration) (tlsinspect.Result, whois.Result) {
+func enrichDomainSignals(ctx context.Context, domain string, timeout time.Duration, db *store.DB) (tlsinspect.Result, whois.Result) {
 	enrichCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -155,7 +155,7 @@ func enrichDomainSignals(ctx context.Context, domain string, timeout time.Durati
 	}()
 	go func() {
 		defer wg.Done()
-		whoisResult = whois.Lookup(enrichCtx, domain)
+		whoisResult = whois.LookupWithCache(enrichCtx, domain, db, 7*24*time.Hour)
 	}()
 	wg.Wait()
 	return tlsResult, whoisResult
