@@ -360,23 +360,44 @@ func (s *Service) reloadAnalysisConfigFromStore(source string) (string, string, 
 		return "", "", false, store.ErrDisabled
 	}
 
-	storedConfig, err := s.store.GetAnalysisConfig(context.Background())
+	raw, err := s.store.GetSystemConfig(context.Background(), "analysis_config")
 	if err != nil {
 		return "", "", false, err
 	}
-	if storedConfig == nil {
+	if raw == "" {
 		currentRevision := s.currentConfigRevision()
 		return currentRevision, currentRevision, false, nil
 	}
 
-	cfg := storedConfig.Clone()
+	s.analyzerMu.RLock()
+	cachedRaw := s.lastAnalysisConfigRaw
+	currentRevision := s.configRevision
+	s.analyzerMu.RUnlock()
+	if cachedRaw != "" && raw == cachedRaw {
+		return currentRevision, currentRevision, false, nil
+	}
+
+	var cfg config.AnalysisConfig
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return "", "", false, fmt.Errorf("decode analysis config: %w", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return "", "", false, fmt.Errorf("validate stored analysis config: %w", err)
+	}
+	cfg = cfg.Clone()
+
 	nextRevision := analysisConfigRevision(cfg)
-	currentRevision := s.currentConfigRevision()
 	if nextRevision == currentRevision {
+		s.analyzerMu.Lock()
+		s.lastAnalysisConfigRaw = raw
+		s.analyzerMu.Unlock()
 		return currentRevision, nextRevision, false, nil
 	}
 
 	appliedRevision := s.applyAnalysisConfig(cfg, source)
+	s.analyzerMu.Lock()
+	s.lastAnalysisConfigRaw = raw
+	s.analyzerMu.Unlock()
 	return currentRevision, appliedRevision, true, nil
 }
 

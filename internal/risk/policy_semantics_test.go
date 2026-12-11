@@ -434,6 +434,7 @@ func TestNonAdblockPipelineToleratesBrandStoreError(t *testing.T) {
 	service.analyzerMu.Lock()
 	service.analyzer = analysis.NewAnalyzerWithBrandStore(config.DefaultAnalysisConfig(), fake)
 	service.analyzerMu.Unlock()
+	service.brandStore = fake
 
 	result := service.Analyze(context.Background(), "secure-login.example.com", ClientInfo{})
 	if result.Verdict != analysis.VerdictSuspicious {

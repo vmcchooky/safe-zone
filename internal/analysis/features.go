@@ -130,6 +130,7 @@ type FeatureExtractor struct {
 	idf           []float64
 	keywords      []string
 	brands        []Brand
+	suffixSet     map[string]struct{}
 	sharedHosting map[string]struct{}
 }
 
@@ -201,6 +202,7 @@ func NewFeatureExtractor(manifestPath string) (*FeatureExtractor, error) {
 		idf:           idf,
 		keywords:      keywords,
 		brands:        brands,
+		suffixSet:     TrustedSuffixSet(brands),
 		sharedHosting: sharedHosting,
 	}, nil
 }
@@ -527,7 +529,10 @@ func (e *FeatureExtractor) extractBrandFeatures(features []float64, canonical ca
 	skeletonDomain := ToSkeleton(canonical.unicode)
 	skeletonLabels := strings.Split(skeletonDomain, ".")
 	nonTLDSkeletonLabels := skeletonLabels[:max(0, min(nonTLDCount, len(skeletonLabels)))]
-	isTrusted := IsTrustedBrandSuffix(canonical.ascii, e.brands)
+	isTrusted := IsTrustedBrandSuffixSet(canonical.ascii, e.suffixSet)
+	if e.suffixSet == nil {
+		isTrusted = IsTrustedBrandSuffix(canonical.ascii, e.brands)
+	}
 	if isTrusted {
 		features[17], features[18] = 0, 0
 		return

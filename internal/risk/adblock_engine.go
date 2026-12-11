@@ -35,6 +35,12 @@ type AdblockEngine struct {
 	adblockMatchMode      atomic.Value // string (adblockMatchMode)
 	adblockSourcePolicies atomic.Pointer[adblockSourcePolicySet]
 
+	adblockSourcePoliciesMu     sync.Mutex
+	adblockSourcePoliciesFP     string
+	adblockSourcePoliciesFor    *adblockSourcePolicySet
+	adblockSourcePoliciesRaw    string
+	adblockSourcePoliciesRawSet bool
+
 	adblockTrie       atomic.Pointer[domaintrie.Trie]
 	adblockEnabled    atomic.Bool
 	adblockLastSync   atomic.Value

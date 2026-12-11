@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -67,6 +68,11 @@ type Resolver struct {
 	// still evaluated on every hit, so the cache never serves a stale verdict.
 	Cache    *ResponseCache
 	inflight atomic.Int64
+
+	blockIPMu  sync.Mutex
+	blockIPKey string
+	blockIPv4  net.IP
+	blockIPv6  net.IP
 }
 
 func New(riskService *risk.Service, metrics *observability.Registry, upstreams *doh.UpstreamResolver, cfg Config, dotLimiter *ratelimit.Limiter) *Resolver {
@@ -386,12 +392,29 @@ func (r *Resolver) BlockIPv4() net.IP {
 	if r.EffectiveBlockStrategy() == BlockStrategyNullIP {
 		return net.IPv4zero
 	}
+	v4, _ := r.parsedBlockIPs()
+	return v4
+}
+
+func (r *Resolver) parsedBlockIPs() (net.IP, net.IP) {
+	key := r.Config.BlockPageIP + "|" + r.EffectiveBlockStrategy()
+	r.blockIPMu.Lock()
+	defer r.blockIPMu.Unlock()
+	if r.blockIPKey == key && r.blockIPv4 != nil {
+		return r.blockIPv4, r.blockIPv6
+	}
+	v4, v6 := net.IPv4zero, net.IPv6zero
 	if parsed := net.ParseIP(r.Config.BlockPageIP); parsed != nil {
-		if v4 := parsed.To4(); v4 != nil {
-			return v4
+		if p4 := parsed.To4(); p4 != nil {
+			v4 = p4
+		}
+		if p6 := parsed.To16(); p6 != nil {
+			v6 = p6
 		}
 	}
-	return net.IPv4zero
+	r.blockIPKey = key
+	r.blockIPv4, r.blockIPv6 = v4, v6
+	return v4, v6
 }
 
 // BlockIPv6 returns the address a blocked AAAA query resolves to. It never
@@ -400,12 +423,8 @@ func (r *Resolver) BlockIPv6() net.IP {
 	if r.EffectiveBlockStrategy() == BlockStrategyNullIP {
 		return net.IPv6zero
 	}
-	if parsed := net.ParseIP(r.Config.BlockPageIP); parsed != nil {
-		if v6 := parsed.To16(); v6 != nil {
-			return v6
-		}
-	}
-	return net.IPv6zero
+	_, v6 := r.parsedBlockIPs()
+	return v6
 }
 
 func (r *Resolver) BlockedDNSMessage(query *dns.Msg) (*dns.Msg, error) {

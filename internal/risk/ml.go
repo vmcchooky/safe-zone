@@ -203,9 +203,12 @@ func (e *MLEngine) currentMLPolicyRevision() string {
 	if e == nil || e.mlClassifier == nil || !e.mlClassifier.Enabled() {
 		return ""
 	}
-	material := fmt.Sprintf("model=%s\nmode=%s\ncanary=%s\n", e.mlClassifier.Revision(), e.mlMode, e.mlCanary.revision())
-	sum := sha256.Sum256([]byte(material))
-	return hex.EncodeToString(sum[:])
+	e.policyRevisionOnce.Do(func() {
+		material := fmt.Sprintf("model=%s\nmode=%s\ncanary=%s\n", e.mlClassifier.Revision(), e.mlMode, e.mlCanary.revision())
+		sum := sha256.Sum256([]byte(material))
+		e.policyRevision = hex.EncodeToString(sum[:])
+	})
+	return e.policyRevision
 }
 
 func (e *MLEngine) classifyML(ctx context.Context, current analysis.Result) (analysis.Result, bool) {

@@ -23,6 +23,8 @@ const defaultBrandCacheTTL = 5 * time.Minute
 // MUST treat the returned slice as read-only.
 type brandSnapshot struct {
 	brands    []analysis.Brand
+	detection []analysis.Brand
+	suffixes  map[string]struct{}
 	expiresAt time.Time
 }
 
@@ -134,10 +136,28 @@ func (s *BrandStore) memoryBrands() ([]analysis.Brand, bool) {
 }
 
 func (s *BrandStore) setMemoryBrands(brands []analysis.Brand) {
+	cloned := cloneAnalysisBrands(brands)
+	detection := analysis.DetectionBrands(cloned)
 	s.snapshot.Store(&brandSnapshot{
-		brands:    cloneAnalysisBrands(brands),
+		brands:    cloned,
+		detection: detection,
+		suffixes:  analysis.TrustedSuffixSet(detection),
 		expiresAt: time.Now().Add(s.cacheTTL),
 	})
+}
+
+// DetectionSnapshot returns the precomputed detection brands and suffix
+// set for the current snapshot, atomically paired. Nil when no valid
+// snapshot is cached (callers fall back to ListBrands).
+func (s *BrandStore) DetectionSnapshot() ([]analysis.Brand, map[string]struct{}) {
+	if s == nil {
+		return nil, nil
+	}
+	snap := s.snapshot.Load()
+	if snap == nil || len(snap.detection) == 0 || time.Now().After(snap.expiresAt) {
+		return nil, nil
+	}
+	return snap.detection, snap.suffixes
 }
 
 func (s *BrandStore) redisBrands(parent context.Context) ([]analysis.Brand, bool) {

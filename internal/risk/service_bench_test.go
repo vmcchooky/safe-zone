@@ -29,6 +29,89 @@ func BenchmarkAnalyzeNoRedis(b *testing.B) {
 	}
 }
 
+// BenchmarkPolicyWithStore exercises the production shape: group and
+// override resolution against a real (temp) SQLite store on every call.
+func BenchmarkPolicyWithStore(b *testing.B) {
+	tempDir := b.TempDir()
+	b.Setenv("SAFE_ZONE_ADBLOCK_SOURCES", "")
+	b.Setenv(envAdblockExceptionsFile, "")
+	storeDB, err := store.New(tempDir+"/bench-policy.db", 30)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = storeDB.Close() })
+	service := NewService(Options{
+		RedisTimeout:       10 * time.Millisecond,
+		TTLAllowed:         time.Hour,
+		TTLSuspicious:      time.Hour,
+		TTLBlocked:         time.Hour,
+		AnalysisConfig:     config.DefaultAnalysisConfig(),
+		Store:              storeDB,
+		PolicySemantics:    PolicySemanticsSeparated,
+		DisableAdblockSync: true,
+	})
+	b.Cleanup(func() { _ = service.Close() })
+
+	ctx := context.Background()
+	client := ClientInfo{IP: "192.0.2.10"}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = service.Policy(ctx, "www.example.com", client)
+	}
+}
+
+func BenchmarkPolicyNoStore(b *testing.B) {
+	b.Setenv("SAFE_ZONE_ADBLOCK_SOURCES", "")
+	b.Setenv(envAdblockExceptionsFile, "")
+	service := NewService(Options{
+		RedisTimeout:       10 * time.Millisecond,
+		TTLAllowed:         time.Hour,
+		TTLSuspicious:      time.Hour,
+		TTLBlocked:         time.Hour,
+		AnalysisConfig:     config.DefaultAnalysisConfig(),
+		PolicySemantics:    PolicySemanticsSeparated,
+		DisableAdblockSync: true,
+	})
+	b.Cleanup(func() { _ = service.Close() })
+
+	ctx := context.Background()
+	client := ClientInfo{IP: "192.0.2.10"}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = service.Policy(ctx, "www.example.com", client)
+	}
+}
+
+func BenchmarkGetGroupForClient(b *testing.B) {
+	tempDir := b.TempDir()
+	storeDB, err := store.New(tempDir+"/bench-group.db", 30)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = storeDB.Close() })
+
+	ctx := context.Background()
+	b.ReportAllocs()
+	for b.Loop() {
+		_, _ = storeDB.GetGroupForClient(ctx, "192.0.2.10", "", false)
+	}
+}
+
+func BenchmarkGetEffectiveOverride(b *testing.B) {
+	tempDir := b.TempDir()
+	storeDB, err := store.New(tempDir+"/bench-override.db", 30)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = storeDB.Close() })
+
+	ctx := context.Background()
+	b.ReportAllocs()
+	for b.Loop() {
+		_, _ = storeDB.GetEffectiveOverride(ctx, 1, "www.example.com")
+	}
+}
+
 // newExceptionBenchSnapshot builds a snapshot with n exact and n suffix
 // entries over synthetic domains, all bound to one shared rule shape.
 func newExceptionBenchSnapshot(b *testing.B, n int) (*adblockExceptionSnapshot, domaintrie.Rule) {

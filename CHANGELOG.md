@@ -83,6 +83,23 @@ PR merges to `main`, oldest batch first.
   predicates) so a backlog sweep no longer holds the single connection
   for one long delete; the incremental vacuum now runs only when a sweep
   actually deleted rows.
+- The analysis cache check now reads the feed/brand revision keys and the
+  cached entry in one pipelined round trip instead of three sequential
+  reads, and immutable ML/OSINT revision fingerprints are computed once
+  instead of being re-hashed on every query.
+- Brand detection brands and their trusted-suffix set are precomputed in
+  the brand snapshot at publish time and threaded through feed, lexical
+  and URL-ML evaluation, replacing per-query `DetectionBrands` rebuilds
+  (~44µs each) and repeated per-brand normalization during suffix scans.
+  The no-Redis service benchmark's allocation volume drops from ~17.8KB/op
+  to ~6KB/op locally.
+- Group resolution joins `client_mappings` to `client_groups` in one
+  query on the client-id/exact-IP hit paths, and override lookups walk
+  domain suffixes as substrings instead of Split/Join copies.
+- The 30s config reconciler compares the raw stored analysis config
+  before unmarshalling or hashing it, and the adblock config tick caches
+  the source-policy fingerprint and raw document so unchanged ticks skip
+  both parsing and rebuild requests.
 
 ### Fixed
 - `core-api` and `dns-resolver` no longer lose SQLite persistence when they

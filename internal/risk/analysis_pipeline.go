@@ -260,7 +260,8 @@ func (s *Service) AnalyzeWithOptions(ctx context.Context, domain string, client 
 		a.Evidence = evidence
 	}
 	if options.URLContext != nil {
-		a.URLML = s.ml.observeURLML(ctx, normalized, result.Verdict, *options.URLContext, s.trustedBrands(ctx), s.feed.matchExactThreatFeed)
+		urlBrands, urlSuffixes := s.trustedBrandSnapshot(ctx)
+		a.URLML = s.ml.observeURLML(ctx, normalized, result.Verdict, *options.URLContext, urlBrands, urlSuffixes, s.feed.matchExactThreatFeed)
 		a.Assessment.Evaluated = append(a.Assessment.Evaluated, LayerURLML)
 	} else {
 		a.Assessment.Skipped = append(a.Assessment.Skipped, skippedLayer(LayerURLML, SkipNoURLContext))
@@ -287,32 +288,29 @@ func (s *Service) analyze(ctx context.Context, domain string, lookupMode osintLo
 	var timer layerTimer
 	modelRevision := s.ml.currentMLPolicyRevision()
 	cacheKey := analysisCacheKey(normalized, modelRevision)
-	currentRevision, feedKnown := s.currentFeedRevision(ctx)
-	currentBrandRevision, brandKnown := s.currentBrandRevision(ctx)
 	currentConfigRevision := s.currentConfigRevision()
-	epoch := cacheEpoch{
-		AnalysisRevision: analysisAlgorithmRevision,
-		ConfigRevision:   currentConfigRevision,
-		ModelRevision:    modelRevision,
-		FeedRevision:     currentRevision,
-		FeedKnown:        feedKnown,
-		BrandRevision:    currentBrandRevision,
-		BrandKnown:       brandKnown,
-	}
 	var cached analysis.Result
 	var cachedEntry analysisCacheEntry
+	var currentRevision, currentBrandRevision string
 	timer.measure(LayerResultCache, func() {
-		err = s.withRedis(ctx, func(redisCtx context.Context) error {
-			var entry analysisCacheEntry
-			found, err := s.redis.GetJSON(redisCtx, cacheKey, &entry)
-			if err == nil && found && entryMatchesRevision(entry, epoch) {
-				cached = entry.Result
-				cachedEntry = entry
-				return nil
-			}
-			// Miss/mismatch falls through to full evaluation; errors propagate for logging.
-			return err
-		})
+		fetched, fetchErr := s.fetchCacheAndRevisions(ctx, cacheKey)
+		err = fetchErr
+		currentRevision = fetched.feedRevision
+		currentBrandRevision = fetched.brandRevision
+		epoch := cacheEpoch{
+			AnalysisRevision: analysisAlgorithmRevision,
+			ConfigRevision:   currentConfigRevision,
+			ModelRevision:    modelRevision,
+			FeedRevision:     fetched.feedRevision,
+			FeedKnown:        fetched.feedKnown,
+			BrandRevision:    fetched.brandRevision,
+			BrandKnown:       fetched.brandKnown,
+		}
+		if fetchErr == nil && fetched.found && entryMatchesRevision(fetched.entry, epoch) {
+			cached = fetched.entry.Result
+			cachedEntry = fetched.entry
+		}
+		// Miss/mismatch falls through to full evaluation; errors propagate for logging.
 	})
 	if err == nil && cached.Domain != "" {
 		assess := newDomainAssessment()
@@ -362,8 +360,9 @@ func (s *Service) analyze(ctx context.Context, domain string, lookupMode osintLo
 	assess.Evaluated = append(assess.Evaluated, LayerThreatFeed)
 	var result analysis.Result
 	var feedScope FeedScope
+	brands, suffixes := s.trustedBrandSnapshot(ctx)
 	timer.measure(LayerThreatFeed, func() {
-		result, feedScope = s.feed.feedResult(ctx, normalized, s.trustedBrands(ctx))
+		result, feedScope = s.feed.feedResult(ctx, normalized, brands, suffixes)
 	})
 	// Shadow scope trace (PR-08b/M7): record hits and trust bypasses in
 	// telemetry. Misses stay nil (miss-vs-skip already in the layer lists).
@@ -374,7 +373,7 @@ func (s *Service) analyze(ctx context.Context, domain string, lookupMode osintLo
 	if !feedHit {
 		// 3. Lexical Analysis
 		timer.measure(LayerLexical, func() {
-			result = s.analyzeLexical(normalized)
+			result = s.analyzeLexicalWithBrands(normalized, brands, suffixes)
 		})
 		assess.Evaluated = append(assess.Evaluated, LayerLexical)
 	} else {

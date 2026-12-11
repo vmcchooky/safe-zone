@@ -1,6 +1,10 @@
 package analysis
 
-import "testing"
+import (
+	"testing"
+
+	"safe-zone/internal/config"
+)
 
 func BenchmarkLevenshteinDistance(b *testing.B) {
 	s1 := "google"
@@ -50,6 +54,21 @@ func BenchmarkShannonEntropyASCII(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		ShannonEntropy("xkcdjqpvzqmw")
+	}
+}
+
+func BenchmarkIsTrustedBrandSuffixMiss(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = IsTrustedBrandSuffix("secure-login-wallet-example.com", localBrandSeed)
+	}
+}
+
+func BenchmarkAnalyzerTrustedBrands(b *testing.B) {
+	analyzer := NewAnalyzerWithBrandStore(config.DefaultAnalysisConfig(), nil)
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = analyzer.trustedBrands()
 	}
 }
 

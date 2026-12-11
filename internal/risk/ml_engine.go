@@ -1,6 +1,8 @@
 package risk
 
 import (
+	"sync"
+
 	"safe-zone/internal/analysis"
 )
 
@@ -15,6 +17,9 @@ type MLEngine struct {
 	mlMode       analysis.MLMode
 	mlCanary     MLCanaryConfig
 	mlTelemetry  mlTelemetry
+
+	policyRevisionOnce sync.Once
+	policyRevision     string
 
 	urlMLClassifier analysis.URLClassifier
 	urlMLMode       analysis.MLMode

@@ -2,6 +2,7 @@ package risk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -33,6 +34,60 @@ func withRedisTimeout(parent context.Context, r *cache.Redis, timeout time.Durat
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	return fn(ctx)
+}
+
+// cacheFetchResult carries one pipelined read of the two revision keys
+// and the analysis-cache entry.
+type cacheFetchResult struct {
+	feedRevision  string
+	feedKnown     bool
+	brandRevision string
+	brandKnown    bool
+	entry         analysisCacheEntry
+	found         bool
+}
+
+// fetchCacheAndRevisions reads the feed/brand revision keys and the cache
+// entry in one round trip. Revision semantics match currentFeedRevision
+// and currentBrandRevision: a missing key is known with an empty value,
+// an unreadable one is unknown (fail-closed to a cache miss).
+func (s *Service) fetchCacheAndRevisions(ctx context.Context, cacheKey string) (cacheFetchResult, error) {
+	if s == nil {
+		return cacheFetchResult{feedKnown: true, brandKnown: true}, cache.ErrDisabled
+	}
+	var result cacheFetchResult
+	err := s.withRedis(ctx, func(redisCtx context.Context) error {
+		keys := make([]string, 0, 3)
+		feedPos := -1
+		if s.feedRevisionKey != "" {
+			feedPos = len(keys)
+			keys = append(keys, s.feedRevisionKey)
+		}
+		brandPos := len(keys)
+		keys = append(keys, brandRevisionKey)
+		entryPos := len(keys)
+		keys = append(keys, cacheKey)
+
+		values, found, err := s.redis.MGetStrings(redisCtx, keys...)
+		if err != nil {
+			return err
+		}
+		if feedPos >= 0 {
+			result.feedRevision = values[feedPos]
+		}
+		result.feedKnown = true
+		result.brandRevision = values[brandPos]
+		result.brandKnown = true
+		if !found[entryPos] {
+			return nil
+		}
+		if err := json.Unmarshal([]byte(values[entryPos]), &result.entry); err != nil {
+			return err
+		}
+		result.found = true
+		return nil
+	})
+	return result, err
 }
 
 func (s *Service) currentFeedRevision(ctx context.Context) (string, bool) {

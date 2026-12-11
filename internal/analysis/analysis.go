@@ -237,7 +237,15 @@ func keywordMatchesTokens(tokens []string, kw string) bool {
 // serve from memory but can also reach Redis or SQLite on a cold/expired
 // cache, so this path is only appropriate where backend I/O is acceptable.
 func (a *Analyzer) Analyze(input string) Result {
-	return a.analyzeWithBrands(input, a.trustedBrands())
+	brands, suffixes := a.trustedBrandSnapshot()
+	return a.analyzeWithBrandsSet(input, brands, suffixes)
+}
+
+// AnalyzeWithBrands scores input against caller-supplied detection brands
+// (and an optional TrustedSuffixSet built from them; nil falls back to the
+// per-brand suffix scan).
+func (a *Analyzer) AnalyzeWithBrands(input string, brands []Brand, suffixes map[string]struct{}) Result {
+	return a.analyzeWithBrandsSet(input, brands, suffixes)
 }
 
 // localBrandSeed is the built-in brand seed captured once at startup and
@@ -253,6 +261,8 @@ var localBrandSeed = func() []Brand {
 	return DetectionBrands(seed)
 }()
 
+var localBrandSuffixSet = TrustedSuffixSet(localBrandSeed)
+
 // AnalyzeLocal scores a domain without touching any BrandStore: no Redis, no
 // SQLite, no HTTP, no context, no AI/OSINT. Brand spoofing is evaluated
 // against the immutable built-in brand seed only, so operator-managed brands
@@ -260,10 +270,10 @@ var localBrandSeed = func() []Brand {
 // custom brands. This is the entry point for zero-backend request paths such
 // as the DNS adblock fast path.
 func (a *Analyzer) AnalyzeLocal(input string) Result {
-	return a.analyzeWithBrands(input, localBrandSeed)
+	return a.analyzeWithBrandsSet(input, localBrandSeed, localBrandSuffixSet)
 }
 
-func (a *Analyzer) analyzeWithBrands(input string, brands []Brand) Result {
+func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes map[string]struct{}) Result {
 	domain, err := NormalizeDomain(input)
 	if err != nil {
 		return Result{
@@ -322,7 +332,7 @@ func (a *Analyzer) analyzeWithBrands(input string, brands []Brand) Result {
 	}
 
 	// 7. Advanced Brand Spoofing Detection
-	if isSpoof, reason, penalty := CheckBrandSpoofingWithBrands(domain, a.config.BrandSpoofingScore, brands); isSpoof {
+	if isSpoof, reason, penalty := checkBrandSpoofing(domain, a.config.BrandSpoofingScore, brands, suffixes); isSpoof {
 		score += penalty
 		reasons = append(reasons, reason)
 	}
@@ -341,7 +351,7 @@ func (a *Analyzer) analyzeWithBrands(input string, brands []Brand) Result {
 		// Self-service and delegated hosting roots both need entropy
 		// suppression; only the delegated subset receives CDN FP/TLS caps.
 		!IsSharedHostingRoot(rootDomain) &&
-		!IsTrustedBrandSuffix(domain, brands) {
+		!isTrustedBrandSuffix(domain, brands, suffixes) {
 		if isDGASuspected(mainLabel, a.config.EntropyThreshold) {
 			score += a.config.EntropyScore
 			reasons = append(reasons, highEntropyDGAReason)
@@ -385,15 +395,36 @@ func (a *Analyzer) analyzeWithBrands(input string, brands []Brand) Result {
 	}
 }
 
-func (a *Analyzer) trustedBrands() []Brand {
+func isTrustedBrandSuffix(domain string, brands []Brand, suffixes map[string]struct{}) bool {
+	if suffixes != nil {
+		return IsTrustedBrandSuffixSet(domain, suffixes)
+	}
+	return IsTrustedBrandSuffix(domain, brands)
+}
+
+type detectionSnapshotProvider interface {
+	DetectionSnapshot() ([]Brand, map[string]struct{})
+}
+
+func (a *Analyzer) trustedBrandSnapshot() ([]Brand, map[string]struct{}) {
 	if a == nil || a.brandStore == nil {
-		return DetectionBrands(DefaultTrustedBrands())
+		return DetectionBrands(DefaultTrustedBrands()), nil
+	}
+	if provider, ok := a.brandStore.(detectionSnapshotProvider); ok {
+		if brands, suffixes := provider.DetectionSnapshot(); len(brands) > 0 {
+			return brands, suffixes
+		}
 	}
 	brands, err := a.brandStore.ListBrands(context.Background())
 	if err != nil || len(brands) == 0 {
-		return DetectionBrands(DefaultTrustedBrands())
+		return DetectionBrands(DefaultTrustedBrands()), nil
 	}
-	return DetectionBrands(brands)
+	return DetectionBrands(brands), nil
+}
+
+func (a *Analyzer) trustedBrands() []Brand {
+	brands, _ := a.trustedBrandSnapshot()
+	return brands
 }
 
 func isProtectedVietnamPublicServiceAbuse(domain string) bool {

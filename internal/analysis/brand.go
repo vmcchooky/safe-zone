@@ -150,7 +150,9 @@ type MemoryBrandStore struct {
 // Readers share it without cloning and without locks; writers rebuild and
 // swap. Callers MUST treat the returned slice as read-only.
 type memoryBrandSnapshot struct {
-	items []Brand
+	items     []Brand
+	detection []Brand
+	suffixes  map[string]struct{}
 }
 
 func NewMemoryBrandStore(brands []Brand) *MemoryBrandStore {
@@ -175,7 +177,26 @@ func NewMemoryBrandStore(brands []Brand) *MemoryBrandStore {
 // publishLocked swaps in a fresh immutable snapshot. Callers must hold mu
 // (writers) or call it from construction where no readers exist yet.
 func (s *MemoryBrandStore) publishLocked() {
-	s.snapshot.Store(&memoryBrandSnapshot{items: cloneBrands(s.items)})
+	items := cloneBrands(s.items)
+	detection := DetectionBrands(items)
+	s.snapshot.Store(&memoryBrandSnapshot{
+		items:     items,
+		detection: detection,
+		suffixes:  TrustedSuffixSet(detection),
+	})
+}
+
+// DetectionSnapshot returns the precomputed detection brands and suffix
+// set for the current publication, atomically paired.
+func (s *MemoryBrandStore) DetectionSnapshot() ([]Brand, map[string]struct{}) {
+	if s == nil {
+		return nil, nil
+	}
+	snap := s.snapshot.Load()
+	if snap == nil {
+		return nil, nil
+	}
+	return snap.detection, snap.suffixes
 }
 
 // detachLocked gives writers a private backing array so published
@@ -840,7 +861,7 @@ func IsTrustedInfraSuffix(domain string) bool {
 		return false
 	}
 	for root := range trustedInfraSuffixes {
-		if domain == root || strings.HasSuffix(domain, "."+root) {
+		if hasLabelSuffix(domain, root) {
 			return true
 		}
 	}
@@ -1383,6 +1404,41 @@ func IsTrustedBrandSuffix(domain string, brands []Brand) bool {
 	return false
 }
 
+// TrustedSuffixSet precomputes the official/alt domains of normalized
+// brands so IsTrustedBrandSuffixSet is O(labels) instead of O(brands×alts).
+func TrustedSuffixSet(brands []Brand) map[string]struct{} {
+	set := make(map[string]struct{}, len(brands)*2)
+	for _, brand := range brands {
+		brand = normalizeBrandRecord(brand)
+		if brand.OfficialDomain != "" {
+			set[brand.OfficialDomain] = struct{}{}
+		}
+		for _, alt := range brand.AltDomains {
+			set[alt] = struct{}{}
+		}
+	}
+	return set
+}
+
+// IsTrustedBrandSuffixSet is IsTrustedBrandSuffix against a TrustedSuffixSet.
+func IsTrustedBrandSuffixSet(domain string, set map[string]struct{}) bool {
+	if set == nil {
+		return false
+	}
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	for domain != "" {
+		if _, ok := set[domain]; ok {
+			return true
+		}
+		i := strings.IndexByte(domain, '.')
+		if i < 0 {
+			return false
+		}
+		domain = domain[i+1:]
+	}
+	return false
+}
+
 // CheckBrandSpoofing analyzes a domain to detect typosquatting, brand keyword mentions, or subdomain abuse.
 // Trả về: (isSpoof, reason, penaltyScore)
 func CheckBrandSpoofing(domain string, brandSpoofingScore int) (bool, string, int) {
@@ -1390,6 +1446,10 @@ func CheckBrandSpoofing(domain string, brandSpoofingScore int) (bool, string, in
 }
 
 func CheckBrandSpoofingWithBrands(domain string, brandSpoofingScore int, brands []Brand) (bool, string, int) {
+	return checkBrandSpoofing(domain, brandSpoofingScore, brands, nil)
+}
+
+func checkBrandSpoofing(domain string, brandSpoofingScore int, brands []Brand, suffixes map[string]struct{}) (bool, string, int) {
 	domain = strings.ToLower(strings.TrimSpace(domain))
 	if domain == "" {
 		return false, "", 0
@@ -1414,7 +1474,13 @@ func CheckBrandSpoofingWithBrands(domain string, brandSpoofingScore int, brands 
 
 	// If the domain already belongs to a trusted brand suffix or to
 	// trusted shared infrastructure, bypass spoofing checks.
-	if IsTrustedBrandSuffix(domain, brands) || IsTrustedInfraSuffix(domain) {
+	var trustedSuffix bool
+	if suffixes != nil {
+		trustedSuffix = IsTrustedBrandSuffixSet(domain, suffixes)
+	} else {
+		trustedSuffix = IsTrustedBrandSuffix(domain, brands)
+	}
+	if trustedSuffix || IsTrustedInfraSuffix(domain) {
 		return false, "", 0
 	}
 

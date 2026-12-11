@@ -25,6 +25,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -72,7 +73,8 @@ func NewHandler(backend QueryBackend) *Handler {
 
 // ServeHTTP implements the DoH server protocol for one HTTP exchange.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	wire, err := readRequestMessage(w, req)
+	queryValues := req.URL.Query()
+	wire, err := readRequestMessage(w, req, queryValues)
 	if err != nil {
 		writeProtoError(w, err)
 		return
@@ -88,7 +90,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	response, err := h.backend.ResolveQuery(req.Context(), query, extractClientInfo(req))
+	response, err := h.backend.ResolveQuery(req.Context(), query, extractClientInfo(req, queryValues))
 	if err != nil {
 		servfail := new(dns.Msg)
 		servfail.SetRcode(query, dns.RcodeServerFailure)
@@ -127,10 +129,10 @@ func writeProtoError(w http.ResponseWriter, err error) {
 // readRequestMessage extracts the raw DNS wire message from an RFC 8484
 // HTTP request: GET with the base64url "dns" parameter (no padding
 // characters allowed) or POST with an "application/dns-message" body.
-func readRequestMessage(w http.ResponseWriter, req *http.Request) ([]byte, error) {
+func readRequestMessage(w http.ResponseWriter, req *http.Request, queryValues url.Values) ([]byte, error) {
 	switch req.Method {
 	case http.MethodGet:
-		encoded := req.URL.Query().Get("dns")
+		encoded := queryValues.Get("dns")
 		if encoded == "" {
 			return nil, protoError{http.StatusBadRequest, "missing dns query parameter"}
 		}
@@ -167,8 +169,8 @@ func readRequestMessage(w http.ResponseWriter, req *http.Request) ([]byte, error
 // extractClientInfo derives caller identity for the policy engine: the
 // client IP (proxy-aware via internal/ratelimit) plus the optional
 // client_id taken from the query string or the /dns-query/{client_id} path.
-func extractClientInfo(req *http.Request) ClientInfo {
-	clientID := req.URL.Query().Get("client_id")
+func extractClientInfo(req *http.Request, queryValues url.Values) ClientInfo {
+	clientID := queryValues.Get("client_id")
 	if clientID == "" {
 		segments := strings.Split(strings.Trim(req.URL.Path, "/"), "/")
 		if len(segments) >= 2 && segments[0] == "dns-query" {
