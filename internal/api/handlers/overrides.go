@@ -162,6 +162,8 @@ func (h *Handler) ReviewFalsePositiveHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	_ = h.Risk.RefreshPolicySnapshot(r.Context())
+	_, _ = h.Risk.PublishPolicySnapshotReload(r.Context())
 	httputil.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":           "ok",
 		"domain":           normalized,

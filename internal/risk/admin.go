@@ -209,7 +209,12 @@ func (s *Service) UpsertOverride(ctx context.Context, domain, action, reason str
 	if err != nil {
 		return fmt.Errorf("invalid domain: %w", err)
 	}
-	return s.store.UpsertOverride(ctx, normalized, action, reason)
+	if err := s.store.UpsertOverride(ctx, normalized, action, reason); err != nil {
+		return err
+	}
+	_ = s.RefreshPolicySnapshot(ctx)
+	_, _ = s.PublishPolicySnapshotReload(ctx)
+	return nil
 }
 
 // DeleteOverride removes a local override for a domain.
@@ -223,7 +228,12 @@ func (s *Service) DeleteOverride(ctx context.Context, domain string) error {
 	if err != nil {
 		return fmt.Errorf("invalid domain: %w", err)
 	}
-	return s.store.DeleteOverride(ctx, normalized)
+	if err := s.store.DeleteOverride(ctx, normalized); err != nil {
+		return err
+	}
+	_ = s.RefreshPolicySnapshot(ctx)
+	_, _ = s.PublishPolicySnapshotReload(ctx)
+	return nil
 }
 
 func (s *Service) ListBrands(ctx context.Context) ([]analysis.Brand, error) {

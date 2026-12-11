@@ -42,6 +42,17 @@ type resolvedLayer struct {
 // counted, logged and published rather than swallowed.
 func (s *Service) resolveClientGroup(ctx context.Context, client ClientInfo, t *layerTimer) *store.ClientGroup {
 	var group *store.ClientGroup
+	if snap := s.policySnapshot.Load(); snap != nil {
+		var found bool
+		t.measure(LayerClientGroup, func() {
+			group, found = snap.GroupForClient(client.IP, client.ClientID, false)
+		})
+		if found {
+			s.recordGroupLookupSuccess()
+			return group
+		}
+		group = nil
+	}
 	if s.store != nil && s.store.Enabled() {
 		var g *store.ClientGroup
 		var groupErr error
@@ -101,6 +112,10 @@ func (s *Service) resolveOverride(ctx context.Context, group *store.ClientGroup,
 	}
 	var override *store.Override
 	t.measure(LayerOverride, func() {
+		if snap := s.policySnapshot.Load(); snap != nil {
+			override = snap.EffectiveOverride(group.ID, normalized)
+			return
+		}
 		var overrideErr error
 		override, overrideErr = s.lookupEffectiveOverride(ctx, group.ID, normalized)
 		if overrideErr != nil {

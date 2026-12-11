@@ -152,6 +152,8 @@ func (h *Handler) UpdateReportStatusHandler(w http.ResponseWriter, r *http.Reque
 			httputil.WriteError(w, http.StatusInternalServerError, "failed to apply false-positive review")
 			return
 		}
+		_ = h.Risk.RefreshPolicySnapshot(r.Context())
+		_, _ = h.Risk.PublishPolicySnapshotReload(r.Context())
 		httputil.WriteJSON(w, http.StatusOK, map[string]any{
 			"status":            "ok",
 			"decision":          req.Status,

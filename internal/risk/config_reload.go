@@ -172,6 +172,8 @@ func (s *Service) handleConfigReloadMessage(raw string) {
 		s.handleWhitelistConfigReloadEvent(event)
 	case clientMappingsReloadEventType:
 		s.handleClientMappingsReloadEvent(event)
+	case policySnapshotReloadEventType:
+		s.handlePolicySnapshotReloadEvent(event)
 	}
 }
 

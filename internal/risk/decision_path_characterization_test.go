@@ -235,6 +235,9 @@ func TestDecisionPathsAgreeOnVerdictAndScore(t *testing.T) {
 			if sc.build != nil {
 				sc.build(t, ctx, svc, db)
 			}
+			if err := svc.RefreshPolicySnapshot(ctx); err != nil {
+				t.Fatalf("refresh policy snapshot: %v", err)
+			}
 
 			api := svc.Analyze(ctx, sc.dom, ClientInfo{})
 			pol := svc.Policy(ctx, sc.dom, ClientInfo{})
@@ -262,6 +265,9 @@ func TestDecisionPathsAgreeOnTheActionTheyEnforce(t *testing.T) {
 			svc, db := newDecisionPathService(t)
 			if sc.build != nil {
 				sc.build(t, ctx, svc, db)
+			}
+			if err := svc.RefreshPolicySnapshot(ctx); err != nil {
+				t.Fatalf("refresh policy snapshot: %v", err)
 			}
 
 			api := svc.Analyze(ctx, sc.dom, ClientInfo{})
@@ -316,6 +322,9 @@ func TestBothPathsExplainTheirAdministrativeDecision(t *testing.T) {
 			svc, db := newDecisionPathService(t)
 			if sc.build != nil {
 				sc.build(t, ctx, svc, db)
+			}
+			if err := svc.RefreshPolicySnapshot(ctx); err != nil {
+				t.Fatalf("refresh policy snapshot: %v", err)
 			}
 
 			api := svc.Analyze(ctx, sc.dom, ClientInfo{})
@@ -473,6 +482,9 @@ func TestDecisionPathsDeclareTheirOwnAssessmentShape(t *testing.T) {
 			svc, db := newDecisionPathService(t)
 			if sc.build != nil {
 				sc.build(t, ctx, svc, db)
+			}
+			if err := svc.RefreshPolicySnapshot(ctx); err != nil {
+				t.Fatalf("refresh policy snapshot: %v", err)
 			}
 
 			api := svc.Analyze(ctx, sc.dom, ClientInfo{})

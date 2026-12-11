@@ -66,6 +66,8 @@ func (h *Handler) GroupOverridesHandler(w http.ResponseWriter, r *http.Request) 
 			httputil.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		_ = h.Risk.RefreshPolicySnapshot(r.Context())
+		_, _ = h.Risk.PublishPolicySnapshotReload(r.Context())
 		httputil.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 
 	case http.MethodDelete:
@@ -84,6 +86,8 @@ func (h *Handler) GroupOverridesHandler(w http.ResponseWriter, r *http.Request) 
 			httputil.WriteStoreError(w, r, err, "failed to delete group override")
 			return
 		}
+		_ = h.Risk.RefreshPolicySnapshot(r.Context())
+		_, _ = h.Risk.PublishPolicySnapshotReload(r.Context())
 		httputil.WriteJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 
 	default:

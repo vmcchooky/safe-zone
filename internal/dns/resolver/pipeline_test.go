@@ -220,6 +220,9 @@ func TestResolveQueryRechecksQuestionPolicyOnCacheHit(t *testing.T) {
 	if err := storeDB.UpsertOverride(context.Background(), "example.com", "block", "added after cache"); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	response, err := r.ResolveQuery(context.Background(), testPipelineQuery(t, "example.com"), doh.ClientInfo{IP: "192.168.1.10"})
 	if err != nil {
@@ -249,6 +252,9 @@ func TestResolveQueryRechecksCNAMEPolicyOnCacheHit(t *testing.T) {
 		t.Fatalf("first resolve failed: %v", err)
 	}
 	if err := storeDB.UpsertOverride(context.Background(), "blocked-target.example", "block", "added after cache"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -315,6 +321,9 @@ func TestResolveQueryRechecksCNAMEPolicyOnStaleAnswer(t *testing.T) {
 	if err := storeDB.UpsertOverride(context.Background(), "blocked-target.example", "block", "blocked after cache"); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	// Move the cache clock past the one-second TTL without sleeping. Get must
 	// retain the expired entry so the upstream-down path can serve it stale.
@@ -349,6 +358,9 @@ func TestResolveQueryBlocksOverriddenDomain(t *testing.T) {
 	if err := storeDB.UpsertOverride(context.Background(), "blocked.example", "block", "test override"); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	response, err := r.ResolveQuery(context.Background(), testPipelineQuery(t, "blocked.example"), doh.ClientInfo{IP: "192.168.1.10"})
 	if err != nil {
@@ -374,6 +386,9 @@ func TestResolveQueryUncloaksBlockedCNAMETarget(t *testing.T) {
 	// Tên miền được hỏi (cname.example) sạch, nhưng đích CNAME bị chặn:
 	// pipeline phải uncloak và trả block page.
 	if err := storeDB.UpsertOverride(context.Background(), "blocked-target.example", "block", "cname target"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -413,6 +428,9 @@ func TestDoTHandlerEndToEnd(t *testing.T) {
 	upstreamURL, upstreamClient := policyUpstream(t, upstream)
 	r, storeDB, _ := newPipelineResolver(t, upstreamURL, upstreamClient)
 	if err := storeDB.UpsertOverride(context.Background(), "bocongan-verify.xyz", "block", "mock malicious site"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 

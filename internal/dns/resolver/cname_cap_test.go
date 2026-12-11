@@ -60,6 +60,9 @@ func TestResolveQueryUncloaksBlockedCNAMETargetWithinCap(t *testing.T) {
 	if err := storeDB.UpsertOverride(context.Background(), "blocked-target.flood.example", "block", "test"); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	response, err := r.ResolveQuery(context.Background(), testPipelineQuery(t, "entry.flood.example"), doh.ClientInfo{IP: "192.168.1.10"})
 	if err != nil {
@@ -79,6 +82,9 @@ func TestResolveQueryCNAMEFloodFailsClosed(t *testing.T) {
 	upstreamURL, upstreamClient := policyUpstream(t, upstream)
 	r, storeDB, _ := newPipelineResolver(t, upstreamURL, upstreamClient)
 	if err := storeDB.UpsertOverride(context.Background(), "blocked-target.flood.example", "block", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
