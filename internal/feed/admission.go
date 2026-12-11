@@ -62,6 +62,31 @@ type ShadowDiff struct {
 // shadowSampleCap bounds the ShadowDiff sample.
 const shadowSampleCap = 50
 
+// summarizeShadowGapFromVerdicts derives the ShadowDiff from verdicts the
+// caller already computed while filtering the merged plan, so the PSL and
+// shared-host checks run once per domain instead of again here.
+func summarizeShadowGapFromVerdicts(contextual []string, verdicts map[string]admissionVerdict) *ShadowDiff {
+	diff := &ShadowDiff{}
+	for _, domain := range contextual {
+		verdict := verdicts[domain]
+		if verdict.pslRefused {
+			diff.ContextualPSLRefused++
+		}
+		if verdict.sharedRefused {
+			diff.ContextualSharedHostRefused++
+		}
+		if verdict.refused() {
+			continue
+		}
+		diff.ContextualLoaded++
+		if len(diff.Sample) < shadowSampleCap {
+			diff.Sample = append(diff.Sample, domain)
+		}
+	}
+	sort.Strings(diff.Sample)
+	return diff
+}
+
 // SummarizeShadowGap computes the Filter gap over one Shadow plan's
 // contextual list. Pure: shared-root refusal here never touches ParseStats
 // counters (the runtime list filter below records those). The caller passes

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"safe-zone/internal/config"
@@ -168,6 +169,17 @@ func (e *AdblockEngine) syncAdblockLists(ctx context.Context) {
 		currentCount = adTrie.Count()
 	}
 
+	matchMode := ""
+	if v := e.adblockMatchMode.Load(); v != nil {
+		matchMode, _ = v.(string)
+	}
+	exceptionsRevision := ""
+	if snap := e.adblockExceptions.Load(); snap != nil {
+		exceptionsRevision = snap.revision
+	}
+	rebuildKey := strings.Join(sourceList, "\n") + "|" + matchMode + "|" +
+		e.currentAdblockSourcePoliciesFingerprint() + "|" + exceptionsRevision
+
 	newTrie := domaintrie.NewTrie()
 	successCount := 0
 	networkCount := 0
@@ -245,6 +257,19 @@ func (e *AdblockEngine) syncAdblockLists(ctx context.Context) {
 	// rules through staging, and a scanner error must not publish a partial
 	// trie with sources_ok=0.
 	if successCount > 0 {
+		if successCount == len(sourceList) && networkCount == 0 && cachedCount == len(sourceList) &&
+			adTrie != nil && currentCount > 0 {
+			if prev, ok := e.adblockSyncedFP.Load().(string); ok && prev == rebuildKey {
+				e.adblockOKCount.Store(int32(successCount))
+				e.adblockLastSync.Store(time.Now())
+				e.adblockLastSyncOK.Store(true)
+				logjson.Info("adblock trie unchanged; skipping rebuild publish", map[string]any{
+					"domains":    currentCount,
+					"sources_ok": successCount,
+				})
+				return
+			}
+		}
 		e.adblockTrie.Store(newTrie)
 		e.adblockOKCount.Store(int32(successCount))
 		e.adblockLastSync.Store(time.Now())
@@ -252,6 +277,7 @@ func (e *AdblockEngine) syncAdblockLists(ctx context.Context) {
 
 		e.saveAdblockCache(newTrie)
 		e.saveAdblockMeta(metaPath, nextMeta)
+		e.adblockSyncedFP.Store(rebuildKey)
 
 		logjson.Info("adblock trie synchronized", map[string]any{
 			"domains":              newTrie.Count(),
