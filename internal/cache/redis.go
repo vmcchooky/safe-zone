@@ -158,6 +158,30 @@ func parseRedisRuntimeStats(info string) (RedisRuntimeStats, error) {
 	return stats, nil
 }
 
+// MGetStrings fetches keys in one round trip. found[i] is false when key i
+// is missing; values[i] is empty then.
+func (r *Redis) MGetStrings(ctx context.Context, keys ...string) ([]string, []bool, error) {
+	if !r.Enabled() {
+		return nil, nil, ErrDisabled
+	}
+	if len(keys) == 0 {
+		return nil, nil, nil
+	}
+	values, err := r.client.MGet(ctx, keys...).Result()
+	if err != nil {
+		return nil, nil, err
+	}
+	out := make([]string, len(keys))
+	found := make([]bool, len(keys))
+	for i, v := range values {
+		if s, ok := v.(string); ok {
+			out[i] = s
+			found[i] = true
+		}
+	}
+	return out, found, nil
+}
+
 func (r *Redis) GetJSON(ctx context.Context, key string, target any) (bool, error) {
 	if !r.Enabled() {
 		return false, ErrDisabled

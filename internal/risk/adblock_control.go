@@ -275,17 +275,53 @@ func (e *AdblockEngine) currentAdblockSourcePolicies() adblockSourcePolicySet {
 // and one that is actually in force.
 func (e *AdblockEngine) SetAdblockSourcePolicies(policies adblockSourcePolicySet) {
 	fingerprint := adblockSourcePoliciesFingerprint(policies)
-	if adblockSourcePoliciesFingerprint(e.currentAdblockSourcePolicies()) == fingerprint {
+	e.adblockSourcePoliciesMu.Lock()
+	current := e.adblockSourcePolicies.Load()
+	if current != nil && e.adblockSourcePoliciesFor == current && e.adblockSourcePoliciesFP == fingerprint {
+		e.adblockSourcePoliciesMu.Unlock()
 		return
+	}
+	if current == nil && fingerprint == adblockSourcePoliciesFingerprint(nil) {
+		e.adblockSourcePoliciesMu.Unlock()
+		return
+	}
+	if current != nil && e.adblockSourcePoliciesFor != current {
+		currentFP := adblockSourcePoliciesFingerprint(*current)
+		if currentFP == fingerprint {
+			e.adblockSourcePoliciesFP = currentFP
+			e.adblockSourcePoliciesFor = current
+			e.adblockSourcePoliciesMu.Unlock()
+			return
+		}
 	}
 	published := policies
 	e.adblockSourcePolicies.Store(&published)
+	e.adblockSourcePoliciesFP = fingerprint
+	e.adblockSourcePoliciesFor = &published
+	e.adblockSourcePoliciesRawSet = false
+	e.adblockSourcePoliciesMu.Unlock()
 	e.RequestAdblockResync()
 	logjson.Info("adblock source policies changed; rule rebuild requested", map[string]any{
 		"service":      "risk",
 		"source_count": len(policies),
 		"fingerprint":  fingerprint,
 	})
+}
+
+func (e *AdblockEngine) currentAdblockSourcePoliciesFingerprint() string {
+	current := e.adblockSourcePolicies.Load()
+	if current == nil {
+		return ""
+	}
+	e.adblockSourcePoliciesMu.Lock()
+	defer e.adblockSourcePoliciesMu.Unlock()
+	if e.adblockSourcePoliciesFor == current {
+		return e.adblockSourcePoliciesFP
+	}
+	fingerprint := adblockSourcePoliciesFingerprint(*current)
+	e.adblockSourcePoliciesFP = fingerprint
+	e.adblockSourcePoliciesFor = current
+	return fingerprint
 }
 
 // refreshAdblockSourcePolicies reconciles the persisted per-source policies
@@ -302,30 +338,37 @@ func (e *AdblockEngine) SetAdblockSourcePolicies(policies adblockSourcePolicySet
 // environment: the fallback would revert the operator's change, and it would
 // also request a rebuild on every tick while the store stayed unhealthy.
 func (e *AdblockEngine) refreshAdblockSourcePolicies(st *store.DB) {
-	envPolicies := parseAdblockSourcePolicies(config.String(envAdblockSourcePoliciesJSON, ""))
-	if st == nil || !st.Enabled() {
-		e.SetAdblockSourcePolicies(envPolicies)
-		return
+	effectiveRaw := config.String(envAdblockSourcePoliciesJSON, "")
+	if st != nil && st.Enabled() {
+		raw, err := st.GetSystemConfig(context.Background(), systemConfigAdblockSourcePolicies)
+		if err != nil {
+			// Keep whatever is in force. Falling back to the environment here
+			// silently reverted an operator's runtime change, and because
+			// SetAdblockSourcePolicies also requests a rebuild, it paid for a
+			// full multi-megabyte re-download and re-parse every 30 seconds
+			// while the store was unhealthy.
+			logjson.Warn("adblock source policy refresh failed; keeping the policy in force", map[string]any{
+				"service": "risk",
+				"error":   err.Error(),
+			})
+			return
+		}
+		if strings.TrimSpace(raw) != "" {
+			effectiveRaw = raw
+		}
 	}
 
-	raw, err := st.GetSystemConfig(context.Background(), systemConfigAdblockSourcePolicies)
-	if err != nil {
-		// Keep whatever is in force. Falling back to the environment here
-		// silently reverted an operator's runtime change, and because
-		// SetAdblockSourcePolicies also requests a rebuild, it paid for a
-		// full multi-megabyte re-download and re-parse every 30 seconds
-		// while the store was unhealthy.
-		logjson.Warn("adblock source policy refresh failed; keeping the policy in force", map[string]any{
-			"service": "risk",
-			"error":   err.Error(),
-		})
+	e.adblockSourcePoliciesMu.Lock()
+	unchanged := e.adblockSourcePoliciesRawSet && e.adblockSourcePoliciesRaw == effectiveRaw
+	e.adblockSourcePoliciesMu.Unlock()
+	if unchanged {
 		return
 	}
-	if strings.TrimSpace(raw) == "" {
-		e.SetAdblockSourcePolicies(envPolicies)
-		return
-	}
-	e.SetAdblockSourcePolicies(parseAdblockSourcePolicies(raw))
+	e.SetAdblockSourcePolicies(parseAdblockSourcePolicies(effectiveRaw))
+	e.adblockSourcePoliciesMu.Lock()
+	e.adblockSourcePoliciesRaw = effectiveRaw
+	e.adblockSourcePoliciesRawSet = true
+	e.adblockSourcePoliciesMu.Unlock()
 }
 
 type AdblockStatus struct {
@@ -367,7 +410,7 @@ func (e *AdblockEngine) AdblockStatus() AdblockStatus {
 		ShadowExact:  e.AdblockShadowExactStatus(),
 	}
 	if policies := e.currentAdblockSourcePolicies(); policies != nil {
-		status.SourcePoliciesFingerprint = adblockSourcePoliciesFingerprint(policies)
+		status.SourcePoliciesFingerprint = e.currentAdblockSourcePoliciesFingerprint()
 		status.SourcePolicyCount = len(policies)
 	}
 	if t := e.adblockTrie.Load(); t != nil {

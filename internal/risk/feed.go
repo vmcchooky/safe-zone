@@ -22,7 +22,7 @@ func assessedLayer(layers []string, layer string) bool {
 	return false
 }
 
-func (e *FeedEngine) feedResult(ctx context.Context, domain string, brands []analysis.Brand) (analysis.Result, FeedScope) {
+func (e *FeedEngine) feedResult(ctx context.Context, domain string, brands []analysis.Brand, suffixes map[string]struct{}) (analysis.Result, FeedScope) {
 	if e == nil {
 		return analysis.Result{}, FeedScope{}
 	}
@@ -59,7 +59,13 @@ func (e *FeedEngine) feedResult(ctx context.Context, domain string, brands []ana
 		return threatFeedHit(domain), FeedScope{ExactMatch: true, Candidate: domain}
 	}
 
-	if analysis.IsTrustedBrandSuffix(domain, brands) || analysis.IsTrustedInfraSuffix(domain) {
+	var trustedSuffix bool
+	if suffixes != nil {
+		trustedSuffix = analysis.IsTrustedBrandSuffixSet(domain, suffixes)
+	} else {
+		trustedSuffix = analysis.IsTrustedBrandSuffix(domain, brands)
+	}
+	if trustedSuffix || analysis.IsTrustedInfraSuffix(domain) {
 		return analysis.Result{}, FeedScope{TrustBypassed: true}
 	}
 
@@ -275,6 +281,13 @@ func (s *Service) analyzeLexical(domain string) analysis.Result {
 	analyzer := s.analyzer
 	s.analyzerMu.RUnlock()
 	return analyzer.Analyze(domain)
+}
+
+func (s *Service) analyzeLexicalWithBrands(domain string, brands []analysis.Brand, suffixes map[string]struct{}) analysis.Result {
+	s.analyzerMu.RLock()
+	analyzer := s.analyzer
+	s.analyzerMu.RUnlock()
+	return analyzer.AnalyzeWithBrands(domain, brands, suffixes)
 }
 
 // analyzeLexicalLocal scores a domain with the local-only lexical path

@@ -171,40 +171,41 @@ type Service struct {
 	// feed owns threat-feed matching: the live-feed Redis key plus the
 	// platform handles to read it. See FeedEngine; all feed matching
 	// behavior lives there, constructed once in NewService.
-	feed              *FeedEngine
-	feedRevisionKey   string
-	aiMu              sync.Mutex
-	ai                *ai.Client
-	aiShared          bool
-	cachedGeminiKey   string
-	lastGeminiKeySync time.Time
-	whitelist         *Whitelist
-	analyzer          *analysis.Analyzer
-	analyzerMu        sync.RWMutex
-	analysisConfig    config.AnalysisConfig
-	configRevision    string
-	lastReloadSource  string
-	lastReloadTime    time.Time
-	configReloadWG    sync.WaitGroup
-	configReloadChan  string
-	configReloadPoll  time.Duration
-	configReloadOn    bool
-	nodeRole          string
-	subscribeReload   func(context.Context, string) (<-chan string, func() error, error)
-	reloadBackoffMin  time.Duration
-	reloadBackoffMax  time.Duration
-	store             *store.DB
-	brandStore        analysis.BrandStore
-	enrichEnabled     bool
-	enrichTimeout     time.Duration
-	enrichQueue       chan enrichmentJob
-	enrichDone        chan struct{}
-	enrichWG          sync.WaitGroup
-	enrichMu          sync.Mutex
-	enrichInFlight    map[string]struct{}
-	enrichmentLookup  func(context.Context, string) enrichmentSignals
-	whoisCacheTTL     time.Duration
-	osint             *osint.Service
+	feed                  *FeedEngine
+	feedRevisionKey       string
+	aiMu                  sync.Mutex
+	ai                    *ai.Client
+	aiShared              bool
+	cachedGeminiKey       string
+	lastGeminiKeySync     time.Time
+	whitelist             *Whitelist
+	analyzer              *analysis.Analyzer
+	analyzerMu            sync.RWMutex
+	analysisConfig        config.AnalysisConfig
+	configRevision        string
+	lastAnalysisConfigRaw string
+	lastReloadSource      string
+	lastReloadTime        time.Time
+	configReloadWG        sync.WaitGroup
+	configReloadChan      string
+	configReloadPoll      time.Duration
+	configReloadOn        bool
+	nodeRole              string
+	subscribeReload       func(context.Context, string) (<-chan string, func() error, error)
+	reloadBackoffMin      time.Duration
+	reloadBackoffMax      time.Duration
+	store                 *store.DB
+	brandStore            analysis.BrandStore
+	enrichEnabled         bool
+	enrichTimeout         time.Duration
+	enrichQueue           chan enrichmentJob
+	enrichDone            chan struct{}
+	enrichWG              sync.WaitGroup
+	enrichMu              sync.Mutex
+	enrichInFlight        map[string]struct{}
+	enrichmentLookup      func(context.Context, string) enrichmentSignals
+	whoisCacheTTL         time.Duration
+	osint                 *osint.Service
 
 	// adblock owns the entire adblock subsystem: rule trie, sync metadata,
 	// per-source policies, shadow observation and content exceptions. All

@@ -105,18 +105,27 @@ func (s *Service) refineWithAI(ctx context.Context, current analysis.Result) ana
 	return current
 }
 
-func (s *Service) trustedBrands(ctx context.Context) []analysis.Brand {
+func (s *Service) trustedBrandSnapshot(ctx context.Context) ([]analysis.Brand, map[string]struct{}) {
 	if s == nil || s.brandStore == nil {
-		return analysis.DetectionBrands(analysis.DefaultTrustedBrands())
+		seed := analysis.DetectionBrands(analysis.DefaultTrustedBrands())
+		return seed, analysis.TrustedSuffixSet(seed)
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if provider, ok := s.brandStore.(interface {
+		DetectionSnapshot() ([]analysis.Brand, map[string]struct{})
+	}); ok {
+		if brands, suffixes := provider.DetectionSnapshot(); len(brands) > 0 {
+			return brands, suffixes
+		}
+	}
 	brands, err := s.brandStore.ListBrands(ctx)
 	if err != nil || len(brands) == 0 {
-		return analysis.DetectionBrands(analysis.DefaultTrustedBrands())
+		seed := analysis.DetectionBrands(analysis.DefaultTrustedBrands())
+		return seed, analysis.TrustedSuffixSet(seed)
 	}
-	return analysis.DetectionBrands(brands)
+	return analysis.DetectionBrands(brands), nil
 }
 
 func (s *Service) lookupOSINT(ctx context.Context, domain string, result analysis.Result, mode osintLookupMode, force bool) osint.Report {

@@ -208,32 +208,39 @@ func (d *DB) DeleteGroup(ctx context.Context, id int64) error {
 	return nil
 }
 
+type clientGroupScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanClientGroup(scanner clientGroupScanner) (*ClientGroup, error) {
+	var g ClientGroup
+	var blockCatsJSON string
+	var sp, sm int
+	if err := scanner.Scan(&g.ID, &g.Name, &g.Description, &blockCatsJSON, &sp, &sm, &g.CreatedAt, &g.UpdatedAt); err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(blockCatsJSON), &g.BlockCategories)
+	g.StrictPhishing = sp != 0
+	g.StrictMalware = sm != 0
+	return &g, nil
+}
+
 // GetGroup retrieves a policy group by its ID.
 func (d *DB) GetGroup(ctx context.Context, id int64) (*ClientGroup, error) {
 	if !d.Enabled() {
 		return nil, ErrDisabled
 	}
 
-	var g ClientGroup
-	var blockCatsJSON string
-	var sp, sm int
-
-	err := d.db.QueryRowContext(ctx, `
+	g, err := scanClientGroup(d.db.QueryRowContext(ctx, `
 		SELECT id, name, description, block_categories, strict_phishing, strict_malware, created_at, updated_at
-		FROM client_groups WHERE id = ?`, id).
-		Scan(&g.ID, &g.Name, &g.Description, &blockCatsJSON, &sp, &sm, &g.CreatedAt, &g.UpdatedAt)
+		FROM client_groups WHERE id = ?`, id))
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("%w: id %d", ErrGroupNotFound, id)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get group id %d: %w", id, err)
 	}
-
-	_ = json.Unmarshal([]byte(blockCatsJSON), &g.BlockCategories)
-	g.StrictPhishing = sp != 0
-	g.StrictMalware = sm != 0
-
-	return &g, nil
+	return g, nil
 }
 
 // GetGroupByName retrieves a policy group by its unique name.
@@ -242,26 +249,16 @@ func (d *DB) GetGroupByName(ctx context.Context, name string) (*ClientGroup, err
 		return nil, ErrDisabled
 	}
 
-	var g ClientGroup
-	var blockCatsJSON string
-	var sp, sm int
-
-	err := d.db.QueryRowContext(ctx, `
+	g, err := scanClientGroup(d.db.QueryRowContext(ctx, `
 		SELECT id, name, description, block_categories, strict_phishing, strict_malware, created_at, updated_at
-		FROM client_groups WHERE name = ?`, name).
-		Scan(&g.ID, &g.Name, &g.Description, &blockCatsJSON, &sp, &sm, &g.CreatedAt, &g.UpdatedAt)
+		FROM client_groups WHERE name = ?`, name))
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("group not found: name %s", name)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get group name %s: %w", name, err)
 	}
-
-	_ = json.Unmarshal([]byte(blockCatsJSON), &g.BlockCategories)
-	g.StrictPhishing = sp != 0
-	g.StrictMalware = sm != 0
-
-	return &g, nil
+	return g, nil
 }
 
 // ListGroups returns all defined client policy groups.
@@ -552,12 +549,12 @@ func (d *DB) GetGroupForClient(ctx context.Context, clientIP, clientID string, c
 
 	// 1. Check DoH Client ID mapping — authenticated identities only.
 	if clientIDTrusted && clientID != "" {
-		var groupID int64
-		err := d.db.QueryRowContext(ctx,
-			"SELECT group_id FROM client_mappings WHERE mapping_type = 'client_id' AND value = ? LIMIT 1",
-			clientID).Scan(&groupID)
+		g, err := scanClientGroup(d.db.QueryRowContext(ctx, `
+			SELECT g.id, g.name, g.description, g.block_categories, g.strict_phishing, g.strict_malware, g.created_at, g.updated_at
+			FROM client_mappings m JOIN client_groups g ON g.id = m.group_id
+			WHERE m.mapping_type = 'client_id' AND m.value = ? LIMIT 1`, clientID))
 		if err == nil {
-			return d.GetGroup(ctx, groupID)
+			return g, nil
 		}
 		// A plain miss means this client has no client_id mapping. Anything
 		// else is an I/O failure, and continuing would resolve the client
@@ -570,12 +567,12 @@ func (d *DB) GetGroupForClient(ctx context.Context, clientIP, clientID string, c
 
 	// 2. Check exact IP mapping
 	if clientIP != "" {
-		var groupID int64
-		err := d.db.QueryRowContext(ctx,
-			"SELECT group_id FROM client_mappings WHERE mapping_type = 'ip' AND value = ? LIMIT 1",
-			clientIP).Scan(&groupID)
+		g, err := scanClientGroup(d.db.QueryRowContext(ctx, `
+			SELECT g.id, g.name, g.description, g.block_categories, g.strict_phishing, g.strict_malware, g.created_at, g.updated_at
+			FROM client_mappings m JOIN client_groups g ON g.id = m.group_id
+			WHERE m.mapping_type = 'ip' AND m.value = ? LIMIT 1`, clientIP))
 		if err == nil {
-			return d.GetGroup(ctx, groupID)
+			return g, nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("resolve ip mapping: %w", err)
@@ -607,6 +604,26 @@ func (d *DB) GetGroupForClient(ctx context.Context, clientIP, clientID string, c
 	return d.GetGroupByName(ctx, "default")
 }
 
+// overrideCandidates returns the suffixes to probe, most specific first,
+// skipping at most floor labels. Substrings of domain (no Split/Join copies);
+// equivalent to Join(Split(domain, ".")[i:]) for i in 0..floor.
+func overrideCandidates(domain string, floor int) []string {
+	candidates := make([]string, 0, floor+1)
+	start := 0
+	for label := 0; ; label++ {
+		candidates = append(candidates, domain[start:])
+		if label >= floor {
+			break
+		}
+		dot := strings.IndexByte(domain[start:], '.')
+		if dot < 0 {
+			break
+		}
+		start += dot + 1
+	}
+	return candidates
+}
+
 // GetEffectiveOverride resolves allowed/blocked overrides specific to a policy group,
 // falling back to Global local_overrides with intelligent subdomain inheritance.
 //
@@ -623,7 +640,6 @@ func (d *DB) GetEffectiveOverride(ctx context.Context, groupID int64, domain str
 	}
 
 	domain = strings.TrimSpace(strings.ToLower(domain))
-	parts := strings.Split(domain, ".")
 
 	// Traverse from specific to general, e.g. sub.example.com -> example.com,
 	// but never past the registrable label (eTLD+1). Reaching "co.uk" or "com"
@@ -635,8 +651,7 @@ func (d *DB) GetEffectiveOverride(ctx context.Context, groupID int64, domain str
 	// UpsertOverride rejects such rows, but a database written by an older
 	// build can still contain them, so the lookup enforces the floor too.
 	floor := analysis.RegistrableWalkFloor(domain)
-	for i := 0; i < len(parts) && i <= floor; i++ {
-		candidate := strings.Join(parts[i:], ".")
+	for _, candidate := range overrideCandidates(domain, floor) {
 
 		// A. Check Group Override first (Group preference)
 		var goid, ggroupID int64

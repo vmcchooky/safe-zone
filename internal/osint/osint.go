@@ -173,6 +173,7 @@ type Service struct {
 	cacheTTL            time.Duration
 	trustedDomains      []string
 	sources             []string
+	sourceRev           string
 	redis               *cache.Redis
 	redisTimeout        time.Duration
 	httpClient          *http.Client
@@ -226,13 +227,15 @@ func NewService(options Options) *Service {
 		mode = ModeBackgroundOnDemand
 	}
 
+	sources := normalizeList(options.Sources)
 	return &Service{
 		enabled:             options.Enabled,
 		mode:                mode,
 		timeout:             timeout,
 		cacheTTL:            cacheTTL,
 		trustedDomains:      trusted,
-		sources:             normalizeList(options.Sources),
+		sources:             sources,
+		sourceRev:           computeSourceRevision(sources, trusted),
 		redis:               options.Redis,
 		redisTimeout:        redisTimeout,
 		httpClient:          client,
@@ -746,16 +749,21 @@ func (s *Service) withRedis(parent context.Context, fn func(context.Context) err
 // sourceRevision fingerprints the producer configuration (sources plus
 // trusted domains) so evidence fetched under one configuration is never
 // reused after the operator changes what the service trusts or reads.
-func (s *Service) sourceRevision() string {
-	var material []string
-	if s != nil {
-		material = append(material, s.sources...)
-		material = append(material, s.trustedDomains...)
-	}
-	sorted := append([]string(nil), material...)
-	sort.Strings(sorted)
-	sum := sha256.Sum256([]byte(strings.Join(sorted, "\n")))
+func computeSourceRevision(sources, trustedDomains []string) string {
+	material := append(append([]string(nil), sources...), trustedDomains...)
+	sort.Strings(material)
+	sum := sha256.Sum256([]byte(strings.Join(material, "\n")))
 	return hex.EncodeToString(sum[:])[:12]
+}
+
+func (s *Service) sourceRevision() string {
+	if s != nil && s.sourceRev != "" {
+		return s.sourceRev
+	}
+	if s == nil {
+		return computeSourceRevision(nil, nil)
+	}
+	return computeSourceRevision(s.sources, s.trustedDomains)
 }
 
 // evidenceCacheKey scopes the evidence cache by producer configuration

@@ -488,7 +488,7 @@ func (e *MLEngine) currentURLMLPolicyRevision() string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (e *MLEngine) observeURLML(ctx context.Context, domain string, primaryVerdict analysis.Verdict, context URLAnalysisContext, brands []analysis.Brand, matchFeed func(context.Context, string) (bool, error)) *URLMLObservation {
+func (e *MLEngine) observeURLML(ctx context.Context, domain string, primaryVerdict analysis.Verdict, context URLAnalysisContext, brands []analysis.Brand, suffixes map[string]struct{}, matchFeed func(context.Context, string) (bool, error)) *URLMLObservation {
 	if e == nil {
 		return &URLMLObservation{Mode: analysis.MLModeDisabled}
 	}
@@ -553,7 +553,7 @@ func (e *MLEngine) observeURLML(ctx context.Context, domain string, primaryVerdi
 	observation.Revision = decision.Revision
 	e.urlMLTelemetry.observeProbability(decision.Probability)
 	if decision.Action == analysis.MLActionPromoteMalicious {
-		if reason := urlPromoteHoldReason(ctx, domain, brands, matchFeed); reason != "" {
+		if reason := urlPromoteHoldReason(ctx, domain, brands, suffixes, matchFeed); reason != "" {
 			observation.Held = true
 			observation.HoldReason = reason
 			e.urlMLTelemetry.heldPromote.Add(1)
@@ -602,8 +602,14 @@ func (e *MLEngine) observeURLML(ctx context.Context, domain string, primaryVerdi
 // the quality of the shadow data, not a live block.
 //
 // Lookup errors fail open (no hold): a blind guard must never suppress.
-func urlPromoteHoldReason(ctx context.Context, domain string, brands []analysis.Brand, matchFeed func(context.Context, string) (bool, error)) string {
-	if !analysis.IsTrustedBrandSuffix(domain, brands) {
+func urlPromoteHoldReason(ctx context.Context, domain string, brands []analysis.Brand, suffixes map[string]struct{}, matchFeed func(context.Context, string) (bool, error)) string {
+	var trusted bool
+	if suffixes != nil {
+		trusted = analysis.IsTrustedBrandSuffixSet(domain, suffixes)
+	} else {
+		trusted = analysis.IsTrustedBrandSuffix(domain, brands)
+	}
+	if !trusted {
 		return ""
 	}
 	hit, err := matchFeed(ctx, domain)

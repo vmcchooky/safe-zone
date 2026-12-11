@@ -63,9 +63,12 @@ func Exchange(ctx context.Context, client *http.Client, upstreamURL string, wire
 
 	// A 200 carrying anything other than a DNS message (captive portal HTML,
 	// proxy error pages) must fail the exchange instead of reaching Unpack.
-	mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil || mediaType != ContentTypeDNSMessage {
-		return nil, fmt.Errorf("upstream returned unexpected Content-Type %q", resp.Header.Get("Content-Type"))
+	contentType := resp.Header.Get("Content-Type")
+	if contentType != ContentTypeDNSMessage {
+		mediaType, _, err := mime.ParseMediaType(contentType)
+		if err != nil || mediaType != ContentTypeDNSMessage {
+			return nil, fmt.Errorf("upstream returned unexpected Content-Type %q", contentType)
+		}
 	}
 
 	// Read one byte past the limit so truncated-but-full reads are

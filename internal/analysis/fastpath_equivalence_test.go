@@ -234,6 +234,30 @@ func TestHasLabelSuffixEquivalence(t *testing.T) {
 	}
 }
 
+func TestTrustedSuffixSetEquivalence(t *testing.T) {
+	brandSets := [][]Brand{
+		localBrandSeed,
+		DetectionBrands(DefaultTrustedBrands()),
+		{{Name: "Example", OfficialDomain: "EXAMPLE.com", AltDomains: []string{"Alt.Example.com", "example.com"}}},
+		{{Name: "", OfficialDomain: "", AltDomains: nil}},
+		nil,
+	}
+	domains := []string{
+		"google.com", "mail.google.com", "notgoogle.com", "google.com.vn",
+		"example.com", "sub.alt.example.com", "evil-example.com",
+		"secure-login-wallet-example.com", "", "com",
+	}
+	for bi, brands := range brandSets {
+		set := TrustedSuffixSet(brands)
+		for _, domain := range domains {
+			want := IsTrustedBrandSuffix(domain, brands)
+			if got := IsTrustedBrandSuffixSet(domain, set); got != want {
+				t.Errorf("brandSet %d domain %q: set=%v scan=%v", bi, domain, got, want)
+			}
+		}
+	}
+}
+
 // Keywords are snapshotted at construction (see NewAnalyzerWithBrandStore);
 // a zero-value Analyzer has no snapshot and computes per call.
 func TestAnalyzerKeywordsSnapshotContract(t *testing.T) {

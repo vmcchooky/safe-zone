@@ -66,8 +66,8 @@ func TestDecisionPipelineStatusReportsFeedFailures(t *testing.T) {
 		t.Fatalf("seed wrong-type feed key: %v", err)
 	}
 
-	service.feed.feedResult(context.Background(), "unreachable.test", nil)
-	service.feed.feedResult(context.Background(), "unreachable.test", nil)
+	service.feed.feedResult(context.Background(), "unreachable.test", nil, nil)
+	service.feed.feedResult(context.Background(), "unreachable.test", nil, nil)
 
 	status := service.DecisionPipelineStatus()
 	if status.FeedLookupFailures < 2 {
