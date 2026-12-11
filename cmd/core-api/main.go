@@ -355,6 +355,7 @@ func run() int {
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 
 	logjson.Info("service listening", map[string]any{
