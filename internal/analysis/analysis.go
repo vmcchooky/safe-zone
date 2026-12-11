@@ -45,18 +45,30 @@ const (
 type Analyzer struct {
 	config     config.AnalysisConfig
 	brandStore BrandStore
+	// Cached at construction (reloads rebuild the Analyzer); nil computes per call.
+	keywordsLower []string
 }
 
 // NewAnalyzerWithBrandStore builds an Analyzer over cfg, substituting the
-// built-in trusted-brand seed when brandStore is nil.
+// built-in trusted-brand seed when brandStore is nil. Keywords are
+// snapshotted (lowercased) at construction; later in-place edits to
+// cfg.Keywords are not seen — build a new Analyzer to apply them.
 func NewAnalyzerWithBrandStore(cfg config.AnalysisConfig, brandStore BrandStore) *Analyzer {
 	if brandStore == nil {
 		brandStore = NewMemoryBrandStore(DefaultTrustedBrands())
 	}
 	return &Analyzer{
-		config:     cfg,
-		brandStore: brandStore,
+		config:        cfg,
+		brandStore:    brandStore,
+		keywordsLower: cfg.GetKeywords(),
 	}
+}
+
+func (a *Analyzer) keywords() []string {
+	if a.keywordsLower != nil {
+		return a.keywordsLower
+	}
+	return a.config.GetKeywords()
 }
 
 // ClassifyCategory assigns a content category (social_media, adult,
@@ -115,8 +127,9 @@ func ClassifyCategory(domain string) string {
 		}
 	}
 	adultKeywords := []string{"porn", "sex", "xvideos", "xnxx", "pornhub", "redtube", "onlyfans", "erotic", "hentai", "jav"}
+	tokens := domainTokens(domain)
 	for _, kw := range adultKeywords {
-		if categoryKeywordMatch(domain, kw) {
+		if keywordMatchesTokens(tokens, kw) {
 			return "adult"
 		}
 	}
@@ -124,7 +137,7 @@ func ClassifyCategory(domain string) string {
 	// 4. Gambling
 	gamblingKeywords := []string{"casino", "gamble", "lottery", "poker", "slot", "slots", "w88", "w88vn", "fun88", "m88", "188bet", "kubet", "bet88", "blackjack", "roulette"}
 	for _, kw := range gamblingKeywords {
-		if categoryKeywordMatch(domain, kw) {
+		if keywordMatchesTokens(tokens, kw) {
 			return "gambling"
 		}
 	}
@@ -157,6 +170,7 @@ func ClassifyCategory(domain string) string {
 // and sloth.com stay uncategorized. Keywords of five characters or more may
 // also match a prefix or suffix of a token, which keeps playpoker.net and
 // fun88vietnam.com classified without a domain-by-domain exception list.
+// Production paths use domainTokens+keywordMatchesTokens; this is their oracle.
 func categoryKeywordMatch(domain, kw string) bool {
 	for domain != "" {
 		label := domain
@@ -178,6 +192,42 @@ func categoryKeywordMatch(domain, kw string) bool {
 			if len(kw) >= 5 && (strings.HasPrefix(token, kw) || strings.HasSuffix(token, kw)) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// domainTokens mirrors categoryKeywordMatch's walk (incl. empty tokens).
+func domainTokens(domain string) []string {
+	var tokens []string
+	for domain != "" {
+		label := domain
+		if i := strings.IndexByte(label, '.'); i >= 0 {
+			label, domain = label[:i], label[i+1:]
+		} else {
+			domain = ""
+		}
+		for label != "" {
+			token := label
+			if i := strings.IndexAny(token, "-_"); i >= 0 {
+				token, label = token[:i], label[i+1:]
+			} else {
+				label = ""
+			}
+			tokens = append(tokens, token)
+		}
+	}
+	return tokens
+}
+
+// keywordMatchesTokens applies the categoryKeywordMatch rule to pre-tokenized input.
+func keywordMatchesTokens(tokens []string, kw string) bool {
+	for _, token := range tokens {
+		if token == kw {
+			return true
+		}
+		if len(kw) >= 5 && (strings.HasPrefix(token, kw) || strings.HasSuffix(token, kw)) {
+			return true
 		}
 	}
 	return false
@@ -366,10 +416,47 @@ const (
 	maxDomainLabelLength = 63
 )
 
+// tryNormalizeDomainASCII handles already-canonical ASCII input with the
+// general path's checks and errors; handled=false defers to that path.
+func tryNormalizeDomainASCII(input string) (string, bool, error) {
+	for i := 0; i < len(input); i++ {
+		c := input[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' {
+			continue
+		}
+		return "", false, nil
+	}
+	value := strings.TrimSuffix(input, ".")
+	if value == "" {
+		return "", true, errInvalidDomain("domain is empty")
+	}
+	if len(value) > maxDomainLength {
+		return "", true, errInvalidDomain("domain exceeds 253 bytes")
+	}
+	labelLen := 0
+	for i := 0; i <= len(value); i++ {
+		if i == len(value) || value[i] == '.' {
+			if labelLen == 0 {
+				return "", true, errInvalidDomain("domain contains an empty label")
+			}
+			if labelLen > maxDomainLabelLength {
+				return "", true, errInvalidDomain("domain label exceeds 63 bytes")
+			}
+			labelLen = 0
+			continue
+		}
+		labelLen++
+	}
+	return value, true, nil
+}
+
 // NormalizeDomain lowercases, trims and validates a domain or URL into its
 // canonical bare-domain form, enforcing the RFC 1035 wire length limits
 // (253/63). Full IDNA canonicalization is a separate follow-up.
 func NormalizeDomain(input string) (string, error) {
+	if value, handled, err := tryNormalizeDomainASCII(input); handled {
+		return value, err
+	}
 	value := strings.TrimSpace(strings.ToLower(input))
 	if value == "" {
 		return "", errInvalidDomain("domain is empty")
@@ -471,10 +558,11 @@ func mixedScripts(value string) bool {
 // more also match as a token prefix/suffix, so "secure-login",
 // "nganhang247.com" and "myaccount-help" keep scoring.
 func (a *Analyzer) suspiciousKeywordStats(value string) (int, int) {
-	keywords := a.config.GetKeywords()
+	keywords := a.keywords()
+	tokens := domainTokens(value)
 	keywordCount := 0
 	for _, keyword := range keywords {
-		if categoryKeywordMatch(value, keyword) {
+		if keywordMatchesTokens(tokens, keyword) {
 			keywordCount++
 		}
 	}

@@ -3,6 +3,7 @@ package httputil
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"safe-zone/internal/logjson"
@@ -19,10 +20,15 @@ func LogRequests(service string, metrics *observability.Registry) func(http.Hand
 			started := time.Now()
 			recorder := &StatusLoggingResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 			next.ServeHTTP(recorder, r)
+			elapsed := time.Since(started)
 			if metrics != nil {
 				if p, ok := r.Context().Value(serve.ObservedPanicKey).(*bool); !ok || !*p {
-					metrics.Observe(r.Method, r.URL.Path, recorder.statusCode, recorder.bytesWritten, time.Since(started))
+					metrics.Observe(r.Method, r.URL.Path, recorder.statusCode, recorder.bytesWritten, elapsed)
 				}
+			}
+			// No per-query info log for DoH (metrics/telemetry cover it).
+			if r.URL.Path == "/dns-query" || strings.HasPrefix(r.URL.Path, "/dns-query/") {
+				return
 			}
 			clientInfo := ExtractClientInfo(r)
 			logjson.Info("http request", map[string]any{
@@ -32,7 +38,7 @@ func LogRequests(service string, metrics *observability.Registry) func(http.Hand
 				"path":        SanitizeLog(r.URL.Path),
 				"status":      recorder.statusCode,
 				"bytes":       recorder.bytesWritten,
-				"duration_ms": time.Since(started).Milliseconds(),
+				"duration_ms": elapsed.Milliseconds(),
 				"client_ip":   clientInfo.IP,
 				"client_id":   clientInfo.ClientID,
 			})

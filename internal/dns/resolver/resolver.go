@@ -219,7 +219,13 @@ func (r *Resolver) lookupCache(ctx context.Context, query *dns.Msg, domain strin
 	if r.Cache == nil {
 		return nil, false
 	}
-	response, cacheable, ok := r.Cache.Lookup(query)
+	response, cacheable, ok, refreshClaimed := r.Cache.LookupWithRefreshClaim(query)
+	launched := false
+	defer func() {
+		if refreshClaimed && !launched {
+			r.Cache.EndRefresh(query)
+		}
+	}()
 	if !cacheable {
 		return nil, false
 	}
@@ -244,16 +250,18 @@ func (r *Resolver) lookupCache(ctx context.Context, query *dns.Msg, domain strin
 	if r.Metrics != nil {
 		r.Metrics.IncCounter("dns_cache_hits_total")
 	}
-	r.maybeRefreshAhead(query, domain)
+	launched = true
+	r.maybeRefreshAhead(query, refreshClaimed)
 	return response, true
 }
 
 // maybeRefreshAhead launches a single-flight background re-query for a
 // popular, half-expired cache entry (BIND-style prefetch). The current
 // answer is still served from cache, so the client never waits on the
-// refresh; a failure simply leaves the entry to expire normally.
-func (r *Resolver) maybeRefreshAhead(query *dns.Msg, domain string) {
-	if !r.Cache.BeginRefreshIfDue(query) {
+// refresh; a failure simply leaves the entry to expire normally. The
+// refresh slot was already claimed atomically by the cache lookup.
+func (r *Resolver) maybeRefreshAhead(query *dns.Msg, refreshClaimed bool) {
+	if !refreshClaimed {
 		return
 	}
 	go func() {

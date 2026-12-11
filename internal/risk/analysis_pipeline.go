@@ -310,13 +310,8 @@ func (s *Service) analyze(ctx context.Context, domain string, lookupMode osintLo
 				cachedEntry = entry
 				return nil
 			}
-
-			var legacy analysis.Result
-			found, err = s.redis.GetJSON(redisCtx, cacheKey, &legacy)
-			if err != nil || !found {
-				return err
-			}
-			return nil
+			// Miss/mismatch falls through to full evaluation; errors propagate for logging.
+			return err
 		})
 	})
 	if err == nil && cached.Domain != "" {
