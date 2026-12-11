@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"safe-zone/internal/netguard"
 )
@@ -26,6 +27,43 @@ func TestForwardRejectsBlockedUpstreamBeforeAnyDial(t *testing.T) {
 	}
 	if !errors.Is(err, netguard.ErrBlockedAddress) {
 		t.Fatalf("error = %v, want it to wrap netguard.ErrBlockedAddress", err)
+	}
+}
+
+func TestValidateEndpointCachesSuccessesOnly(t *testing.T) {
+	pool := NewUpstreamResolver("https://example.com/dns-query", nil)
+
+	// A fresh cached validation skips the DNS lookup entirely.
+	pool.validatedHosts = map[string]time.Time{"example.com": time.Now().Add(time.Minute)}
+	skip, err := pool.validateEndpoint(context.Background(), "https://example.com/dns-query")
+	if err != nil || !skip {
+		t.Fatalf("cached validation: skip=%v err=%v, want skip=true err=nil", skip, err)
+	}
+
+	// An expired entry falls through to real resolution and re-caches.
+	pool.validatedHosts["example.com"] = time.Now().Add(-time.Minute)
+	skip, err = pool.validateEndpoint(context.Background(), "https://example.com/dns-query")
+	if err != nil || !skip {
+		t.Fatalf("revalidation: skip=%v err=%v, want skip=true err=nil", skip, err)
+	}
+	if expiry := pool.validatedHosts["example.com"]; !time.Now().Before(expiry) {
+		t.Fatalf("expired entry was not refreshed: %v", expiry)
+	}
+
+	// Failures are never cached: a blocked host keeps failing.
+	for range 2 {
+		if _, err := pool.validateEndpoint(context.Background(), "http://localhost/dns-query"); err == nil {
+			t.Fatal("localhost endpoint must be rejected")
+		}
+	}
+	if _, ok := pool.validatedHosts["localhost"]; ok {
+		t.Fatal("failed validation must not be cached")
+	}
+
+	// IP literals never skip preflight (their check is local and cheap).
+	skip, err = pool.validateEndpoint(context.Background(), "https://8.8.8.8/dns-query")
+	if err != nil || skip {
+		t.Fatalf("IP literal: skip=%v err=%v, want skip=false err=nil", skip, err)
 	}
 }
 

@@ -3,6 +3,8 @@ package doh
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -10,14 +12,22 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
+	"safe-zone/internal/netguard"
 )
 
 // UpstreamResolver maintains the pool of upstream DoH endpoints with
 // latency-ordered failover and background health probing.
+const upstreamValidationCacheTTL = 5 * time.Minute
+const maxValidatedHosts = 64
+
 type UpstreamResolver struct {
 	mu        sync.RWMutex
 	endpoints []UpstreamEndpoint
 	client    *http.Client
+
+	validatedMu    sync.Mutex
+	validatedHosts map[string]time.Time
 }
 
 type UpstreamEndpoint struct {
@@ -103,13 +113,67 @@ func (u *UpstreamResolver) orderedEndpoints() []UpstreamEndpoint {
 	return endpoints
 }
 
+// validateEndpoint runs the outbound URL/DNS validation for an endpoint,
+// caching successful hostname validations for upstreamValidationCacheTTL.
+// skipPreflight reports whether exchange may skip its own pre-flight (the
+// guarded dial still re-resolves and checks every connection). IP literals
+// never skip: their validation is a local range check with no DNS cost.
+func (u *UpstreamResolver) validateEndpoint(ctx context.Context, rawURL string) (skipPreflight bool, err error) {
+	parsed, err := netguard.ValidateURL(rawURL, false)
+	if err != nil {
+		return false, fmt.Errorf("blocked upstream DoH URL: %w", err)
+	}
+	host := parsed.Hostname()
+	if net.ParseIP(host) != nil {
+		return false, nil
+	}
+	now := time.Now()
+	u.validatedMu.Lock()
+	if expiresAt, ok := u.validatedHosts[host]; ok && now.Before(expiresAt) {
+		u.validatedMu.Unlock()
+		return true, nil
+	}
+	u.validatedMu.Unlock()
+
+	if _, err := netguard.ResolveAllowedIPs(ctx, host, false); err != nil {
+		return false, fmt.Errorf("blocked upstream DoH host: %w", err)
+	}
+	u.validatedMu.Lock()
+	if u.validatedHosts == nil {
+		u.validatedHosts = make(map[string]time.Time)
+	}
+	if len(u.validatedHosts) >= maxValidatedHosts {
+		u.validatedHosts = make(map[string]time.Time)
+	}
+	u.validatedHosts[host] = now.Add(upstreamValidationCacheTTL)
+	u.validatedMu.Unlock()
+	return true, nil
+}
+
+func (u *UpstreamResolver) exchangeEndpoint(ctx context.Context, endpointURL string, wire []byte) ([]byte, error) {
+	skipPreflight, err := u.validateEndpoint(ctx, endpointURL)
+	if err != nil {
+		return nil, err
+	}
+	return exchange(ctx, u.client, endpointURL, wire, skipPreflight)
+}
+
 // Forward sends the DNS wire message to the first healthy upstream,
 // falling over to the remaining endpoints on failure.
 func (u *UpstreamResolver) Forward(ctx context.Context, wire []byte) ([]byte, string, error) {
+	var endpoints []UpstreamEndpoint
+	u.mu.RLock()
+	if len(u.endpoints) == 1 {
+		endpoints = []UpstreamEndpoint{u.endpoints[0]}
+	}
+	u.mu.RUnlock()
+	if endpoints == nil {
+		endpoints = u.orderedEndpoints()
+	}
 	var lastErr error
-	for _, endpoint := range u.orderedEndpoints() {
+	for _, endpoint := range endpoints {
 		started := time.Now()
-		response, err := Exchange(ctx, u.client, endpoint.URL, wire)
+		response, err := u.exchangeEndpoint(ctx, endpoint.URL, wire)
 		if err == nil {
 			u.markSuccess(endpoint.URL, time.Since(started))
 			return response, endpoint.URL, nil
@@ -179,7 +243,7 @@ func (u *UpstreamResolver) probeAll(ctx context.Context) {
 	for _, endpoint := range u.orderedEndpoints() {
 		probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		started := time.Now()
-		_, err := Exchange(probeCtx, u.client, endpoint.URL, wire)
+		_, err := u.exchangeEndpoint(probeCtx, endpoint.URL, wire)
 		cancel()
 		if err != nil {
 			u.markFailure(endpoint.URL, err)
