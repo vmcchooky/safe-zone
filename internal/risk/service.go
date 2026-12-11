@@ -33,6 +33,7 @@ const sharedFeedApexReason = "shared infrastructure host in threat feed (context
 const analysisAlgorithmRevision = "2026-10-tr39-skeleton-v1"
 const geminiKeySyncCooldown = 10 * time.Second
 const defaultAnalysisConfigReloadPollInterval = 30 * time.Second
+const policySnapshotPollInterval = 10 * time.Second
 const analysisConfigReloadBackoffFloor = 250 * time.Millisecond
 const analysisConfigReloadBackoffCap = 5 * time.Second
 
@@ -68,6 +69,7 @@ const (
 	// own CIDR index, so core-api publishes this to make it rebuild now
 	// instead of waiting for the poll reconciler or a restart.
 	clientMappingsReloadEventType = "client_mappings_updated"
+	policySnapshotReloadEventType = "policy_snapshot_updated"
 	configReloadSourceStartup     = "startup"
 	configReloadSourceLocalWrite  = "local_write"
 	configReloadSourcePubSub      = "pubsub"
@@ -179,6 +181,7 @@ type Service struct {
 	cachedGeminiKey       string
 	lastGeminiKeySync     time.Time
 	whitelist             *Whitelist
+	policySnapshot        atomic.Pointer[store.PolicySnapshot]
 	analyzer              *analysis.Analyzer
 	analyzerMu            sync.RWMutex
 	analysisConfig        config.AnalysisConfig
@@ -633,6 +636,16 @@ func NewService(options Options) *Service {
 	if svc.shouldRunConfigReloadReconciler() {
 		svc.configReloadWG.Add(1)
 		go svc.runConfigReloadReconciler()
+	}
+	if svc.store != nil && svc.store.Enabled() {
+		if err := svc.RefreshPolicySnapshot(context.Background()); err != nil {
+			logjson.Warn("policy snapshot initial load failed; falling back to DB lookups", map[string]any{
+				"service": "risk",
+				"error":   err.Error(),
+			})
+		}
+		svc.configReloadWG.Add(1)
+		go svc.runPolicySnapshotReconciler()
 	}
 
 	// Clean crash orphans from replaceFile's remove-then-rename window before

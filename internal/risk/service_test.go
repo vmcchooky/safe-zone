@@ -1660,6 +1660,9 @@ func TestClientGroupPolicyDynamicEnforcement(t *testing.T) {
 	if _, err := db.AddMappingInt(context.Background(), "ip", "192.168.1.100", devsGroupID); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.RefreshPolicySnapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	kidsClient := ClientInfo{IP: "192.168.1.50"}
 	devsClient := ClientInfo{IP: "192.168.1.100"}
@@ -1691,6 +1694,9 @@ func TestClientGroupPolicyDynamicEnforcement(t *testing.T) {
 	// 5. Test Group Override đè lên chính sách bình thường
 	// Thêm group override cho group devs: block facebook.com
 	if err := db.UpsertGroupOverride(context.Background(), devsGroupID, "facebook.com", "block", "focus time"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RefreshPolicySnapshot(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 

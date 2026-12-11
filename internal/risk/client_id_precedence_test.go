@@ -30,6 +30,9 @@ func TestUntrustedClientIDCannotPickGroup(t *testing.T) {
 	if _, err := db.AddMappingInt(context.Background(), "ip", "192.0.2.99", devsID); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.RefreshPolicySnapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	// The spoof attempt: a caller inside the devs IP mapping presents the
 	// client_id that would place it in the (stricter) kids group.
@@ -49,6 +52,9 @@ func TestUntrustedClientIDCannotPickGroup(t *testing.T) {
 	// Control: a caller whose IP maps into kids is genuinely under the kids
 	// group (the mapping machinery works; only the client_id axis is gated).
 	if _, err := db.AddMappingInt(context.Background(), "ip", "198.51.100.7", kidsID); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RefreshPolicySnapshot(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	legit := service.Policy(context.Background(), "facebook.com",

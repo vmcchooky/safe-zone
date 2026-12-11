@@ -111,6 +111,14 @@ PR merges to `main`, oldest batch first.
 - A DNS cache hit claims refresh-ahead under the same lock acquisition
   as the entry snapshot (one lock, one key hash), releasing the claim
   if the copy or caller validation does not proceed.
+- Client policy groups, mappings and overrides are served from an
+  in-memory snapshot instead of 4–10 serialized SQLite queries per
+  resolution. The snapshot rebuilds on a 10s poll (the visibility bound
+  when Redis is down), immediately on a pub/sub reload event, and
+  synchronously after writes through the risk service; on load failure
+  the previous snapshot (or the DB paths, before first load) keeps
+  serving. Locally `BenchmarkPolicyWithStore` drops from ~1050µs/op to
+  ~98µs/op (no-store baseline ~72µs/op).
 
 ### Fixed
 - `core-api` and `dns-resolver` no longer lose SQLite persistence when they

@@ -149,6 +149,9 @@ func TestOverrideAllowlistPolicyAttribution(t *testing.T) {
 	if err := storeDB.UpsertOverride(ctx, "operator-allowed.test", "allow", "manual review"); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.RefreshPolicySnapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	blocked := service.Policy(ctx, "operator-blocked.test", ClientInfo{})
 	// Pinned rollback contract: the override/whitelist Policy paths must not carry a

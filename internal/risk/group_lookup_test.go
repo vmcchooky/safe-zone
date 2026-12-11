@@ -13,6 +13,7 @@ import (
 // the difference is that it is now observable.
 func TestClientGroupLookupFailureIsCountedAndFailsOpen(t *testing.T) {
 	svc := newTestServiceWithStore(t)
+	svc.policySnapshot.Store(nil) // exercise the DB fallback path
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -73,6 +74,7 @@ func TestClientGroupLookupSuccessCountsNothing(t *testing.T) {
 // historical total intact.
 func TestClientGroupLookupSuccessResetsConsecutiveFailures(t *testing.T) {
 	svc := newTestServiceWithStore(t)
+	svc.policySnapshot.Store(nil) // exercise the DB fallback path
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

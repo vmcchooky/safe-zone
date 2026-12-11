@@ -343,6 +343,9 @@ func TestPolicyHandlerGroupMapping(t *testing.T) {
 	if _, err := db.AddMappingInt(context.Background(), "ip", "192.168.2.10", adultGroupID); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.Risk.RefreshPolicySnapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	// Case 1: IP mapped vào group chặn nội dung adult.
 	recorder := httptest.NewRecorder()
