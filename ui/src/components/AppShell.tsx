@@ -47,9 +47,11 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
   // Auto-hide navigation logic based on mouse movement (macOS Dock style)
   useEffect(() => {
     let hideTimeout: ReturnType<typeof setTimeout>;
+    let frameID = 0;
+    let lastEvent: MouseEvent | null = null;
     let isVisible = true;
 
-    const handleMouseMove = (e: MouseEvent) => {
+    const processMouseMove = (e: MouseEvent) => {
       // Check if mouse is in the bottom 160px
       const isNearBottom = window.innerHeight - e.clientY < 160;
 
@@ -71,7 +73,16 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
       }
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
+    const handleMouseMove = (e: MouseEvent) => {
+      lastEvent = e;
+      if (frameID) return;
+      frameID = window.requestAnimationFrame(() => {
+        frameID = 0;
+        if (lastEvent) processMouseMove(lastEvent);
+      });
+    };
+
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
 
     // Initial hide after 2.5 seconds so user knows it's there
     hideTimeout = setTimeout(() => {
@@ -81,15 +92,9 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
+      cancelAnimationFrame(frameID);
       clearTimeout(hideTimeout);
     };
-  }, []);
-
-  useEffect(() => {
-    const preloadTimer = window.setTimeout(() => {
-      void preloadTelemetry();
-    }, 800);
-    return () => window.clearTimeout(preloadTimer);
   }, []);
 
   useEffect(() => {

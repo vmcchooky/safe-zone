@@ -1,6 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { setWasmUrl } from '@lottiefiles/dotlottie-wc';
 
 import moodyDogLoader from './assets/moody-dog.lottie';
 import dotLottieWasm from '@lottiefiles/dotlottie-web/dotlottie-player.wasm?url';
@@ -20,8 +19,19 @@ import {
 } from './routes/lazyRoutes';
 import './app.css';
 
-// Keep the renderer local so Moody Dog works when the browser cannot reach a CDN.
-setWasmUrl(dotLottieWasm);
+// The dotlottie player (JS glue + wasm) loads lazily, only when a loader
+// is still visible after a short grace period, so fast navigations never
+// download or compile it. The wasm stays local for offline/CDN-less use.
+const LOTTIE_IMPORT_DELAY_MS = 300;
+let lottiePlayerLoad: Promise<void> | null = null;
+function ensureLottiePlayer(): Promise<void> {
+  if (!lottiePlayerLoad) {
+    lottiePlayerLoad = import('@lottiefiles/dotlottie-wc').then((module) => {
+      module.setWasmUrl(dotLottieWasm);
+    });
+  }
+  return lottiePlayerLoad;
+}
 
 export { globalLoader };
 
@@ -67,6 +77,7 @@ export function ScreenLoader({ forceVisible = false }: { forceVisible?: boolean 
       : 'animation-pending',
   );
   const animationRef = useRef<(HTMLElement & { dotLottie?: DotLottieInstance | null }) | null>(null);
+  const [lottieReady, setLottieReady] = useState(false);
 
   useEffect(() => subscribeLoader(setVisible), []);
 
@@ -95,6 +106,22 @@ export function ScreenLoader({ forceVisible = false }: { forceVisible?: boolean 
     const markFallback = () => {
       if (!cancelled) setAnimState('fallback');
     };
+
+    if (!lottieReady) {
+      const importTimer = window.setTimeout(() => {
+        ensureLottiePlayer()
+          .then(() => {
+            if (!cancelled) setLottieReady(true);
+          })
+          .catch(markFallback);
+      }, LOTTIE_IMPORT_DELAY_MS);
+      const fallbackTimer = setTimeout(markFallback, ANIMATION_READY_TIMEOUT_MS);
+      return () => {
+        cancelled = true;
+        clearTimeout(importTimer);
+        clearTimeout(fallbackTimer);
+      };
+    }
 
     const tryAttach = () => {
       const instance = animationRef.current?.dotLottie ?? null;
@@ -127,7 +154,7 @@ export function ScreenLoader({ forceVisible = false }: { forceVisible?: boolean 
         attached.removeEventListener('loadError', markFallback);
       }
     };
-  }, [isVisible, reducedMotion, animState]);
+  }, [isVisible, reducedMotion, animState, lottieReady]);
 
   if (!isVisible) return null;
 
@@ -135,6 +162,7 @@ export function ScreenLoader({ forceVisible = false }: { forceVisible?: boolean 
     <div className="app-loader-backdrop is-visible" role="status" aria-label="Loading Safe Zone">
       <div className={`app-loader is-${animState}`} aria-hidden="true">
         {!reducedMotion &&
+          lottieReady &&
           animState !== 'fallback' &&
           React.createElement('dotlottie-wc', {
             ref: animationRef,

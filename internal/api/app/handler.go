@@ -2,6 +2,7 @@ package app
 
 import (
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -134,7 +135,7 @@ func NewHandler(staticFS fs.FS) http.Handler {
 		}
 
 		if isEmbeddedFile(staticFS, resolvedPath) {
-			serveFile(fileServer, w, r, resolvedPath)
+			serveFile(fileServer, staticFS, w, r, resolvedPath)
 			return
 		}
 
@@ -175,7 +176,7 @@ func serveIndex(staticFS fs.FS, w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, staticFS, "index.html")
 }
 
-func serveFile(fileServer http.Handler, w http.ResponseWriter, r *http.Request, name string) {
+func serveFile(fileServer http.Handler, staticFS fs.FS, w http.ResponseWriter, r *http.Request, name string) {
 	if strings.HasPrefix(name, "assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
@@ -187,9 +188,57 @@ func serveFile(fileServer http.Handler, w http.ResponseWriter, r *http.Request, 
 	case "favicon-32.png", "apple-touch-icon.png":
 		w.Header().Set("Content-Type", "image/png")
 	}
+	serveName := name
+	if variant, encoding, ok := compressedVariant(staticFS, r, name); ok {
+		serveName = variant
+		w.Header().Set("Content-Encoding", encoding)
+		w.Header().Add("Vary", "Accept-Encoding")
+		if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
+			w.Header().Set("Content-Type", ct)
+		}
+	}
 	cloned := r.Clone(r.Context())
 	clonedURL := *r.URL
 	cloned.URL = &clonedURL
-	cloned.URL.Path = "/" + strings.TrimPrefix(name, "/")
+	cloned.URL.Path = "/" + strings.TrimPrefix(serveName, "/")
 	fileServer.ServeHTTP(w, cloned)
+}
+
+func compressedVariant(staticFS fs.FS, r *http.Request, name string) (string, string, bool) {
+	if r.Header.Get("Range") != "" {
+		return "", "", false
+	}
+	accept := parseAcceptEncoding(r.Header.Get("Accept-Encoding"))
+	for _, candidate := range []struct{ suffix, encoding string }{{".br", "br"}, {".gz", "gzip"}} {
+		if !accept[candidate.encoding] {
+			continue
+		}
+		variant := name + candidate.suffix
+		if info, err := fs.Stat(staticFS, variant); err == nil && !info.IsDir() {
+			return variant, candidate.encoding, true
+		}
+	}
+	return "", "", false
+}
+
+func parseAcceptEncoding(value string) map[string]bool {
+	accepted := make(map[string]bool)
+	for _, part := range strings.Split(value, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		token, params, _ := strings.Cut(part, ";")
+		token = strings.ToLower(strings.TrimSpace(token))
+		if strings.Contains(params, "q=0") {
+			continue
+		}
+		if token == "*" {
+			accepted["br"] = true
+			accepted["gzip"] = true
+			continue
+		}
+		accepted[token] = true
+	}
+	return accepted
 }
