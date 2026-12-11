@@ -90,7 +90,7 @@ func TestSamplingDistribution(t *testing.T) {
 	for _, pct := range cases {
 		accepted := 0
 		for i := uint64(1); i <= n; i++ {
-			if sampleAccept(i, pct) {
+			if SampleAccept(i, pct) {
 				accepted++
 			}
 		}

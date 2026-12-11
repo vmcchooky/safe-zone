@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/miekg/dns"
 	"safe-zone/internal/dns/doh"
@@ -84,6 +85,98 @@ func TestResolveQueryCNAMEFloodFailsClosed(t *testing.T) {
 	if _, err := r.ResolveQuery(context.Background(), testPipelineQuery(t, "entry.flood.example"), doh.ClientInfo{IP: "192.168.1.10"}); err == nil ||
 		!strings.Contains(err.Error(), "cname policy check limit") {
 		t.Fatalf("expected fail-closed limit error, got %v", err)
+	}
+}
+
+func cnameFixedTargetUpstream(t *testing.T, count int, target string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := readAllLimited(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		query := new(dns.Msg)
+		if err := query.Unpack(body); err != nil {
+			http.Error(w, "invalid dns message", http.StatusBadRequest)
+			return
+		}
+		response := new(dns.Msg)
+		response.SetReply(query)
+		for i := 0; i < count; i++ {
+			response.Answer = append(response.Answer, &dns.CNAME{
+				Hdr:    dns.RR_Header{Name: query.Question[0].Name, Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: testAnswerTTL},
+				Target: target,
+			})
+		}
+		wire, err := response.Pack()
+		if err != nil {
+			t.Errorf("pack fixed-target response: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/dns-message")
+		_, _ = w.Write(wire)
+	}))
+}
+
+// Dedup must not weaken the flood cap: counting is on raw CNAME records,
+// so many copies of one target still fail closed over the cap.
+func TestResolveQueryDuplicateCNAMETargetsStillFailClosedOverCap(t *testing.T) {
+	upstream := cnameFixedTargetUpstream(t, maxCNAMEPolicyChecks+2, "dup-allow.flood.example.")
+	defer upstream.Close()
+	upstreamURL, upstreamClient := policyUpstream(t, upstream)
+	r, _, _ := newPipelineResolver(t, upstreamURL, upstreamClient)
+
+	if _, err := r.ResolveQuery(context.Background(), testPipelineQuery(t, "entry.flood.example"), doh.ClientInfo{IP: "192.168.1.10"}); err == nil ||
+		!strings.Contains(err.Error(), "cname policy check limit") {
+		t.Fatalf("expected fail-closed limit error for duplicate flood, got %v", err)
+	}
+}
+
+// A repeated allowed target is evaluated (and telemetry-recorded) once.
+func TestResolveQueryDuplicateCNAMETargetEvaluatedOnce(t *testing.T) {
+	upstream := cnameFixedTargetUpstream(t, 3, "dup-allow.flood.example.")
+	defer upstream.Close()
+	upstreamURL, upstreamClient := policyUpstream(t, upstream)
+	r, storeDB, _ := newPipelineResolver(t, upstreamURL, upstreamClient)
+
+	if _, err := r.ResolveQuery(context.Background(), testPipelineQuery(t, "entry.flood.example"), doh.ClientInfo{IP: "192.168.1.10"}); err != nil {
+		t.Fatalf("resolve failed: %v", err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		entries, err := storeDB.QueryRecent(context.Background(), 50, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := 0
+		for _, e := range entries {
+			if e.Domain == "dup-allow.flood.example" {
+				count++
+			}
+		}
+		if count >= 1 {
+			time.Sleep(200 * time.Millisecond)
+			entries, err = storeDB.QueryRecent(context.Background(), 50, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			count = 0
+			for _, e := range entries {
+				if e.Domain == "dup-allow.flood.example" {
+					count++
+				}
+			}
+			if count != 1 {
+				t.Fatalf("duplicate target telemetry rows = %d, want exactly 1", count)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for telemetry row")
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 }
 

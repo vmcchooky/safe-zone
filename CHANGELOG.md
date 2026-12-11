@@ -100,6 +100,17 @@ PR merges to `main`, oldest batch first.
   before unmarshalling or hashing it, and the adblock config tick caches
   the source-policy fingerprint and raw document so unchanged ticks skip
   both parsing and rebuild requests.
+- CNAME uncloaking evaluates each distinct target once per DNS
+  resolution (the fail-closed cap still counts raw records, so duplicate
+  floods still fail closed) and resolves the client policy group once
+  per resolution instead of once per target.
+- Telemetry write sampling is now decided once, before the assessment
+  trace is encoded, instead of after it at the store layer; entries the
+  risk layer already sampled are marked presampled so the store does
+  not sample a second time.
+- A DNS cache hit claims refresh-ahead under the same lock acquisition
+  as the entry snapshot (one lock, one key hash), releasing the claim
+  if the copy or caller validation does not proceed.
 
 ### Fixed
 - `core-api` and `dns-resolver` no longer lose SQLite persistence when they

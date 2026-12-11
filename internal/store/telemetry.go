@@ -24,8 +24,8 @@ func (d *DB) RecordAnalysis(entry TelemetryEntry) {
 	if !d.Enabled() {
 		return
 	}
-	if d.writePercent < 100 {
-		if !sampleAccept(d.sampleSeq.Add(1), int(d.writePercent)) {
+	if !entry.Presampled && d.writePercent < 100 {
+		if !SampleAccept(d.sampleSeq.Add(1), int(d.writePercent)) {
 			return
 		}
 	}

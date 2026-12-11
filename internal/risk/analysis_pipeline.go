@@ -186,7 +186,7 @@ func (s *Service) AnalyzeWithOptions(ctx context.Context, domain string, client 
 		assess.Skipped = append(assess.Skipped, engineSkippedLayers()...)
 		assess.Timings = preTimer.timings
 	} else {
-		group := s.resolveClientGroup(ctx, client, &preTimer)
+		group := s.resolveClientGroupMemo(ctx, client, &preTimer)
 
 		assess.Evaluated = append(assess.Evaluated, LayerIdentity, LayerOverride)
 		// 1. Check Overrides
