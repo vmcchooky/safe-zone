@@ -1,11 +1,21 @@
 services:
+  # Memory ceilings are generous upper bounds derived from documented
+  # footprints (whitelist ~65B/entry, feed parse peak), not reservations:
+  # they stop one service from OOM-killing the host. GOMEMLIMIT keeps
+  # the Go heap below the container ceiling.
+  redis:
+    mem_limit: 512m
+
   caddy:
+    mem_limit: 256m
     ports:
       - "80:80"
       - "443:443"
 
   core-api:
+    mem_limit: 768m
     environment:
+      GOMEMLIMIT: 512MiB
       # .env.example ships SAFE_ZONE_ENV=local for the developer stack, and
       # Compose passes env_file values through. Pin the environment here so the
       # production stack cannot silently run with production guards disabled.
@@ -18,7 +28,9 @@ services:
       - "127.0.0.1:8080:8080"
 
   dns-resolver:
+    mem_limit: 768m
     environment:
+      GOMEMLIMIT: 512MiB
       # See the core-api note above: the base .env is shared with the developer
       # stack, so production must not inherit SAFE_ZONE_ENV=local from it.
       SAFE_ZONE_ENV: production
@@ -35,7 +47,15 @@ services:
     # of the default stack means a disabled DoT cannot leave 853 published
     # with no listener; check-production-ports.sh reports that as a failure.
 
+  feed-sync:
+    mem_limit: 1g
+    environment:
+      GOMEMLIMIT: 768MiB
+
   feed-syncd:
+    mem_limit: 1g
+    environment:
+      GOMEMLIMIT: 768MiB
     # The daemon is part of the production stack: a deployment with no feed
     # blocks nothing the lexical heuristics do not catch. The base file keeps
     # the profile so the developer stack stays opt-in; !reset removes it here.

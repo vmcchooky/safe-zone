@@ -162,6 +162,13 @@ PR merges to `main`, oldest batch first.
   dial still re-resolves and validates every connection, so rebinding
   protection is unchanged. Single-endpoint pools also skip the
   endpoint copy/sort in the forward path.
+- Production services now carry memory ceilings (`mem_limit` plus
+  `GOMEMLIMIT` on the Go services) sized from documented footprints —
+  whitelist RAM index, adblock trie, feed parse peak — so one
+  service's heap growth fails in its own cgroup instead of OOM-killing
+  the host. Container healthchecks run every 30s with a 60s start
+  period (was 10s with none), and both HTTP servers cap request
+  headers at 64KiB instead of Go's 1MiB default.
 
 ### Fixed
 - `core-api` and `dns-resolver` no longer lose SQLite persistence when they

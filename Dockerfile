@@ -73,7 +73,7 @@ USER app
 ENV SAFE_ZONE_HEALTHCHECK_PORT=8080
 ENV SAFE_ZONE_HEALTHCHECK_PATH=/readyz
 
-HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD sh -c 'wget -qO- "http://127.0.0.1:${SAFE_ZONE_HEALTHCHECK_PORT}${SAFE_ZONE_HEALTHCHECK_PATH}" >/dev/null 2>&1 || exit 1'
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=5 CMD sh -c 'wget -qO- "http://127.0.0.1:${SAFE_ZONE_HEALTHCHECK_PORT}${SAFE_ZONE_HEALTHCHECK_PATH}" >/dev/null 2>&1 || exit 1'
 
 EXPOSE 8080 8081
 
