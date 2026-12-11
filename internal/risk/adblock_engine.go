@@ -42,6 +42,7 @@ type AdblockEngine struct {
 	adblockSourcePoliciesRawSet bool
 
 	adblockTrie       atomic.Pointer[domaintrie.Trie]
+	adblockSyncedFP   atomic.Value // string: rebuild fingerprint of last published trie
 	adblockEnabled    atomic.Bool
 	adblockLastSync   atomic.Value
 	adblockLastSyncOK atomic.Bool

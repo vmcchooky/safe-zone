@@ -34,7 +34,7 @@ func (e *FeedEngine) feedResult(ctx context.Context, domain string, brands []ana
 	// PR-08b/M7 shadow: the returned scope is observability only and never
 	// gates the verdict.
 	candidates := ThreatFeedCandidates(domain)
-	exactHit, err := e.matchExactThreatFeedCandidates(ctx, candidates)
+	live, err := e.liveFeedCandidates(ctx, candidates)
 	if err != nil {
 		if !errors.Is(err, cache.ErrDisabled) {
 			e.noteFeedLookupErr()
@@ -47,7 +47,7 @@ func (e *FeedEngine) feedResult(ctx context.Context, domain string, brands []ana
 		return analysis.Result{}, FeedScope{}
 	}
 	e.noteFeedLookupSuccess()
-	if exactHit {
+	if len(live) > 0 && live[0] {
 		// FP-guard 2026-09/M7: an exact feed IOC on shared
 		// infrastructure (a whole CDN apex, github.com) is contextual,
 		// not authoritative. URL-only IOCs ingested as host entries must
@@ -69,19 +69,13 @@ func (e *FeedEngine) feedResult(ctx context.Context, domain string, brands []ana
 		return analysis.Result{}, FeedScope{TrustBypassed: true}
 	}
 
-	candidate, err := e.matchParentThreatFeedCandidates(ctx, candidates)
-	if err != nil {
-		if !errors.Is(err, cache.ErrDisabled) {
-			e.noteFeedLookupErr()
-			logjson.Warn("threat feed lookup failed", correlation.Fields(ctx, map[string]any{
-				"service": "risk",
-				"domain":  domain,
-				"error":   err.Error(),
-			}))
+	candidate := ""
+	for i := 1; i < len(candidates) && i < len(live); i++ {
+		if live[i] && !isSharedFeedApex(candidates[i]) {
+			candidate = candidates[i]
+			break
 		}
-		return analysis.Result{}, FeedScope{}
 	}
-	e.noteFeedLookupSuccess()
 	if candidate == "" {
 		return analysis.Result{}, FeedScope{}
 	}
@@ -201,6 +195,33 @@ func (e *FeedEngine) matchParentThreatFeedCandidates(parent context.Context, can
 		return "", nil
 	}
 	return e.matchAnyThreatFeedCandidate(parent, kept)
+}
+
+// liveFeedCandidates returns one liveness flag per candidate from a
+// single ZScores round trip and one expiry clock read.
+func (e *FeedEngine) liveFeedCandidates(parent context.Context, candidates []string) ([]bool, error) {
+	if e == nil {
+		return nil, cache.ErrDisabled
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	currentTime := float64(time.Now().Unix())
+	live := make([]bool, len(candidates))
+	err := withRedisTimeout(parent, e.redis, e.redisTimeout, func(ctx context.Context) error {
+		scores, ok, err := e.redis.ZScores(ctx, e.threatFeedKey, candidates)
+		if err != nil {
+			return err
+		}
+		for i := range candidates {
+			live[i] = ok[i] && scores[i] >= currentTime
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return live, nil
 }
 
 func (e *FeedEngine) matchAnyThreatFeedCandidate(parent context.Context, candidates []string) (string, error) {

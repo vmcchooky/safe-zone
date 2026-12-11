@@ -119,6 +119,18 @@ PR merges to `main`, oldest batch first.
   the previous snapshot (or the DB paths, before first load) keeps
   serving. Locally `BenchmarkPolicyWithStore` drops from ~1050µs/op to
   ~98µs/op (no-store baseline ~72µs/op).
+- Threat-feed evaluation reads every candidate suffix in one ZScores
+  round trip and applies exact/trust/parent precedence in memory,
+  instead of separate exact and parent pipelines; lookup success/error
+  counters now increment once per evaluation instead of once per stage.
+- Feed sync computes each domain's public-suffix/shared-host admission
+  verdict once, reusing it for the shadow-gap summary and the runtime
+  queue instead of re-checking two to three times per domain.
+- Adblock syncs where every remote source answers 304 and the rebuild
+  fingerprint (sources, match mode, source policies, exceptions
+  revision) is unchanged skip the trie publish and the cache/meta
+  rewrite instead of re-parsing, re-staging and fsyncing identical
+  rules every cycle.
 
 ### Fixed
 - `core-api` and `dns-resolver` no longer lose SQLite persistence when they

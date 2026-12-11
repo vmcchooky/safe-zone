@@ -66,20 +66,38 @@ func IsAdmissibleDomain(domain string) bool {
 	return !isPublicSuffixMember(domain) && !isSharedServingRefused(domain)
 }
 
+type admissionVerdict struct {
+	pslRefused    bool
+	sharedRefused bool
+}
+
+func admissionVerdictFor(domain string) admissionVerdict {
+	return admissionVerdict{
+		pslRefused:    isPublicSuffixMember(domain),
+		sharedRefused: isSharedServingRefused(domain),
+	}
+}
+
+func (v admissionVerdict) refused() bool {
+	return v.pslRefused || v.sharedRefused
+}
+
 // admitFeedDomain reports whether domain may enter the threat feed,
 // counting refused public-suffix members and shared serving hosts in stats.
 // Subdomains of shared roots (evil.github.io) stay admissible: only the
 // shared root itself or shared serving hosts (docs.google.com, etc.) are
 // refused.
 func admitFeedDomain(domain string, stats *ParseStats) bool {
-	pslRefused := isPublicSuffixMember(domain)
-	sharedHostRefused := isSharedServingRefused(domain)
-	if pslRefused || sharedHostRefused {
+	return admitWithVerdict(domain, admissionVerdictFor(domain), stats)
+}
+
+func admitWithVerdict(domain string, verdict admissionVerdict, stats *ParseStats) bool {
+	if verdict.refused() {
 		if stats != nil {
-			if pslRefused {
+			if verdict.pslRefused {
 				stats.SkippedPublicSuffix++
 			}
-			if sharedHostRefused {
+			if verdict.sharedRefused {
 				stats.SkippedSharedHost++
 			}
 		}
@@ -93,15 +111,20 @@ func admitFeedDomain(domain string, stats *ParseStats) bool {
 }
 
 // filterPublicSuffixMembers drops shared roots from a planned domain list
-// while recording how many were refused.
-func filterPublicSuffixMembers(domains []string, stats *ParseStats) []string {
+// while recording how many were refused. It returns the per-domain verdicts
+// so later pipeline stages (shadow-gap summary, queueing) reuse this single
+// computation instead of re-running the PSL/shared checks per domain.
+func filterPublicSuffixMembers(domains []string, stats *ParseStats) ([]string, map[string]admissionVerdict) {
 	kept := domains[:0]
+	verdicts := make(map[string]admissionVerdict, len(domains))
 	for _, domain := range domains {
-		if admitFeedDomain(domain, stats) {
+		verdict := admissionVerdictFor(domain)
+		verdicts[domain] = verdict
+		if admitWithVerdict(domain, verdict, stats) {
 			kept = append(kept, domain)
 		}
 	}
-	return kept
+	return kept, verdicts
 }
 
 type SyncOptions struct {
@@ -251,16 +274,17 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		report.Admission = &plan.Stats
 		plannedDomains = plan.Authoritative
 		if admissionMode == AdmissionShadow {
-			// Measure the Filter gap before merging: contextual members
-			// this Shadow sync loads that the evaluation-only Filter
-			// mode would refuse. Observability only; the loaded set
-			// below is unchanged.
-			report.Shadow = SummarizeShadowGap(plan.Contextual)
 			plannedDomains = append(plannedDomains, plan.Contextual...)
 		}
 		// Refuse shared roots before they reach dry-run reports or the
-		// runtime queue below.
-		plannedDomains = filterPublicSuffixMembers(plannedDomains, &report.Stats)
+		// runtime queue below. The verdicts from this single pass also
+		// feed the Shadow gap summary and let the queue skip re-admission.
+		var verdicts map[string]admissionVerdict
+		plannedDomains, verdicts = filterPublicSuffixMembers(plannedDomains, &report.Stats)
+		if admissionMode == AdmissionShadow {
+			// Observability only; the loaded set above is unchanged.
+			report.Shadow = summarizeShadowGapFromVerdicts(plan.Contextual, verdicts)
+		}
 	}
 
 	if options.DryRun {
@@ -326,8 +350,11 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		return nil
 	}
 
+	// Non-legacy plans are already filtered above; only the legacy
+	// streaming path still admits per domain here.
+	preAdmitted := admissionMode != AdmissionLegacy
 	queueDomain := func(domain string) error {
-		if !admitFeedDomain(domain, &stats) {
+		if !preAdmitted && !admitFeedDomain(domain, &stats) {
 			return nil
 		}
 		memberTTL := MemberTTL(domain, baseTTL, options.ChurnTTL)
