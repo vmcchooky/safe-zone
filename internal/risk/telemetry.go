@@ -14,13 +14,7 @@ import (
 
 func (e *TelemetryEngine) RecordRecent(ctx context.Context, item Analysis) {
 	err := withRedisTimeout(ctx, e.redis, e.redisTimeout, func(redisCtx context.Context) error {
-		if err := e.redis.PushJSON(redisCtx, recentAnalysisKey, item, e.recentLimit); err != nil {
-			return err
-		}
-		if e.recentTTL > 0 {
-			return e.redis.Expire(redisCtx, recentAnalysisKey, e.recentTTL)
-		}
-		return nil
+		return e.redis.PushJSONWithTTL(redisCtx, recentAnalysisKey, item, e.recentLimit, e.recentTTL)
 	})
 	if err != nil && !errors.Is(err, cache.ErrDisabled) {
 		logjson.Warn("recent analysis cache write failed", correlation.Fields(ctx, map[string]any{

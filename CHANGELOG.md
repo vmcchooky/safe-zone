@@ -20,6 +20,12 @@ PR merges to `main`, oldest batch first.
   tool change starts from a fresh install.
 
 ### Security
+- The Go toolchain moves to 1.27.5 across `mise.toml`, `go.mod`, the
+  `Dockerfile`, and the documented prerequisite, and `golang.org/x/net`
+  moves to v0.64.0 (with `x/crypto` v0.60.0). `govulncheck` flagged five
+  standard-library vulnerabilities fixed in Go 1.27.5 and `x/net`
+  findings fixed in v0.64.0. The root npm audit likewise picks up the
+  patched `ws` (GHSA-37g9-w4hg-h9qr) via `npm audit fix`.
 - The Go toolchain moves to 1.26.11 across `mise.toml`, `go.mod`, the
   `Dockerfile`, and the documented prerequisite. `govulncheck` flagged
   GO-2026-6859 (HTTP/1 server crash from a `MaxBytesReader` header race in
@@ -51,6 +57,32 @@ PR merges to `main`, oldest batch first.
   combines the cacheability decision with the fetch, and
   `BeginRefreshIfDue` combines the refresh-eligibility check with the
   single-flight claim under one lock.
+- The lexical hot path no longer converts strings to runes for brands that
+  are plain ASCII, and capped edit distances skip the DP entirely when the
+  length gap alone exceeds the cap. Skeleton conversion returns its input
+  unchanged when nothing maps, `NormalizeDomain` has an allocation-free
+  fast path for already-canonical ASCII input, keywords are tokenized once
+  per domain instead of per keyword, and loop-invariant label work is
+  hoisted out of the per-brand spoof loop (42 brands). Locally,
+  `BenchmarkAnalyzeSuspiciousDomain` drops from ~360µs/396 allocs to
+  ~62µs/24 allocs and the no-Redis service benchmark from ~313µs/512 allocs
+  to ~80µs/125 allocs. Early-exit IDNA conversions in the trie and brand
+  checks are identity fast paths for ASCII input without a punycode label.
+- Per-query overhead on the DNS path shrinks across the board: the
+  response cache copies messages outside its mutex and claims
+  refresh-ahead during the lookup (one key build instead of two);
+  request metrics record into per-series atomics instead of one registry
+  mutex; the per-request info log is skipped for DoH (metrics and
+  decision telemetry still record every query); the analysis cache no
+  longer pays a second, unused Redis read on a miss; threat-feed suffixes
+  are substrings built once per query; and the Redis pools are floored at
+  32 connections for resolver concurrency.
+- SQLite background writes batch instead of committing per row: the
+  telemetry writer drains already-queued entries into one transaction,
+  and retention deletes run in bounded 1000-row batches (same rows, same
+  predicates) so a backlog sweep no longer holds the single connection
+  for one long delete; the incremental vacuum now runs only when a sweep
+  actually deleted rows.
 
 ### Fixed
 - `core-api` and `dns-resolver` no longer lose SQLite persistence when they

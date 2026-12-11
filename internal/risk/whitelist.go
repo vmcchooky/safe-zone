@@ -331,6 +331,9 @@ func (w *Whitelist) IsAllowed(ctx context.Context, domain string) bool {
 		return false
 	}
 	bloom, exact := w.snapshot()
+	if len(exact) == 0 {
+		return false // empty index matches nothing
+	}
 
 	// Check exact match and parent domains (e.g. if google.com is allowed then
 	// mail.google.com is too), stopping at the registrable label so a

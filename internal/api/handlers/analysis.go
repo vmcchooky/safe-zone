@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 
 	"safe-zone/internal/api/httputil"
 	"safe-zone/internal/risk"
@@ -36,7 +37,7 @@ const (
 
 // admitDomainParam rejects oversized domain inputs at the HTTP boundary.
 func admitDomainParam(domain string) string {
-	if len([]byte(domain)) > maxDomainParamChars {
+	if len(domain) > maxDomainParamChars {
 		return "domain parameter too long"
 	}
 	return ""
@@ -45,14 +46,14 @@ func admitDomainParam(domain string) string {
 // admitURLContext bounds caller-supplied URL evidence before it is copied
 // into the analysis request.
 func admitURLContext(requestedURL string, chain []string) string {
-	if len([]byte(requestedURL)) > maxURLContextBytes {
+	if len(requestedURL) > maxURLContextBytes {
 		return "requested_url too long"
 	}
 	if len(chain) > maxRedirectChainLen {
 		return "redirect_chain too long"
 	}
 	for _, entry := range chain {
-		if len([]byte(entry)) > maxURLContextBytes {
+		if len(entry) > maxURLContextBytes {
 			return "redirect_chain entry too long"
 		}
 	}
@@ -65,10 +66,11 @@ func (h *Handler) AnalyzeHandler(w http.ResponseWriter, r *http.Request) {
 	// Structural reason for missing URL context; feeds fixed-bucket aggregate
 	// coverage telemetry only and never stores caller data.
 	missingContextReason := ""
+	query := r.URL.Query()
 
 	switch r.Method {
 	case http.MethodGet:
-		domain = r.URL.Query().Get("domain")
+		domain = query.Get("domain")
 		if msg := admitDomainParam(domain); msg != "" {
 			httputil.WriteError(w, http.StatusBadRequest, msg)
 			return
@@ -108,8 +110,8 @@ func (h *Handler) AnalyzeHandler(w http.ResponseWriter, r *http.Request) {
 
 	clientInfo := httputil.ExtractClientInfo(r)
 	response := h.Risk.AnalyzeWithOptions(r.Context(), domain, clientInfo, risk.AnalyzeOptions{
-		IncludeEvidence:      r.URL.Query().Get("include_evidence") == "1",
-		ForceOSINT:           forceOSINTForRequest(r),
+		IncludeEvidence:      query.Get("include_evidence") == "1",
+		ForceOSINT:           forceOSINTForQuery(r, query),
 		URLContext:           urlContext,
 		MissingContextReason: missingContextReason,
 	})
@@ -172,7 +174,11 @@ func (h *Handler) RawDataHandler(w http.ResponseWriter, r *http.Request) {
 // triggers outbound fetches that bypass the ShouldLookup gate, so
 // anonymous clients must not be able to demand it.
 func forceOSINTForRequest(r *http.Request) bool {
-	if r.URL.Query().Get("force_osint") != "1" {
+	return forceOSINTForQuery(r, r.URL.Query())
+}
+
+func forceOSINTForQuery(r *http.Request, query url.Values) bool {
+	if query.Get("force_osint") != "1" {
 		return false
 	}
 	_, ok := authIdentityFromRequest(r)

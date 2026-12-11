@@ -36,24 +36,104 @@ func (d *DB) RecordAnalysis(entry TelemetryEntry) {
 	}
 }
 
+// telemetryBatchSize bounds one write transaction. Only already-queued
+// entries batch, so a lone entry still writes immediately.
+const telemetryBatchSize = 100
+
 func (d *DB) telemetryWriter() {
 	defer d.wg.Done()
 	for {
 		select {
 		case entry := <-d.telemetryCh:
-			d.writeEntry(entry)
+			d.writeEntries(d.collectTelemetryBatch(entry))
 		case <-d.done:
 			// Drain remaining entries before exiting.
 			for {
 				select {
 				case entry := <-d.telemetryCh:
-					d.writeEntry(entry)
+					d.writeEntries(d.collectTelemetryBatch(entry))
 				default:
 					return
 				}
 			}
 		}
 	}
+}
+
+func (d *DB) collectTelemetryBatch(first TelemetryEntry) []TelemetryEntry {
+	batch := make([]TelemetryEntry, 0, telemetryBatchSize)
+	batch = append(batch, first)
+	for len(batch) < telemetryBatchSize {
+		select {
+		case entry := <-d.telemetryCh:
+			batch = append(batch, entry)
+		default:
+			return batch
+		}
+	}
+	return batch
+}
+
+func (d *DB) writeEntries(entries []TelemetryEntry) {
+	if len(entries) == 0 {
+		return
+	}
+	if len(entries) == 1 {
+		d.writeEntry(entries[0])
+		return
+	}
+	ctx := context.Background()
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		d.logTelemetryWriteError(err)
+		d.writeEntriesOneByOne(entries)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.PrepareContext(ctx,
+		`INSERT INTO analysis_log (domain, verdict, score, confidence, reasons, cache_hit, source, policy_action, policy_category, decision_id, trace, analyzed_at, client_ip, client_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		d.logTelemetryWriteError(err)
+		d.writeEntriesOneByOne(entries)
+		return
+	}
+
+	for _, entry := range entries {
+		reasonsJSON, _ := json.Marshal(entry.Reasons)
+		cacheHit := 0
+		if entry.CacheHit {
+			cacheHit = 1
+		}
+		if _, err := stmt.ExecContext(ctx,
+			entry.Domain, entry.Verdict, entry.Score, entry.Confidence,
+			string(reasonsJSON), cacheHit, entry.Source, entry.PolicyAction, entry.PolicyCategory,
+			entry.DecisionID, entry.Trace, entry.AnalyzedAt, entry.ClientIP, entry.ClientID,
+		); err != nil {
+			d.logTelemetryWriteError(err)
+		}
+	}
+	if err := stmt.Close(); err != nil {
+		d.logTelemetryWriteError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		d.logTelemetryWriteError(err)
+		d.writeEntriesOneByOne(entries)
+	}
+}
+
+func (d *DB) writeEntriesOneByOne(entries []TelemetryEntry) {
+	for _, entry := range entries {
+		d.writeEntry(entry)
+	}
+}
+
+func (d *DB) logTelemetryWriteError(err error) {
+	logjson.Error("telemetry write failed", map[string]any{
+		"service": "store",
+		"error":   err.Error(),
+	})
 }
 
 func (d *DB) writeEntry(entry TelemetryEntry) {
@@ -70,10 +150,7 @@ func (d *DB) writeEntry(entry TelemetryEntry) {
 		entry.DecisionID, entry.Trace, entry.AnalyzedAt, entry.ClientIP, entry.ClientID,
 	)
 	if err != nil {
-		logjson.Error("telemetry write failed", map[string]any{
-			"service": "store",
-			"error":   err.Error(),
-		})
+		d.logTelemetryWriteError(err)
 	}
 }
 

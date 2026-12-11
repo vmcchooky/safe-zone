@@ -1,8 +1,8 @@
 package observability
 
 import (
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,12 +18,46 @@ const (
 
 type Registry struct {
 	startedAt time.Time
-	mu        sync.Mutex
-	requests  map[string]*RequestSummary
+	// Hit path is lock-free per series; requestsMu only guards creation (cap).
+	requests    sync.Map // map[string]*requestSeries
+	requestsMu  sync.Mutex
+	seriesCount int // guarded by requestsMu
 	// counters is a lock-free map of monotonically increasing counters. The
 	// DNS hot path increments several counters per query; a single registry
 	// mutex serialized every resolver goroutine behind the same lock.
 	counters sync.Map // map[string]*atomic.Int64
+}
+
+// requestSeries is the mutable atomic state behind one RequestSummary.
+type requestSeries struct {
+	count       atomic.Int64
+	bytes       atomic.Int64
+	totalMillis atomic.Int64
+	maxMillis   atomic.Int64
+	lastStatus  atomic.Int64
+}
+
+func (s *requestSeries) record(statusCode int, bytesWritten int, durationMillis int64) {
+	s.count.Add(1)
+	s.bytes.Add(int64(bytesWritten))
+	s.totalMillis.Add(durationMillis)
+	for {
+		current := s.maxMillis.Load()
+		if durationMillis <= current || s.maxMillis.CompareAndSwap(current, durationMillis) {
+			break
+		}
+	}
+	s.lastStatus.Store(int64(statusCode))
+}
+
+func (s *requestSeries) snapshot() RequestSummary {
+	return RequestSummary{
+		Count:               s.count.Load(),
+		Bytes:               s.bytes.Load(),
+		TotalDurationMillis: s.totalMillis.Load(),
+		MaxDurationMillis:   s.maxMillis.Load(),
+		LastStatus:          int(s.lastStatus.Load()),
+	}
 }
 
 type RequestSummary struct {
@@ -42,10 +76,7 @@ type Snapshot struct {
 }
 
 func NewRegistry() *Registry {
-	return &Registry{
-		startedAt: time.Now().UTC(),
-		requests:  make(map[string]*RequestSummary),
-	}
+	return &Registry{startedAt: time.Now().UTC()}
 }
 
 func (r *Registry) Observe(method, path string, statusCode int, bytesWritten int, duration time.Duration) {
@@ -55,30 +86,35 @@ func (r *Registry) Observe(method, path string, statusCode int, bytesWritten int
 
 	method = normalizeMetricMethod(method)
 	path = normalizeMetricPath(path, statusCode)
-	key := fmt.Sprintf("%s %s %d", method, path, statusCode)
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	summary, ok := r.requests[key]
-	if !ok && len(r.requests) >= maxRequestSeries-1 {
-		key = overflowRequestSeriesKey
-		summary, ok = r.requests[key]
-		r.IncCounter(requestSeriesOverflowCounter)
-	}
-	if !ok {
-		summary = &RequestSummary{}
-		r.requests[key] = summary
-	}
-
+	key := method + " " + path + " " + strconv.Itoa(statusCode)
 	durationMillis := duration.Milliseconds()
-	summary.Count++
-	summary.Bytes += int64(bytesWritten)
-	summary.TotalDurationMillis += durationMillis
-	if durationMillis > summary.MaxDurationMillis {
-		summary.MaxDurationMillis = durationMillis
+
+	if value, ok := r.requests.Load(key); ok {
+		value.(*requestSeries).record(statusCode, bytesWritten, durationMillis)
+		return
 	}
-	summary.LastStatus = statusCode
+
+	r.requestsMu.Lock()
+	if value, ok := r.requests.Load(key); ok {
+		r.requestsMu.Unlock()
+		value.(*requestSeries).record(statusCode, bytesWritten, durationMillis)
+		return
+	}
+	if r.seriesCount >= maxRequestSeries-1 {
+		key = overflowRequestSeriesKey
+		r.IncCounter(requestSeriesOverflowCounter)
+		if value, ok := r.requests.Load(key); ok {
+			r.requestsMu.Unlock()
+			value.(*requestSeries).record(statusCode, bytesWritten, durationMillis)
+			return
+		}
+	}
+	series := &requestSeries{}
+	r.requests.Store(key, series)
+	r.seriesCount++
+	r.requestsMu.Unlock()
+
+	series.record(statusCode, bytesWritten, durationMillis)
 }
 
 func normalizeMetricMethod(method string) string {
@@ -117,18 +153,18 @@ func normalizeMetricPath(path string, statusCode int) string {
 	return path
 }
 
+// Snapshot loads each series field atomically; concurrent Observe calls
+// can interleave, so a tuple may be slightly inconsistent.
 func (r *Registry) Snapshot() Snapshot {
 	if r == nil {
 		return Snapshot{}
 	}
 
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	requestSummary := make(map[string]RequestSummary, len(r.requests))
-	for key, value := range r.requests {
-		requestSummary[key] = *value
-	}
+	requestSummary := make(map[string]RequestSummary, 64)
+	r.requests.Range(func(key, value any) bool {
+		requestSummary[key.(string)] = value.(*requestSeries).snapshot()
+		return true
+	})
 
 	counters := make(map[string]int64)
 	r.counters.Range(func(key, value any) bool {
