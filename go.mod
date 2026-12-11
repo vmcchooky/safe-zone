@@ -7,13 +7,13 @@ go 1.27.5
 require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/dmitryikh/leaves v0.0.0-20230708180554-25d19a787328
-	github.com/miekg/dns v1.1.73
+	github.com/miekg/dns v1.1.74
 	github.com/redis/go-redis/v9 v9.24.1
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0
 	golang.org/x/net v0.64.0
-	golang.org/x/sys v0.50.0
-	modernc.org/sqlite v1.63.0
+	golang.org/x/sys v0.51.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
