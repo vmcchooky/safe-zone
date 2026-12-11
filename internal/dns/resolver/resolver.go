@@ -121,6 +121,7 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 
 	questionDomain := strings.TrimSuffix(query.Question[0].Name, ".")
 	riskClient := risk.ClientInfo{IP: client.IP, ClientID: client.ClientID}
+	ctx = risk.WithPolicyGroupMemo(ctx)
 
 	policy := r.Risk.Policy(ctx, questionDomain, riskClient)
 	if policy.Policy == "block" {
@@ -186,6 +187,7 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 	// follow, and restricting the walk to Answer meant such a chain was never
 	// policy-checked at all.
 	checked := 0
+	evaluated := map[string]bool{strings.ToLower(questionDomain): false}
 	for _, section := range [][]dns.RR{responseMsg.Answer, responseMsg.Ns, responseMsg.Extra} {
 		for _, answer := range section {
 			cname, ok := answer.(*dns.CNAME)
@@ -201,8 +203,18 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 				}))
 				return nil, fmt.Errorf("cname policy check limit exceeded (%d targets)", maxCNAMEPolicyChecks)
 			}
-			cnamePolicy := r.Risk.Policy(ctx, strings.TrimSuffix(cname.Target, "."), riskClient)
-			if cnamePolicy.Policy == "block" {
+			target := strings.TrimSuffix(cname.Target, ".")
+			key := strings.ToLower(target)
+			if blocked, seen := evaluated[key]; seen {
+				if blocked {
+					return r.BlockedDNSMessage(query)
+				}
+				continue
+			}
+			cnamePolicy := r.Risk.Policy(ctx, target, riskClient)
+			blocked := cnamePolicy.Policy == "block"
+			evaluated[key] = blocked
+			if blocked {
 				return r.BlockedDNSMessage(query)
 			}
 		}

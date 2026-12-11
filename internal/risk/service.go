@@ -543,11 +543,13 @@ func NewService(options Options) *Service {
 		ttlSuspicious:   configDuration(options.TTLSuspicious, defaultCacheTTLSuspicious),
 		ttlBlocked:      configDuration(options.TTLBlocked, defaultCacheTTLBlocked),
 		telemetry: &TelemetryEngine{
-			recentLimit:  recentLimit,
-			recentTTL:    configDuration(options.RecentTTL, 24*time.Hour),
-			redis:        options.Redis,
-			redisTimeout: configDuration(options.RedisTimeout, defaultRedisTimeout),
-			store:        options.Store,
+			recentLimit:      recentLimit,
+			recentTTL:        configDuration(options.RecentTTL, 24*time.Hour),
+			redis:            options.Redis,
+			redisTimeout:     configDuration(options.RedisTimeout, defaultRedisTimeout),
+			store:            options.Store,
+			samplePercent:    int32(store.TelemetryWritePercentFromEnv()), // #nosec G115 -- helper bounds the value to [0,100].
+			sampleConfigured: true,
 		},
 		feed: &FeedEngine{
 			threatFeedKey: threatFeedKey,

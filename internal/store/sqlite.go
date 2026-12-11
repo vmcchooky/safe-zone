@@ -34,6 +34,7 @@ type TelemetryEntry struct {
 	PolicyAction   string   `json:"policy_action,omitempty"`
 	PolicyCategory string   `json:"policy_category,omitempty"`
 	DecisionID     string   `json:"decision_id,omitempty"`
+	Presampled     bool     `json:"-"`
 	Trace          string   `json:"trace,omitempty"`
 	AnalyzedAt     string   `json:"analyzed_at"`
 	CreatedAt      string   `json:"created_at,omitempty"`
@@ -699,15 +700,7 @@ func New(path string, retentionDays int) (*DB, error) {
 		}
 	}
 
-	// Telemetry write sampling: persist only a fraction of analysis records.
-	// Defaults to 100% (unchanged behavior); bounded-traffic deployments can
-	// lower it to cap SQLite growth at high request rates.
-	writePercent := 100
-	if v := os.Getenv("SAFE_ZONE_TELEMETRY_WRITE_PERCENT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 100 {
-			writePercent = n
-		}
-	}
+	writePercent := TelemetryWritePercentFromEnv()
 
 	proposalRetentionDays := agentRetentionDaysFromEnv(
 		"SAFE_ZONE_AGENT_PROPOSAL_RETENTION_DAYS", DefaultAgentProposalRetentionDays)
@@ -721,7 +714,7 @@ func New(path string, retentionDays int) (*DB, error) {
 		retentionDays:         retentionDays,
 		proposalRetentionDays: proposalRetentionDays,
 		auditRetentionDays:    auditRetentionDays,
-		writePercent:          int32(writePercent),
+		writePercent:          int32(writePercent), // #nosec G115 -- helper bounds the value to [0,100].
 		done:                  make(chan struct{}),
 	}
 
@@ -806,11 +799,23 @@ func (d *DB) Ping(ctx context.Context) error {
 
 // --- Telemetry ---
 
-// sampleAccept reports whether sequence number seq should be persisted for
+// TelemetryWritePercentFromEnv reads SAFE_ZONE_TELEMETRY_WRITE_PERCENT:
+// persist only that fraction of analysis records. Defaults to 100%
+// (unchanged behavior); invalid values also fall back to 100.
+func TelemetryWritePercentFromEnv() int {
+	if v := os.Getenv("SAFE_ZONE_TELEMETRY_WRITE_PERCENT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 100 {
+			return n
+		}
+	}
+	return 100
+}
+
+// SampleAccept reports whether sequence number seq should be persisted for
 // the given write percentage (0-100). Pure function so the distribution can
 // be unit-tested exhaustively; uses a splitmix64-style finalizer so that
 // consecutive sequence numbers scatter uniformly across the acceptance range.
-func sampleAccept(seq uint64, percent int) bool {
+func SampleAccept(seq uint64, percent int) bool {
 	if percent >= 100 {
 		return true
 	}

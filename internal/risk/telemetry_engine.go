@@ -1,6 +1,7 @@
 package risk
 
 import (
+	"sync/atomic"
 	"time"
 
 	"safe-zone/internal/cache"
@@ -26,4 +27,8 @@ type TelemetryEngine struct {
 	redis        *cache.Redis
 	redisTimeout time.Duration
 	store        *store.DB
+
+	samplePercent    int32
+	sampleConfigured bool
+	sampleSeq        atomic.Uint64
 }

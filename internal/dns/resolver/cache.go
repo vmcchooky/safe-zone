@@ -143,7 +143,7 @@ func (c *ResponseCache) LookupWithRefreshClaim(query *dns.Msg) (*dns.Msg, bool, 
 	return c.lookup(query, true)
 }
 
-func (c *ResponseCache) lookup(query *dns.Msg, claimRefresh bool) (*dns.Msg, bool, bool, bool) {
+func (c *ResponseCache) lookup(query *dns.Msg, claimRefresh bool) (response *dns.Msg, cacheable bool, hit bool, claimed bool) {
 	if c == nil || c.maxEntries <= 0 {
 		return nil, false, false, false
 	}
@@ -152,14 +152,21 @@ func (c *ResponseCache) lookup(query *dns.Msg, claimRefresh bool) (*dns.Msg, boo
 		return nil, false, false, false
 	}
 
-	message, cachedName, ageSeconds, hit := c.snapshotHit(key)
-	if !hit {
+	message, cachedName, ageSeconds, snapshotHit, snapshotClaimed := c.snapshotHit(key, claimRefresh)
+	if !snapshotHit {
 		return nil, true, false, false
+	}
+	if snapshotClaimed {
+		defer func() {
+			if response == nil {
+				c.EndRefresh(query)
+			}
+		}()
 	}
 
 	// Copy outside the lock: published messages are never mutated in place
 	// (Put swaps the pointer for a fresh copy).
-	response := message.Copy()
+	response = message.Copy()
 	response.Id = query.Id
 	response.Question[0].Name = query.Question[0].Name
 	for _, section := range [][]dns.RR{response.Answer, response.Ns, response.Extra} {
@@ -172,26 +179,22 @@ func (c *ResponseCache) lookup(query *dns.Msg, claimRefresh bool) (*dns.Msg, boo
 			ageRecordTTL(rr, ageSeconds)
 		}
 	}
-
-	refreshClaimed := false
-	if claimRefresh {
-		refreshClaimed = c.claimRefreshIfDue(key)
-	}
-	return response, true, true, refreshClaimed
+	return response, true, true, snapshotClaimed
 }
 
-// snapshotHit counts and promotes a fresh hit and returns its published
-// message for copying outside the lock.
-func (c *ResponseCache) snapshotHit(key responseCacheKey) (*dns.Msg, string, uint32, bool) {
+// snapshotHit counts and promotes a fresh hit, optionally claims the
+// refresh slot, and returns the published message for copying outside the lock.
+func (c *ResponseCache) snapshotHit(key responseCacheKey, claimRefresh bool) (*dns.Msg, string, uint32, bool, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	element, ok := c.entries[key]
 	if !ok {
-		return nil, "", 0, false
+		return nil, "", 0, false, false
 	}
 	entry := element.Value.(*responseCacheEntry)
-	age := c.now().Sub(entry.storedAt)
+	now := c.now()
+	age := now.Sub(entry.storedAt)
 	if age < 0 {
 		age = 0
 	}
@@ -205,26 +208,16 @@ func (c *ResponseCache) snapshotHit(key responseCacheKey) (*dns.Msg, string, uin
 			c.lru.Remove(element)
 			delete(c.entries, key)
 		}
-		return nil, "", 0, false
+		return nil, "", 0, false, false
 	}
 	entry.hits++
 	c.lru.MoveToFront(element)
-	return entry.message, entry.message.Question[0].Name, uint32(age / time.Second), true
-}
-
-func (c *ResponseCache) claimRefreshIfDue(key responseCacheKey) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	element, ok := c.entries[key]
-	if !ok || c.refreshing[key] {
-		return false
+	claimed := false
+	if claimRefresh && !c.refreshing[key] && refreshDue(entry, now) {
+		c.refreshing[key] = true
+		claimed = true
 	}
-	if !refreshDue(element.Value.(*responseCacheEntry), c.now()) {
-		return false
-	}
-	c.refreshing[key] = true
-	return true
+	return entry.message, entry.message.Question[0].Name, uint32(age / time.Second), true, claimed
 }
 
 // Put stores a copy of response. It returns whether the response was stored

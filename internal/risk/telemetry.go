@@ -111,6 +111,10 @@ func (e *TelemetryEngine) recordTelemetryWithSource(a Analysis, client ClientInf
 	if e == nil || e.store == nil {
 		return
 	}
+	if e.sampleConfigured && e.samplePercent < 100 &&
+		!store.SampleAccept(e.sampleSeq.Add(1), int(e.samplePercent)) {
+		return
+	}
 	if source == "" {
 		source = inferSource(a)
 	}
@@ -129,6 +133,7 @@ func (e *TelemetryEngine) recordTelemetryWithSource(a Analysis, client ClientInf
 		PolicyAction:   policyAction,
 		PolicyCategory: policyCategory,
 		DecisionID:     a.DecisionID,
+		Presampled:     e.sampleConfigured,
 		Trace:          encodeTrace(a.Assessment),
 		AnalyzedAt:     a.AnalyzedAt,
 		ClientIP:       client.IP,
