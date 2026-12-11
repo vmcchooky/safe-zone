@@ -65,11 +65,9 @@ func (h *Handler) StatusHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cacheStatus := h.Risk.Telemetry().CacheStatus(r.Context())
+	cacheStatus, feedStatus, mlStatus := h.cachedStatusBlocks(r.Context())
 	analysisConfigStatus := h.Risk.AnalysisConfigReloadStatus()
-	feedStatus := h.FeedStatus(r.Context())
 	adblockStatus := h.Risk.Adblock().AdblockStatus()
-	mlStatus := h.Risk.ML().MLStatus(r.Context())
 	osintStatus := &OSINTStatus{
 		Enabled: h.Risk.OSINT().Enabled(),
 		Mode:    h.Risk.OSINT().Mode(),
@@ -117,6 +115,28 @@ func (h *Handler) StatusHandler(w http.ResponseWriter, r *http.Request) {
 		},
 		Time: time.Now().UTC().Format(time.RFC3339Nano),
 	})
+}
+
+const statusBlocksCacheTTL = 5 * time.Second
+
+// cachedStatusBlocks serves the three IO-backed status blocks (Redis
+// ping/INFO, feed status, ML status) from a 5s cache; the cheap RAM-only
+// blocks are still computed fresh per request.
+func (h *Handler) cachedStatusBlocks(ctx context.Context) (risk.CacheStatus, feed.StatusSummary, risk.MLStatus) {
+	h.statusCacheMu.Lock()
+	defer h.statusCacheMu.Unlock()
+	if h.cachedCacheStatus != nil && h.cachedFeedStatus != nil && h.cachedMLStatus != nil &&
+		time.Since(h.statusCacheAt) < statusBlocksCacheTTL {
+		return *h.cachedCacheStatus, *h.cachedFeedStatus, *h.cachedMLStatus
+	}
+	cacheStatus := h.Risk.Telemetry().CacheStatus(ctx)
+	feedStatus := h.FeedStatus(ctx)
+	mlStatus := h.Risk.ML().MLStatus(ctx)
+	h.cachedCacheStatus = &cacheStatus
+	h.cachedFeedStatus = &feedStatus
+	h.cachedMLStatus = &mlStatus
+	h.statusCacheAt = time.Now()
+	return cacheStatus, feedStatus, mlStatus
 }
 
 // pipelineStatus builds the decision-pipeline block through the Service

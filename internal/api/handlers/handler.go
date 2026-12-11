@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"sync"
 	"time"
 
+	"safe-zone/internal/feed"
 	"safe-zone/internal/observability"
 	"safe-zone/internal/risk"
 )
@@ -29,6 +31,12 @@ type Handler struct {
 	Risk    *risk.Service
 	Metrics *observability.Registry
 	Config  Config
+
+	statusCacheMu     sync.Mutex
+	statusCacheAt     time.Time
+	cachedCacheStatus *risk.CacheStatus
+	cachedFeedStatus  *feed.StatusSummary
+	cachedMLStatus    *risk.MLStatus
 }
 
 func New(riskService *risk.Service, metrics *observability.Registry, cfg Config) *Handler {

@@ -131,6 +131,30 @@ PR merges to `main`, oldest batch first.
   revision) is unchanged skip the trie publish and the cache/meta
   rewrite instead of re-parsing, re-staging and fsyncing identical
   rules every cycle.
+- Startup work is deduplicated between core-api and dns-resolver: the
+  whitelist file import runs only in core-api (the resolver loads the
+  imported set from the shared store), the whitelist index sorts and
+  dedupes its streamed slice in place, the schema migration reads
+  `analysis_log` table info once, and a fresh on-disk adblock cache
+  skips the initial network sync.
+- Composite indexes on `analysis_log` (verdict/domain/time and
+  time/verdict/score), `agent_audit_log` and `block_reports` serve the
+  agent audit pagination, telemetry stats and retention sweeps as
+  index-only scans; the audit task's WHOIS enrichment now uses the
+  shared WHOIS cache like the other enrichment paths.
+- `/v1/status` cache/feed/ML blocks are served from a 5s cache and
+  `/v1/telemetry/stats` from a 15s per-period cache, instead of
+  re-running Redis INFO parsing and full-period SQL aggregates on
+  every dashboard poll.
+- ML feature extraction (when enabled) uses capped brand distances
+  bounded by the current best, iterates only present TF-IDF terms in
+  vocabulary order, skips both IDNA conversions for strict LDH
+  domains, and derives the registrable domain from the public suffix
+  it already computed. Golden feature vectors are unchanged.
+- AI refinement no longer holds the service AI mutex across the
+  provider HTTP call (the client snapshots its configuration under
+  its own locks), and OSINT's in-memory cache read path uses a read
+  lock.
 
 ### Fixed
 - `core-api` and `dns-resolver` no longer lose SQLite persistence when they

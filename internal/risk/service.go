@@ -500,7 +500,13 @@ func NewService(options Options) *Service {
 	// nothing said so: whitelisted domains fell through to the decision
 	// pipeline and could be blocked. Report it, and let the caller decide
 	// whether it is fatal for its environment.
-	if options.WhitelistPath != "" {
+	useWhitelistFile := options.WhitelistPath != ""
+	if useWhitelistFile && options.NodeRole == "dns-resolver" && options.Store != nil && options.Store.Enabled() {
+		// The file import is core-api's job; the resolver loads the
+		// imported set from the shared store (reconciler converges it).
+		useWhitelistFile = false
+	}
+	if useWhitelistFile {
 		if err := wl.LoadFromFile(options.WhitelistPath); err != nil {
 			logjson.Error("whitelist load failed; the allow list is not in effect", map[string]any{
 				"service":     "risk",

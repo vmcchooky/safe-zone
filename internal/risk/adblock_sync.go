@@ -102,13 +102,32 @@ func (e *AdblockEngine) runAdblockConfigSync(ctx context.Context, st *store.DB) 
 	}
 }
 
+func (e *AdblockEngine) loadAdblockCacheFresh(maxAge time.Duration) bool {
+	info, err := os.Stat(e.adblockCachePath())
+	if err != nil || time.Since(info.ModTime()) > maxAge {
+		return false
+	}
+	trie := domaintrie.NewTrie()
+	if !e.loadAdblockCache(trie) {
+		return false
+	}
+	e.adblockTrie.Store(trie)
+	e.adblockLastSyncOK.Store(true)
+	logjson.Info("adblock trie loaded from fresh cache; initial sync skipped", map[string]any{
+		"domains": trie.Count(),
+	})
+	return true
+}
+
 func (e *AdblockEngine) runAdblockSync(ctx context.Context) {
-	// First initial sync immediately if enabled
-	if e.isAdblockEnabled() {
+	interval := config.DurationSeconds("SAFE_ZONE_ADBLOCK_INTERVAL_SECONDS", 12*time.Hour)
+	// First initial sync immediately if enabled, unless a fresh cache
+	// from the previous run already covers this startup.
+	if e.isAdblockEnabled() && !e.loadAdblockCacheFresh(interval) {
 		e.syncAdblockLists(ctx)
 	}
 
-	ticker := time.NewTicker(config.DurationSeconds("SAFE_ZONE_ADBLOCK_INTERVAL_SECONDS", 12*time.Hour))
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {

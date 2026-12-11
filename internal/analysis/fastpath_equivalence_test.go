@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"golang.org/x/net/idna"
+	"golang.org/x/net/publicsuffix"
 
 	"safe-zone/internal/config"
 )
@@ -254,6 +255,30 @@ func TestTrustedSuffixSetEquivalence(t *testing.T) {
 			if got := IsTrustedBrandSuffixSet(domain, set); got != want {
 				t.Errorf("brandSet %d domain %q: set=%v scan=%v", bi, domain, got, want)
 			}
+		}
+	}
+}
+
+// registrableFromSuffix must reproduce EffectiveTLDPlusOne ("" on error)
+// across ICANN/private, wildcard, exception, unknown and single-label shapes.
+func TestRegistrableFromSuffixEquivalence(t *testing.T) {
+	corpus := []string{
+		"example.com", "www.example.com", "a.b.example.com",
+		"example.co.uk", "www.example.co.uk", "a.example.co.uk",
+		"repo.github.io", "github.io", "a.b.github.io",
+		"a.b.ck", "www.ck", "b.ck", "ck",
+		"example.unknown", "a.example.unknown",
+		"localhost", "com", "co.uk",
+		"deep.a.b.c.example.org",
+	}
+	for _, domain := range corpus {
+		suffix, _ := publicsuffix.PublicSuffix(domain)
+		want, err := publicsuffix.EffectiveTLDPlusOne(domain)
+		if err != nil {
+			want = ""
+		}
+		if got := registrableFromSuffix(domain, suffix); got != want {
+			t.Errorf("registrableFromSuffix(%q, %q) = %q, want %q", domain, suffix, got, want)
 		}
 	}
 }

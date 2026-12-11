@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"safe-zone/internal/cache"
 	"safe-zone/internal/correlation"
@@ -170,10 +171,29 @@ func (e *TelemetryEngine) TelemetryRecentFiltered(filter store.TelemetryFilter, 
 	return e.store.QueryRecentFiltered(context.Background(), filter, limit, offset)
 }
 
-// TelemetryStats returns aggregate telemetry statistics.
+// TelemetryStats returns aggregate telemetry statistics, cached per
+// period for a few seconds so dashboard polls do not re-scan the
+// analysis log on the single SQLite connection every request.
 func (e *TelemetryEngine) TelemetryStats(period string) (store.Stats, error) {
 	if e == nil || e.store == nil {
 		return store.Stats{}, nil
 	}
-	return e.store.QueryStats(context.Background(), period)
+	e.statsCacheMu.Lock()
+	if entry, ok := e.statsCache[period]; ok && time.Since(entry.at) < telemetryStatsCacheTTL {
+		e.statsCacheMu.Unlock()
+		return entry.stats, nil
+	}
+	e.statsCacheMu.Unlock()
+
+	stats, err := e.store.QueryStats(context.Background(), period)
+	if err != nil {
+		return store.Stats{}, err
+	}
+	e.statsCacheMu.Lock()
+	if e.statsCache == nil {
+		e.statsCache = make(map[string]statsCacheEntry)
+	}
+	e.statsCache[period] = statsCacheEntry{stats: stats, at: time.Now()}
+	e.statsCacheMu.Unlock()
+	return stats, nil
 }

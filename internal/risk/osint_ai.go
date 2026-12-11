@@ -72,12 +72,11 @@ func (s *Service) refineWithAI(ctx context.Context, current analysis.Result) ana
 
 	s.aiMu.Lock()
 	client := s.ai
+	s.aiMu.Unlock()
 	if client == nil || !client.Enabled() {
-		s.aiMu.Unlock()
 		return current
 	}
 	aiResult, err := client.Refine(ctx, current.Domain, current)
-	s.aiMu.Unlock()
 
 	if err != nil {
 		logjson.Warn("local ai refinement failed", correlation.Fields(ctx, map[string]any{
