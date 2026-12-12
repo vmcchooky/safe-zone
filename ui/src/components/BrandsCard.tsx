@@ -18,6 +18,7 @@ import { useDialog } from './DialogContext';
 import type { Brand } from '../lib/types';
 
 const emptyForm = { name: '', official_domain: '', alt_domains: '' };
+const BRANDS_PER_PAGE = 12;
 
 export function BrandsCard() {
   const canMutate = useCanMutate();
@@ -27,9 +28,21 @@ export function BrandsCard() {
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { data, error, mutate } = useSWR<{ items: Brand[] }>('/v1/brands', apiFetch, {
-    keepPreviousData: true,
-  });
+  const [currentPage, setCurrentPage] = useState(1);
+  const { data, error, mutate } = useSWR<{ items: Brand[]; total?: number }>(
+    `/v1/brands?limit=${BRANDS_PER_PAGE}&offset=${(currentPage - 1) * BRANDS_PER_PAGE}`,
+    apiFetch,
+    { keepPreviousData: true },
+  );
+
+  const totalBrands = data?.total ?? data?.items?.length ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalBrands / BRANDS_PER_PAGE));
+
+  useEffect(() => {
+    if (data && currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [data, currentPage, totalPages]);
 
   useEffect(() => {
     if (!canMutate) {
@@ -240,7 +253,7 @@ export function BrandsCard() {
           <div className="px-6 py-8 flex justify-center" data-testid="brands-loading">
             <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
           </div>
-        ) : brands.length === 0 ? (
+        ) : totalBrands === 0 ? (
           <div className="px-6 py-8 text-center" data-testid="brands-empty">
             <h3 className="text-base font-semibold text-slate-800">No Brand Rules</h3>
             <p className="text-sm text-slate-500 mt-1">
@@ -297,6 +310,36 @@ export function BrandsCard() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {totalBrands > BRANDS_PER_PAGE && (
+          <div className="flex items-center justify-between px-6 pt-4" data-testid="brands-pagination">
+            <span className="text-sm text-slate-500">
+              Total: <span className="font-medium text-slate-700">{totalBrands}</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+                aria-label="Previous brands page"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:pointer-events-none"
+              >
+                Previous
+              </button>
+              <span className="text-sm text-slate-500">
+                Page {currentPage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages}
+                aria-label="Next brands page"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>

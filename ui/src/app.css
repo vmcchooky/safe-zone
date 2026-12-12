@@ -1,77 +1,3 @@
-.app-loader-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 999;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgba(248, 250, 252, 0.86);
-  backdrop-filter: blur(12px);
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-  transition:
-    opacity 120ms ease,
-    visibility 0s linear 120ms;
-}
-
-.app-loader-backdrop.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-  visibility: visible;
-  transition: opacity 120ms ease;
-}
-
-.app-loader {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(390px, calc(100vw - 48px));
-  aspect-ratio: 1;
-}
-
-/* Loader visual states (no always-on pseudo-element):
-   - .is-animation-pending: animation mounted, waiting for the player's
-     real 'load' signal; nothing painted behind it.
-   - .is-animation-ready: the local Moody Dog is rendering; only the
-     animation is visible, nothing stacked behind it.
-   - .is-fallback: the animation failed or the user prefers reduced
-     motion; a static, motionless placeholder replaces it entirely. */
-.app-loader-fallback {
-  display: grid;
-  place-items: center;
-  width: 72%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 35% 30%,
-    rgba(224, 242, 254, 0.95),
-    rgba(186, 230, 253, 0.72) 48%,
-    rgba(248, 250, 252, 0.5) 72%
-  );
-  box-shadow: 0 20px 50px rgba(14, 165, 233, 0.15);
-}
-
-.app-loader-fallback-paw {
-  width: 55%;
-  height: 55%;
-  fill: rgba(14, 165, 233, 0.55);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-loader-fallback {
-    box-shadow: 0 8px 24px rgba(14, 165, 233, 0.1);
-  }
-}
-
-.app-loader dotlottie-wc {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-  position: relative;
-  z-index: 1;
-}
-
 .auth-screen {
   min-height: 100vh;
   display: grid;
@@ -195,7 +121,7 @@
   flex-direction: column;
   background:
     linear-gradient(rgba(255, 255, 255, 0.25), rgba(248, 250, 252, 0.25)),
-    url('/app-background.avif?v=1') center/cover no-repeat fixed;
+    url('./assets/app-background.avif') center/cover no-repeat fixed;
 }
 
 /* Floating Top Header */

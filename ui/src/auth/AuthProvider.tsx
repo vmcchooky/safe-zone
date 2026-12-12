@@ -1,5 +1,6 @@
 import { createContext, useCallback, startTransition, useContext, useEffect, useMemo, useState } from 'react';
 
+import appBackgroundURL from '../assets/app-background.avif';
 import { ApiError, apiFetch, apiJSON, messageFromError } from '../lib/api';
 import { preloadAnalysisRoute } from '../routes/lazyRoutes';
 import type { AuthSession } from '../lib/types';
@@ -18,7 +19,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 // Short floor so a fast session check does not flash the loader for a
 // single frame; consumed once per loading sequence, never stacked.
 const MIN_LOADER_DURATION_MS = 300;
-const backgroundImageURL = `${import.meta.env.BASE_URL}app-background.avif?v=1`;
+// The background is imported from src/assets so Vite hashes it into
+// /assets/ and the embedded handler can serve it as immutable.
 
 const minLoaderDelay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -29,7 +31,7 @@ const preloadBackgroundImage = () =>
       return;
     }
     const img = new Image();
-    img.src = backgroundImageURL;
+    img.src = appBackgroundURL;
     img.onload = () => resolve();
     img.onerror = () => resolve();
   });

@@ -17,6 +17,8 @@ import { useState, useEffect, useRef } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import type { AuthSession } from '../lib/types';
+// Shell styles, kept apart from the entry's boot-loader sheet.
+import '../app.css';
 
 const preloadTelemetry = () => import('../routes/telemetry/TelemetryPage');
 const DEFAULT_GUEST_NOTICE =

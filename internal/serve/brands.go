@@ -85,6 +85,26 @@ func BrandHandler(manager BrandManager) http.HandlerFunc {
 				writeServeJSON(w, http.StatusOK, brand)
 				return
 			}
+			// Optional window: only callers that send limit/offset get a
+			// paged response; tools reading the full list stay unpaginated.
+			page, proceed := brandPageFromQuery(w, r)
+			if !proceed {
+				return
+			}
+			if page != nil {
+				brands, total, err := listBrandsWindow(r, manager, page)
+				if err != nil {
+					writeBrandStoreError(w, r, err)
+					return
+				}
+				if brands == nil {
+					brands = []analysis.Brand{}
+				}
+				writeServeJSON(w, http.StatusOK, map[string]any{
+					"items": brands, "total": total, "limit": page.limit, "offset": page.offset,
+				})
+				return
+			}
 			brands, err := manager.ListBrands(r.Context())
 			if err != nil {
 				writeBrandStoreError(w, r, err)
@@ -138,6 +158,69 @@ func BrandHandler(manager BrandManager) http.HandlerFunc {
 			writeServeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 	}
+}
+
+type brandPageWindow struct {
+	limit  int
+	offset int
+}
+
+// brandPaginator is implemented by managers that can window server-side;
+// the BrandManager interface itself stays unchanged for existing implementers.
+type brandPaginator interface {
+	ListBrandsPage(ctx context.Context, limit, offset int) ([]analysis.Brand, int64, error)
+}
+
+func listBrandsWindow(r *http.Request, manager BrandManager, page *brandPageWindow) ([]analysis.Brand, int64, error) {
+	if paged, ok := manager.(brandPaginator); ok {
+		return paged.ListBrandsPage(r.Context(), page.limit, page.offset)
+	}
+	brands, err := manager.ListBrands(r.Context())
+	if err != nil {
+		return nil, 0, err
+	}
+	total := int64(len(brands))
+	if page.offset >= len(brands) {
+		return []analysis.Brand{}, total, nil
+	}
+	end := page.offset + page.limit
+	if end > len(brands) {
+		end = len(brands)
+	}
+	return brands[page.offset:end], total, nil
+}
+
+// brandPageFromQuery mirrors httputil.ParsePagination for this package:
+// no limit/offset means unpaginated (nil window); invalid values are a 400.
+func brandPageFromQuery(w http.ResponseWriter, r *http.Request) (*brandPageWindow, bool) {
+	q := r.URL.Query()
+	rawLimit, hasLimit := q["limit"]
+	rawOffset, hasOffset := q["offset"]
+	if !hasLimit && !hasOffset {
+		return nil, true
+	}
+	limit := 50
+	if hasLimit {
+		n, err := strconv.Atoi(rawLimit[0])
+		if err != nil || n <= 0 {
+			writeServeError(w, http.StatusBadRequest, "limit must be a positive integer")
+			return nil, false
+		}
+		limit = n
+		if limit > 100 {
+			limit = 100
+		}
+	}
+	offset := 0
+	if hasOffset {
+		n, err := strconv.Atoi(rawOffset[0])
+		if err != nil || n < 0 {
+			writeServeError(w, http.StatusBadRequest, "offset must be a non-negative integer")
+			return nil, false
+		}
+		offset = n
+	}
+	return &brandPageWindow{limit: limit, offset: offset}, true
 }
 
 func decodeBrandRequest(w http.ResponseWriter, r *http.Request) (analysis.Brand, bool) {

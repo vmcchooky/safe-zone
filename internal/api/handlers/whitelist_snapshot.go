@@ -56,7 +56,18 @@ func (h *Handler) WhitelistSnapshotHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	snapshots, err := db.ListWhitelistSnapshots(r.Context())
+	page, err := httputil.ParsePagination(r, 50, 100)
+	if err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var snapshots []store.WhitelistSnapshot
+	var total int64
+	if page.Paginated {
+		snapshots, total, err = db.ListWhitelistSnapshotsPage(r.Context(), page.Limit, page.Offset)
+	} else {
+		snapshots, err = db.ListWhitelistSnapshots(r.Context())
+	}
 	if err != nil {
 		httputil.WriteStoreError(w, r, err, "failed to list the whitelist snapshots")
 		return
@@ -83,10 +94,16 @@ func (h *Handler) WhitelistSnapshotHandler(w http.ResponseWriter, r *http.Reques
 		lastRollback = whitelistRollbackView(*event)
 	}
 
-	httputil.WriteJSON(w, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"snapshots":     items,
 		"last_rollback": lastRollback,
-	})
+	}
+	if page.Paginated {
+		payload["total"] = total
+		payload["limit"] = page.Limit
+		payload["offset"] = page.Offset
+	}
+	httputil.WriteJSON(w, http.StatusOK, payload)
 }
 
 // whitelistRollbackView exposes the audit record without hiding a malformed

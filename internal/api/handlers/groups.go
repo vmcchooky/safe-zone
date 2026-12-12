@@ -49,6 +49,25 @@ func (h *Handler) GroupsHandler(w http.ResponseWriter, r *http.Request) {
 			httputil.WriteJSON(w, http.StatusOK, g)
 			return
 		}
+		page, err := httputil.ParsePagination(r, 100, 100)
+		if err != nil {
+			httputil.WriteError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if page.Paginated {
+			groups, total, err := db.ListGroupsPage(r.Context(), page.Limit, page.Offset)
+			if err != nil {
+				httputil.WriteStoreError(w, r, err, "failed to list groups")
+				return
+			}
+			if groups == nil {
+				groups = []store.ClientGroup{}
+			}
+			httputil.WriteJSON(w, http.StatusOK, map[string]any{
+				"items": groups, "total": total, "limit": page.Limit, "offset": page.Offset,
+			})
+			return
+		}
 		groups, err := db.ListGroups(r.Context())
 		if err != nil {
 			httputil.WriteStoreError(w, r, err, "failed to list groups")
