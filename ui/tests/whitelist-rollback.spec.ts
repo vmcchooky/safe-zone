@@ -51,7 +51,8 @@ const SNAPSHOTS = {
 
 async function mockSnapshots(page: Page, payload: unknown) {
   await page.route('**/v1/auth/session', (route) => route.fulfill(json(ADMIN_SESSION)));
-  await page.route('**/v1/whitelist/snapshots', (route) => route.fulfill(json(payload)));
+  // Trailing ** so the paginated ?limit=&offset= request matches too.
+  await page.route('**/v1/whitelist/snapshots**', (route) => route.fulfill(json(payload)));
   await page.route('**/v1/**', (route) => {
     const url = route.request().url();
     if (url.includes('/v1/auth/session') || url.includes('/v1/whitelist/snapshots')) return route.fallback();
@@ -93,7 +94,7 @@ test.describe('whitelist snapshots card', () => {
   test('shows the error state with a working retry', async ({ page }) => {
     let failing = true;
     await page.route('**/v1/auth/session', (route) => route.fulfill(json(ADMIN_SESSION)));
-    await page.route('**/v1/whitelist/snapshots', (route) => {
+    await page.route('**/v1/whitelist/snapshots**', (route) => {
       if (failing) {
         return route.fulfill({
           status: 503,
@@ -169,7 +170,7 @@ test.describe('whitelist snapshots card', () => {
 
   test('disables rollback controls for a read-only session', async ({ page }) => {
     await page.route('**/v1/auth/session', (route) => route.fulfill(json(GUEST_SESSION)));
-    await page.route('**/v1/whitelist/snapshots', (route) => route.fulfill(json(SNAPSHOTS)));
+    await page.route('**/v1/whitelist/snapshots**', (route) => route.fulfill(json(SNAPSHOTS)));
     await page.route('**/v1/**', (route) => {
       const url = route.request().url();
       if (url.includes('/v1/auth/session') || url.includes('/v1/whitelist/snapshots'))
