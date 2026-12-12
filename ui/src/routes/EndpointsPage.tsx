@@ -56,7 +56,7 @@ export function EndpointsPage() {
     error: statusErr,
     mutate: mutateStatus,
   } = useSWR<AgentStatus | { status: AgentStatus }>('/v1/agent/status', apiFetch, {
-    refreshInterval: 5000,
+    refreshInterval: 15000,
     keepPreviousData: true,
   });
   const {
@@ -107,8 +107,6 @@ export function EndpointsPage() {
     globalLoader.show();
     try {
       await apiJSON(`/v1/agent/trigger?task=${encodeURIComponent(taskName)}`, {}, { method: 'POST' });
-      // Wait a bit to let the task run before reloading status
-      await new Promise((r) => setTimeout(r, 1000));
       await mutateStatus();
     } catch (err: any) {
       await alert({ message: `Error triggering task: ${err.message}`, type: 'error' });
@@ -129,11 +127,19 @@ export function EndpointsPage() {
     )
       return;
 
+    const previousGroups = groupsData?.items;
+    if (previousGroups) {
+      await mutateGroups({ items: previousGroups.filter((g) => g.id !== group.id) }, { revalidate: false });
+    }
     try {
       await apiFetch(`/v1/groups?id=${group.id}`, { method: 'DELETE' });
       await mutateGroups();
     } catch (err: any) {
+      if (previousGroups) {
+        await mutateGroups({ items: previousGroups }, { revalidate: false });
+      }
       await alert({ message: `Error deleting group: ${err.message}`, type: 'error' });
+      void mutateGroups();
     }
   };
 
@@ -158,18 +164,32 @@ export function EndpointsPage() {
 
   const deleteMapping = async (id: number) => {
     if (!(await confirm('Delete this client mapping?'))) return;
+    const previousMappings = mappingsData?.items;
+    if (previousMappings) {
+      await mutateMappings({ items: previousMappings.filter((m) => m.id !== id) }, { revalidate: false });
+    }
     try {
       await apiFetch(`/v1/mappings?id=${id}`, { method: 'DELETE' });
       await mutateMappings();
     } catch (err: any) {
+      if (previousMappings) {
+        await mutateMappings({ items: previousMappings }, { revalidate: false });
+      }
       await alert({ message: `Error deleting mapping: ${err.message}`, type: 'error' });
+      void mutateMappings();
     }
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-64 text-slate-500">
-        <Loader2 className="animate-spin text-slate-400" size={32} />
+      <div className="space-y-8 max-w-7xl mx-auto p-4 lg:p-8 pb-32" aria-busy="true">
+        <div className="h-10 w-64 rounded-xl bg-slate-200/70 animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-44 rounded-3xl bg-slate-200/60 animate-pulse" />
+          ))}
+        </div>
+        <div className="h-72 rounded-3xl bg-slate-200/60 animate-pulse" />
       </div>
     );
   }

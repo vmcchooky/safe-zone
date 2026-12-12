@@ -99,10 +99,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // and the single intentional minimum loader duration — one wait, one loader chain.
         const analysisChunk = preloadAnalysisRoute();
         void preloadBackgroundImage();
-        const req = apiJSON<{ status: string }>('/v1/auth/login', { username, password }, { method: 'POST' });
-        await Promise.all([req, minLoaderDelay(MIN_LOADER_DURATION_MS), analysisChunk]);
-        // Session already covered the minimum delay above; verify at the
-        // server without stacking a second wait onto the same sequence.
+        const req = apiJSON<AuthSession & { status: string }>(
+          '/v1/auth/login',
+          { username, password },
+          { method: 'POST' },
+        );
+        const [loginResp] = await Promise.all([req, minLoaderDelay(MIN_LOADER_DURATION_MS), analysisChunk]);
+        if (loginResp && typeof loginResp.username === 'string' && loginResp.username) {
+          startTransition(() => {
+            setSession(loginResp);
+            setError(null);
+            setLoading(false);
+          });
+          return;
+        }
+        // Older API without a session payload: verify via the session endpoint.
         await refreshSession({ minDelayMs: 0 });
       } catch (err) {
         startTransition(() => {

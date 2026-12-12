@@ -97,6 +97,51 @@ func TestWriteErrorStillWorks(t *testing.T) {
 	}
 }
 
+func TestWriteJSONConditionalETagRevalidation(t *testing.T) {
+	payload := map[string]any{"total": 42}
+
+	rec := httptest.NewRecorder()
+	WriteJSONConditional(rec, httptest.NewRequest(http.MethodGet, "/v1/status", nil), http.StatusOK, payload)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	etag := rec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("missing ETag header")
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-cache" {
+		t.Fatalf("Cache-Control = %q, want private, no-cache", cc)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/status", nil)
+	req.Header.Set("If-None-Match", etag)
+	rec = httptest.NewRecorder()
+	WriteJSONConditional(rec, req, http.StatusOK, payload)
+	if rec.Code != http.StatusNotModified {
+		t.Fatalf("revalidation status = %d, want 304", rec.Code)
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("304 must carry no body, got %q", rec.Body.String())
+	}
+
+	// Weak validator and wildcard forms revalidate too; a stale tag does not.
+	req = httptest.NewRequest(http.MethodGet, "/v1/status", nil)
+	req.Header.Set("If-None-Match", "W/"+etag)
+	rec = httptest.NewRecorder()
+	WriteJSONConditional(rec, req, http.StatusOK, payload)
+	if rec.Code != http.StatusNotModified {
+		t.Fatalf("weak revalidation status = %d, want 304", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/v1/status", nil)
+	req.Header.Set("If-None-Match", `"stale"`)
+	rec = httptest.NewRecorder()
+	WriteJSONConditional(rec, req, http.StatusOK, payload)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("stale tag status = %d, want 200 with body", rec.Code)
+	}
+}
+
 // The sentinel body is a contract: change it and update the tests.
 func TestEncodeFailureBodyIsValidJSON(t *testing.T) {
 	var decoded map[string]string

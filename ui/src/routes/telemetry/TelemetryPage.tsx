@@ -915,7 +915,11 @@ export function TelemetryPage() {
                   <span className="text-slate-500 font-semibold">{card.label}</span>
                 </div>
                 <div className="text-3xl font-extrabold text-slate-800">
-                  <AnimatedMetric value={card.value} suffix={card.suffix} />
+                  {stats ? (
+                    <AnimatedMetric value={card.value} suffix={card.suffix} />
+                  ) : (
+                    <div className="h-9 w-24 rounded-lg bg-slate-200 animate-pulse" aria-hidden="true" />
+                  )}
                 </div>
               </motion.div>
             );

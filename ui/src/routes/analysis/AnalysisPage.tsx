@@ -115,6 +115,17 @@ export function AnalysisPage() {
   // URL-context analysis so the operator can label it via /v1/url-ml/feedback.
   const [lastEventId, setLastEventId] = useState('');
   const [isScanning, setIsScanning] = useState(false);
+  const [overridePending, setOverridePending] = useState<'allow' | 'block' | null>(null);
+  const analyzeAbortRef = useRef<AbortController | null>(null);
+  const rawAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      analyzeAbortRef.current?.abort();
+      rawAbortRef.current?.abort();
+    },
+    [],
+  );
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [showRawData, setShowRawData] = useState(false);
   const [rawData, setRawData] = useState<RawInspection | null>(null);
@@ -131,17 +142,20 @@ export function AnalysisPage() {
     }, 5000);
   };
 
-  const fetchRecentAnalyses = async () => {
+  const fetchRecentAnalyses = async (signal?: AbortSignal) => {
     try {
-      const data = await apiFetch<{ items?: AnalysisResult[] }>('/v1/analysis/recent');
+      const data = await apiFetch<{ items?: AnalysisResult[] }>('/v1/analysis/recent', { signal });
       setRecentAnalyses((data.items || []).slice(0, 10));
     } catch (err) {
+      if (signal?.aborted) return;
       console.error(err);
     }
   };
 
   useEffect(() => {
-    fetchRecentAnalyses();
+    const controller = new AbortController();
+    fetchRecentAnalyses(controller.signal);
+    return () => controller.abort();
   }, []);
 
   useLayoutEffect(() => {
@@ -170,6 +184,10 @@ export function AnalysisPage() {
     e.preventDefault();
     if (!domain.trim()) return;
 
+    analyzeAbortRef.current?.abort();
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
+
     setIsScanning(true);
     setResult(null);
     setError('');
@@ -189,7 +207,7 @@ export function AnalysisPage() {
             event_id: eventId,
             caller_class: 'ui',
           },
-          { method: 'POST' },
+          { method: 'POST', signal: controller.signal },
         );
         setResult(data);
         // Only offer label feedback when this observation was actually
@@ -201,16 +219,21 @@ export function AnalysisPage() {
       }
       const data = await apiFetch<AnalysisResult>(
         `/v1/analyze?domain=${encodeURIComponent(domain)}&include_evidence=1`,
+        { signal: controller.signal },
       );
       setResult(data);
       setLastEventId('');
       fetchRecentAnalyses();
     } catch (err: any) {
+      if (controller.signal.aborted) return;
       // Keep the operation context operators (and e2e) rely on; apiFetch
       // already normalized transport + payload extraction into err.message.
       setError(err instanceof ApiError ? `Analysis failed: ${err.message}` : messageFromError(err));
     } finally {
-      setIsScanning(false);
+      if (analyzeAbortRef.current === controller) {
+        analyzeAbortRef.current = null;
+        setIsScanning(false);
+      }
     }
   };
 
@@ -611,11 +634,12 @@ export function AnalysisPage() {
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.05 }}
                         style={{ backgroundColor: '#F4C2C2', color: '#f8fafc' }}
-                        disabled={!canMutate}
+                        disabled={!canMutate || overridePending !== null}
                         title={canMutate ? 'Allow this domain' : READ_ONLY_HINT}
                         aria-disabled={!canMutate}
                         onClick={async () => {
-                          if (!result || !canMutate) return;
+                          if (!result || !canMutate || overridePending) return;
+                          setOverridePending('allow');
                           try {
                             await apiJSON(
                               '/v1/overrides',
@@ -629,6 +653,8 @@ export function AnalysisPage() {
                             addToast(`Successfully allowed ${result.domain}`, 'allow');
                           } catch (err) {
                             addToast(`Failed: ${messageFromError(err)}`, 'error');
+                          } finally {
+                            setOverridePending(null);
                           }
                         }}
                         className="px-6 py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-all duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
@@ -640,11 +666,12 @@ export function AnalysisPage() {
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.1 }}
                         style={{ backgroundColor: '#64748b', color: '#f8fafc' }}
-                        disabled={!canMutate}
+                        disabled={!canMutate || overridePending !== null}
                         title={canMutate ? 'Block this domain' : READ_ONLY_HINT}
                         aria-disabled={!canMutate}
                         onClick={async () => {
-                          if (!result || !canMutate) return;
+                          if (!result || !canMutate || overridePending) return;
+                          setOverridePending('block');
                           try {
                             await apiJSON(
                               '/v1/overrides',
@@ -658,6 +685,8 @@ export function AnalysisPage() {
                             addToast(`Successfully blocked ${result.domain}`, 'block');
                           } catch (err) {
                             addToast(`Failed: ${messageFromError(err)}`, 'error');
+                          } finally {
+                            setOverridePending(null);
                           }
                         }}
                         className="px-6 py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-all duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
@@ -670,6 +699,9 @@ export function AnalysisPage() {
                         transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.15 }}
                         onClick={async () => {
                           if (!result) return;
+                          rawAbortRef.current?.abort();
+                          const controller = new AbortController();
+                          rawAbortRef.current = controller;
                           setShowRawData(true);
                           setRawData(null);
                           setRawLoading(true);
@@ -677,12 +709,18 @@ export function AnalysisPage() {
                             setRawData(
                               await apiFetch<RawInspection>(
                                 `/v1/analyze/raw?domain=${encodeURIComponent(result.domain)}`,
+                                { signal: controller.signal },
                               ),
                             );
                           } catch (err) {
-                            console.error('Raw data fetch failed:', err);
+                            if (!controller.signal.aborted) {
+                              console.error('Raw data fetch failed:', err);
+                            }
                           } finally {
-                            setRawLoading(false);
+                            if (rawAbortRef.current === controller) {
+                              rawAbortRef.current = null;
+                              setRawLoading(false);
+                            }
                           }
                         }}
                         className="bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-all duration-300 ease-out active:duration-150"

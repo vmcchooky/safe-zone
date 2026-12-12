@@ -44,7 +44,7 @@ func (h *Handler) AgentStatusHandler(engine *agent.Engine) http.HandlerFunc {
 			"telemetry_retention_days": retentionDays,
 		}
 
-		httputil.WriteJSON(w, http.StatusOK, response)
+		httputil.WriteJSONConditional(w, r, http.StatusOK, response)
 	}
 }
 
