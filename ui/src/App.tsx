@@ -4,20 +4,20 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import moodyDogLoader from './assets/moody-dog.lottie';
 import dotLottieWasm from '@lottiefiles/dotlottie-web/dotlottie-player.wasm?url';
 import { AppShell } from './components/AppShell';
-import { LoginScreen } from './components/LoginScreen';
 import { useAuth } from './auth/AuthProvider';
 import { useAntiInspect } from './hooks/useAntiInspect';
 import { subscribeLoader, globalLoader } from './lib/globalLoader';
 import {
   AnalysisPage,
   EndpointsPage,
+  LoginScreen,
   OverridesPage,
   SettingsPage,
   SystemPage,
   TelemetryPage,
   UserReportsPage,
 } from './routes/lazyRoutes';
-import './app.css';
+import './loader.css';
 
 // The dotlottie player (JS glue + wasm) loads lazily, only when a loader
 // is still visible after a short grace period, so fast navigations never

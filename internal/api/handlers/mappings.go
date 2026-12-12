@@ -25,6 +25,25 @@ func (h *Handler) MappingsHandler(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
+		page, err := httputil.ParsePagination(r, 50, 100)
+		if err != nil {
+			httputil.WriteError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if page.Paginated {
+			mappings, total, err := db.ListMappingsPage(r.Context(), page.Limit, page.Offset)
+			if err != nil {
+				httputil.WriteStoreError(w, r, err, "failed to list mappings")
+				return
+			}
+			if mappings == nil {
+				mappings = []store.ClientMapping{}
+			}
+			httputil.WriteJSON(w, http.StatusOK, map[string]any{
+				"items": mappings, "total": total, "limit": page.Limit, "offset": page.Offset,
+			})
+			return
+		}
 		mappings, err := db.ListMappings(r.Context())
 		if err != nil {
 			httputil.WriteStoreError(w, r, err, "failed to list mappings")

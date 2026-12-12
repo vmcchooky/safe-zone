@@ -68,11 +68,47 @@ func (h *Handler) TelemetryRecentHandler(w http.ResponseWriter, r *http.Request)
 		redactTelemetryIdentities(entries)
 	}
 
+	// compact=1 serves the slim list DTO below (the dashboard table needs
+	// only these fields; trace/reasons/policy columns are the bulk of the
+	// payload). The default response keeps every field for API consumers.
+	if r.URL.Query().Get("compact") == "1" {
+		httputil.WriteJSON(w, http.StatusOK, map[string]any{
+			"items":    compactTelemetryEntries(entries),
+			"filter":   filter,
+			"redacted": !isAdmin,
+		})
+		return
+	}
+
 	httputil.WriteJSON(w, http.StatusOK, map[string]any{
 		"items":    entries,
 		"filter":   filter,
 		"redacted": !isAdmin,
 	})
+}
+
+// compactTelemetryEntry is the telemetry list DTO: exactly the fields the
+// dashboard table renders, nothing else.
+type compactTelemetryEntry struct {
+	ID         int64   `json:"id,omitempty"`
+	Domain     string  `json:"domain"`
+	Verdict    string  `json:"verdict"`
+	Score      int     `json:"score"`
+	Confidence float64 `json:"confidence"`
+	CacheHit   bool    `json:"cache_hit"`
+	Source     string  `json:"source"`
+	AnalyzedAt string  `json:"analyzed_at"`
+}
+
+func compactTelemetryEntries(entries []store.TelemetryEntry) []compactTelemetryEntry {
+	out := make([]compactTelemetryEntry, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, compactTelemetryEntry{
+			ID: e.ID, Domain: e.Domain, Verdict: e.Verdict, Score: e.Score,
+			Confidence: e.Confidence, CacheHit: e.CacheHit, Source: e.Source, AnalyzedAt: e.AnalyzedAt,
+		})
+	}
+	return out
 }
 
 // redactTelemetryIdentities clears the per-client identifier fields in place.

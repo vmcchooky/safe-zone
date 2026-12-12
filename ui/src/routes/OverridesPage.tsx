@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { apiFetch, apiJSON, messageFromError } from '../lib/api';
 import { paginationWindow } from '../lib/utils';
@@ -40,10 +40,15 @@ interface Override {
   created_at: string;
 }
 
+const ITEMS_PER_PAGE = 12;
+
 export function OverridesPage() {
-  const { data, error, mutate } = useSWR<{ items: Override[] }>('/v1/overrides', apiFetch, {
-    keepPreviousData: true,
-  });
+  const [currentPage, setCurrentPage] = useState(1);
+  const { data, error, mutate } = useSWR<{ items: Override[]; total?: number }>(
+    `/v1/overrides?limit=${ITEMS_PER_PAGE}&offset=${(currentPage - 1) * ITEMS_PER_PAGE}`,
+    apiFetch,
+    { keepPreviousData: true },
+  );
   const { alert, confirm } = useDialog();
   const canMutate = useCanMutate();
 
@@ -64,9 +69,6 @@ export function OverridesPage() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 12;
 
   const onSubmit = async (data: OverrideFormValues) => {
     if (!canMutate) {
@@ -102,16 +104,22 @@ export function OverridesPage() {
       return;
     }
     if (!(await confirm(`Delete override for ${domain}?`))) return;
-    const previousItems = data?.items;
-    if (previousItems) {
-      await mutate({ items: previousItems.filter((o) => o.domain !== domain) }, { revalidate: false });
+    const previousData = data;
+    if (previousData) {
+      await mutate(
+        {
+          items: previousData.items.filter((o) => o.domain !== domain),
+          total: Math.max(0, (previousData.total ?? previousData.items.length) - 1),
+        },
+        { revalidate: false },
+      );
     }
     try {
       await apiFetch(`/v1/overrides?domain=${encodeURIComponent(domain)}`, { method: 'DELETE' });
       mutate();
     } catch (err) {
-      if (previousItems) {
-        await mutate({ items: previousItems }, { revalidate: false });
+      if (previousData) {
+        await mutate(previousData, { revalidate: false });
       }
       await alert({
         message: `Failed to delete override for ${domain}: ${messageFromError(err)}`,
@@ -123,11 +131,18 @@ export function OverridesPage() {
 
   const isLoading = !data && !error;
 
-  const totalItems = data?.items?.length || 0;
-  const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
+  const totalItems = data?.total ?? data?.items?.length ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const startIndex = (safeCurrentPage - 1) * itemsPerPage;
-  const currentItems = data?.items?.slice(startIndex, startIndex + itemsPerPage) || [];
+  const currentItems = data?.items || [];
+
+  // Deletions can shrink the list under the current page; step back to the
+  // last valid page instead of showing an empty window.
+  useEffect(() => {
+    if (data && currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [data, currentPage, totalPages]);
 
   return (
     <motion.div

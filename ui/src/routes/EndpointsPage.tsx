@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Shield,
   Activity,
@@ -39,6 +39,8 @@ const mappingSchema = z
   });
 
 type MappingFormValues = z.infer<typeof mappingSchema>;
+
+const MAPPINGS_PER_PAGE = 20;
 import useSWR from 'swr';
 import { apiFetch, apiJSON } from '../lib/api';
 import type { AgentStatus, PolicyGroup, ClientMapping } from '../lib/types';
@@ -63,12 +65,19 @@ export function EndpointsPage() {
     data: groupsData,
     error: groupsErr,
     mutate: mutateGroups,
-  } = useSWR<{ items: PolicyGroup[] }>('/v1/groups', apiFetch, { keepPreviousData: true });
+  } = useSWR<{ items: PolicyGroup[]; total?: number }>('/v1/groups?limit=100&offset=0', apiFetch, {
+    keepPreviousData: true,
+  });
+  const [mappingsPage, setMappingsPage] = useState(1);
   const {
     data: mappingsData,
     error: mappingsErr,
     mutate: mutateMappings,
-  } = useSWR<{ items: ClientMapping[] }>('/v1/mappings', apiFetch, { keepPreviousData: true });
+  } = useSWR<{ items: ClientMapping[]; total?: number }>(
+    `/v1/mappings?limit=${MAPPINGS_PER_PAGE}&offset=${(mappingsPage - 1) * MAPPINGS_PER_PAGE}`,
+    apiFetch,
+    { keepPreviousData: true },
+  );
 
   const status = statusData ? ('status' in statusData ? statusData.status : statusData) : null;
   // Older agent builds can omit `tasks` or send it as null; the table below
@@ -76,6 +85,14 @@ export function EndpointsPage() {
   const tasks = Array.isArray(status?.tasks) ? status.tasks : [];
   const groups = groupsData?.items || [];
   const mappings = mappingsData?.items || [];
+  const totalMappings = mappingsData?.total ?? mappings.length;
+  const totalMappingPages = Math.max(1, Math.ceil(totalMappings / MAPPINGS_PER_PAGE));
+
+  useEffect(() => {
+    if (mappingsData && mappingsPage > totalMappingPages) {
+      setMappingsPage(totalMappingPages);
+    }
+  }, [mappingsData, mappingsPage, totalMappingPages, totalMappings]);
 
   const loading = !status && !groupsData && !mappingsData && !statusErr && !groupsErr && !mappingsErr;
   const errorObj = statusErr || groupsErr || mappingsErr;
@@ -127,16 +144,22 @@ export function EndpointsPage() {
     )
       return;
 
-    const previousGroups = groupsData?.items;
-    if (previousGroups) {
-      await mutateGroups({ items: previousGroups.filter((g) => g.id !== group.id) }, { revalidate: false });
+    const previousGroupsData = groupsData;
+    if (previousGroupsData) {
+      await mutateGroups(
+        {
+          items: previousGroupsData.items.filter((g) => g.id !== group.id),
+          total: Math.max(0, (previousGroupsData.total ?? previousGroupsData.items.length) - 1),
+        },
+        { revalidate: false },
+      );
     }
     try {
       await apiFetch(`/v1/groups?id=${group.id}`, { method: 'DELETE' });
       await mutateGroups();
     } catch (err: any) {
-      if (previousGroups) {
-        await mutateGroups({ items: previousGroups }, { revalidate: false });
+      if (previousGroupsData) {
+        await mutateGroups(previousGroupsData, { revalidate: false });
       }
       await alert({ message: `Error deleting group: ${err.message}`, type: 'error' });
       void mutateGroups();
@@ -164,16 +187,22 @@ export function EndpointsPage() {
 
   const deleteMapping = async (id: number) => {
     if (!(await confirm('Delete this client mapping?'))) return;
-    const previousMappings = mappingsData?.items;
-    if (previousMappings) {
-      await mutateMappings({ items: previousMappings.filter((m) => m.id !== id) }, { revalidate: false });
+    const previousMappingsData = mappingsData;
+    if (previousMappingsData) {
+      await mutateMappings(
+        {
+          items: previousMappingsData.items.filter((m) => m.id !== id),
+          total: Math.max(0, (previousMappingsData.total ?? previousMappingsData.items.length) - 1),
+        },
+        { revalidate: false },
+      );
     }
     try {
       await apiFetch(`/v1/mappings?id=${id}`, { method: 'DELETE' });
       await mutateMappings();
     } catch (err: any) {
-      if (previousMappings) {
-        await mutateMappings({ items: previousMappings }, { revalidate: false });
+      if (previousMappingsData) {
+        await mutateMappings(previousMappingsData, { revalidate: false });
       }
       await alert({ message: `Error deleting mapping: ${err.message}`, type: 'error' });
       void mutateMappings();
@@ -717,7 +746,7 @@ export function EndpointsPage() {
                   </motion.tr>
                 );
               })}
-              {mappings.length === 0 && (
+              {totalMappings === 0 && (
                 <tr>
                   <td colSpan={4} className="px-6 py-10 text-center text-slate-500">
                     No client mappings configured.
@@ -727,6 +756,36 @@ export function EndpointsPage() {
             </tbody>
           </table>
         </div>
+        {totalMappings > MAPPINGS_PER_PAGE && (
+          <div className="flex items-center justify-between mt-4" data-testid="mappings-pagination">
+            <span className="text-sm text-slate-500">
+              Total: <span className="font-medium text-slate-700">{totalMappings}</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMappingsPage((prev) => Math.max(1, prev - 1))}
+                disabled={mappingsPage === 1}
+                aria-label="Previous mappings page"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Previous
+              </button>
+              <span className="text-sm text-slate-500">
+                Page {mappingsPage} of {totalMappingPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMappingsPage((prev) => Math.min(totalMappingPages, prev + 1))}
+                disabled={mappingsPage === totalMappingPages}
+                aria-label="Next mappings page"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </motion.section>
 
       <GroupModal

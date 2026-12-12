@@ -263,15 +263,36 @@ func (d *DB) GetGroupByName(ctx context.Context, name string) (*ClientGroup, err
 
 // ListGroups returns all defined client policy groups.
 func (d *DB) ListGroups(ctx context.Context) ([]ClientGroup, error) {
+	groups, _, err := d.listGroups(ctx, 0, 0, false)
+	return groups, err
+}
+
+// ListGroupsPage returns one window of groups plus the total count.
+func (d *DB) ListGroupsPage(ctx context.Context, limit, offset int) ([]ClientGroup, int64, error) {
+	return d.listGroups(ctx, limit, offset, true)
+}
+
+func (d *DB) listGroups(ctx context.Context, limit, offset int, paged bool) ([]ClientGroup, int64, error) {
 	if !d.Enabled() {
-		return nil, ErrDisabled
+		return nil, 0, ErrDisabled
 	}
 
-	rows, err := d.db.QueryContext(ctx, `
+	var total int64
+	query := `
 		SELECT id, name, description, block_categories, strict_phishing, strict_malware, created_at, updated_at
-		FROM client_groups ORDER BY id ASC`)
+		FROM client_groups ORDER BY id ASC`
+	args := []any{}
+	if paged {
+		if err := d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM client_groups`).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("count groups: %w", err)
+		}
+		query += ` LIMIT ? OFFSET ?`
+		args = append(args, limit, offset)
+	}
+
+	rows, err := d.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list groups: %w", err)
+		return nil, 0, fmt.Errorf("list groups: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -281,14 +302,14 @@ func (d *DB) ListGroups(ctx context.Context) ([]ClientGroup, error) {
 		var blockCatsJSON string
 		var sp, sm int
 		if err := rows.Scan(&g.ID, &g.Name, &g.Description, &blockCatsJSON, &sp, &sm, &g.CreatedAt, &g.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("scan group: %w", err)
+			return nil, 0, fmt.Errorf("scan group: %w", err)
 		}
 		_ = json.Unmarshal([]byte(blockCatsJSON), &g.BlockCategories)
 		g.StrictPhishing = sp != 0
 		g.StrictMalware = sm != 0
 		groups = append(groups, g)
 	}
-	return groups, rows.Err()
+	return groups, total, rows.Err()
 }
 
 // AddMapping maps a client identifier (IP, CIDR, or DoH Client ID) to a policy group.
@@ -423,17 +444,38 @@ func (d *DB) DeleteMapping(ctx context.Context, id int64) error {
 
 // ListMappings returns all registered client mappings with group names.
 func (d *DB) ListMappings(ctx context.Context) ([]ClientMapping, error) {
+	mappings, _, err := d.listMappings(ctx, 0, 0, false)
+	return mappings, err
+}
+
+// ListMappingsPage returns one window of mappings plus the total count.
+func (d *DB) ListMappingsPage(ctx context.Context, limit, offset int) ([]ClientMapping, int64, error) {
+	return d.listMappings(ctx, limit, offset, true)
+}
+
+func (d *DB) listMappings(ctx context.Context, limit, offset int, paged bool) ([]ClientMapping, int64, error) {
 	if !d.Enabled() {
-		return nil, ErrDisabled
+		return nil, 0, ErrDisabled
 	}
 
-	rows, err := d.db.QueryContext(ctx, `
+	var total int64
+	query := `
 		SELECT m.id, m.mapping_type, m.value, m.group_id, g.name, m.created_at
 		FROM client_mappings m
 		JOIN client_groups g ON m.group_id = g.id
-		ORDER BY m.id DESC`)
+		ORDER BY m.id DESC`
+	args := []any{}
+	if paged {
+		if err := d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM client_mappings`).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("count mappings: %w", err)
+		}
+		query += ` LIMIT ? OFFSET ?`
+		args = append(args, limit, offset)
+	}
+
+	rows, err := d.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list mappings: %w", err)
+		return nil, 0, fmt.Errorf("list mappings: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -441,11 +483,11 @@ func (d *DB) ListMappings(ctx context.Context) ([]ClientMapping, error) {
 	for rows.Next() {
 		var m ClientMapping
 		if err := rows.Scan(&m.ID, &m.MappingType, &m.Value, &m.GroupID, &m.GroupName, &m.CreatedAt); err != nil {
-			return nil, fmt.Errorf("scan mapping: %w", err)
+			return nil, 0, fmt.Errorf("scan mapping: %w", err)
 		}
 		mappings = append(mappings, m)
 	}
-	return mappings, rows.Err()
+	return mappings, total, rows.Err()
 }
 
 // UpsertGroupOverride creates or updates a domain override rule specific to a policy group.

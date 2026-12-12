@@ -646,6 +646,7 @@ export function TelemetryPage() {
     period,
     limit: String(PAGE_SIZE),
     offset: String((page - 1) * PAGE_SIZE),
+    compact: '1',
   });
   if (debouncedDomain) params.set('domain', debouncedDomain);
   if (verdict) params.set('verdict', verdict);

@@ -23,6 +23,9 @@ const userReportsRoute = createLazyRoute(() =>
   import('./UserReportsPage').then((module) => module.UserReportsPage),
 );
 const systemRoute = createLazyRoute(() => import('./SystemPage').then((module) => module.SystemPage));
+const loginRoute = createLazyRoute(() =>
+  import('../components/LoginScreen').then((module) => module.LoginScreen),
+);
 
 export const AnalysisPage = analysisRoute.Component;
 export const SettingsPage = settingsRoute.Component;
@@ -31,6 +34,7 @@ export const EndpointsPage = endpointsRoute.Component;
 export const OverridesPage = overridesRoute.Component;
 export const UserReportsPage = userReportsRoute.Component;
 export const SystemPage = systemRoute.Component;
+export const LoginScreen = loginRoute.Component;
 
 // The default landing route after login. Prepared in parallel with the
 // auth request so one continuous loader covers login → Analysis.

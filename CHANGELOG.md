@@ -180,6 +180,21 @@ PR merges to `main`, oldest batch first.
 - Loading states use per-card skeletons instead of whole-page spinners
   on System/Endpoints/Settings, and telemetry stat cards show a
   placeholder instead of spring-animating from a false zero.
+- List endpoints (`/v1/overrides`, `/v1/groups`, `/v1/mappings`,
+  `/v1/brands`, `/v1/whitelist/snapshots`) accept optional
+  `limit`/`offset` windows and answer with `total` alongside `items`;
+  requests without the parameters keep the legacy full-list response, so
+  existing API clients are unaffected. The dashboard pages overrides,
+  brands, mappings and snapshots server-side instead of downloading and
+  rendering whole tables.
+- `/v1/telemetry/recent?compact=1` serves a slim DTO with only the fields
+  the dashboard table renders (no trace, reasons or policy columns); the
+  default response is unchanged.
+- The app background now ships as a hashed `/assets/` file served with
+  the immutable cache policy instead of an unhashed public file, the
+  login screen is its own lazy chunk, and the boot-loader styles live in
+  a separate sheet from the shell styles. The legacy
+  `/app-background.avif` redirect is removed with the move.
 - The dashboard's cold load drops from ~1.12MB of preloaded JS to
   ~560KB: recharts is no longer forced into the entry preload graph
   (it loads lazily with the Telemetry route), the lottie player and
