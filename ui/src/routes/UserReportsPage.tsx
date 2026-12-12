@@ -109,14 +109,15 @@ export function UserReportsPage() {
       return;
     }
 
+    const draft = reviewDraft;
     setIsSubmittingReview(true);
     try {
-      if (reviewDraft.action === 'allow') {
+      if (draft.action === 'allow') {
         await apiJSON(
           '/v1/overrides/review-false-positive',
           {
-            report_id: reviewDraft.report.id,
-            domain: reviewDraft.report.domain,
+            report_id: draft.report.id,
+            domain: draft.report.domain,
             reason,
             source: 'user_reports',
             previous_action: 'block',
@@ -127,26 +128,27 @@ export function UserReportsPage() {
         await apiJSON(
           '/v1/reports/status',
           {
-            id: reviewDraft.report.id,
-            status: reviewDraft.action,
+            id: draft.report.id,
+            status: draft.action,
             reason,
           },
           { method: 'POST' },
         );
       }
-      await mutate();
-      if (reviewDraft.action === 'allow') {
-        showToast(`Allowed ${reviewDraft.report.domain} and resolved related pending reports.`, 'success');
-      } else if (reviewDraft.action === 'resolved') {
-        showToast(
-          `Resolved the report and allowed ${reviewDraft.report.domain}. The domain is no longer blocked.`,
-          'success',
-        );
-      } else {
-        showToast('Report rejected.', 'success');
-      }
       setReviewDraft(null);
       setReviewReason('');
+      void mutate().then(() => {
+        if (draft.action === 'allow') {
+          showToast(`Allowed ${draft.report.domain} and resolved related pending reports.`, 'success');
+        } else if (draft.action === 'resolved') {
+          showToast(
+            `Resolved the report and allowed ${draft.report.domain}. The domain is no longer blocked.`,
+            'success',
+          );
+        } else {
+          showToast('Report rejected.', 'success');
+        }
+      });
     } catch (err) {
       showToast(`Failed to apply review: ${messageFromError(err)}`, 'error');
     } finally {

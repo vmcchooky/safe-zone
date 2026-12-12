@@ -92,15 +92,18 @@ export function BrandsCard() {
       alt_domains: parseAltDomains(form.alt_domains),
     };
     try {
-      if (editingId !== null) {
+      const wasEditing = editingId !== null;
+      if (wasEditing) {
         await apiJSON(`/v1/brands?id=${encodeURIComponent(String(editingId))}`, payload, { method: 'PUT' });
-        await alert({ message: `Brand "${payload.name}" updated.`, type: 'success' });
       } else {
         await apiJSON('/v1/brands', payload, { method: 'POST' });
-        await alert({ message: `Brand "${payload.name}" created.`, type: 'success' });
       }
       resetForm();
       await mutate();
+      await alert({
+        message: wasEditing ? `Brand "${payload.name}" updated.` : `Brand "${payload.name}" created.`,
+        type: 'success',
+      });
     } catch (err) {
       setSubmitError(messageFromError(err));
     } finally {

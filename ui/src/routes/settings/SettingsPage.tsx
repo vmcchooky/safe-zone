@@ -223,14 +223,19 @@ export function SettingsPage() {
     }, 4000);
   };
 
+  const loadAbortRef = useRef<AbortController | null>(null);
+
   const loadSettings = async () => {
     // Sequence guard: React StrictMode (dev) fires the mount effect twice
     // and Retry can race an in-flight load; a stale response must never
     // overwrite a newer one's result (e.g. a late 500 clobbering a success).
     const seq = ++loadSeqRef.current;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setLoadError(null);
     try {
-      const data = await apiFetch<any>('/v1/settings/bundle');
+      const data = await apiFetch<any>('/v1/settings/bundle', { signal: controller.signal });
       if (seq !== loadSeqRef.current) return;
 
       // The bundle is assembled from several server-side stores; a partial or
@@ -278,6 +283,7 @@ export function SettingsPage() {
 
       setLoading(false);
     } catch (err) {
+      if (controller.signal.aborted) return;
       if (seq !== loadSeqRef.current) return;
       console.error(err);
       // The loading gate MUST clear on failure too, or /app/settings spins
@@ -297,6 +303,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     loadSettings();
+    return () => loadAbortRef.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -319,15 +326,16 @@ export function SettingsPage() {
     }
   };
 
-  /**
-   * saveAdblock pushes one switch and reloads the authoritative state.
-   *
-   * The optimistic update is deliberately not applied before the request
-   * succeeds: an operator flipping this switch during an outage needs the
-   * screen to tell the truth about whether the layer is actually off.
-   */
+  // saveAdblock flips the switch optimistically and rolls back to the
+  // pre-save state on error, then resyncs from the server either way.
   const saveAdblock = async (field: 'enabled' | 'mode', value: boolean | string) => {
     if (mutationLocked) return;
+    const previousAdblock = adblock;
+    setAdblock((prev) =>
+      field === 'enabled'
+        ? { ...prev, enabled: Boolean(value) }
+        : { ...prev, match_mode: String(value) === 'exact' ? 'exact' : 'suffix' },
+    );
     setAdblockBusy(field);
     setSavingAdblock(true);
     try {
@@ -344,6 +352,7 @@ export function SettingsPage() {
       );
       loadSettings();
     } catch (err: any) {
+      setAdblock(previousAdblock);
       showToast(err.message, 'err');
       // Re-sync so the control snaps back to the state the server still holds.
       loadSettings();
@@ -506,8 +515,11 @@ export function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center p-8 h-64">
-        <Loader2 size={32} className="animate-spin text-slate-400" />
+      <div className="space-y-8 max-w-7xl mx-auto p-4 lg:p-8 pb-32" aria-busy="true">
+        <div className="h-10 w-64 rounded-xl bg-slate-200/70 animate-pulse" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-56 rounded-3xl bg-slate-200/60 animate-pulse" />
+        ))}
       </div>
     );
   }

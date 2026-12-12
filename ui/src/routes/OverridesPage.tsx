@@ -102,14 +102,22 @@ export function OverridesPage() {
       return;
     }
     if (!(await confirm(`Delete override for ${domain}?`))) return;
+    const previousItems = data?.items;
+    if (previousItems) {
+      await mutate({ items: previousItems.filter((o) => o.domain !== domain) }, { revalidate: false });
+    }
     try {
       await apiFetch(`/v1/overrides?domain=${encodeURIComponent(domain)}`, { method: 'DELETE' });
       mutate();
     } catch (err) {
+      if (previousItems) {
+        await mutate({ items: previousItems }, { revalidate: false });
+      }
       await alert({
         message: `Failed to delete override for ${domain}: ${messageFromError(err)}`,
         type: 'error',
       });
+      void mutate();
     }
   };
 

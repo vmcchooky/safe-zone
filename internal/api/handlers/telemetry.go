@@ -106,7 +106,7 @@ func (h *Handler) TelemetryStatsHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	stats.Period = period
-	httputil.WriteJSON(w, http.StatusOK, stats)
+	httputil.WriteJSONConditional(w, r, http.StatusOK, stats)
 }
 
 func telemetryPeriodSince(period string) time.Time {

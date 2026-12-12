@@ -10,14 +10,37 @@ export class ApiError extends Error {
   }
 }
 
-async function readPayload(response: Response): Promise<unknown> {
-  const contentType = response.headers.get('content-type') || '';
-  if (contentType.includes('application/json')) {
-    return response.json();
-  }
+const DEFAULT_REQUEST_TIMEOUT_MS = 60000;
+const MAX_ETAG_ENTRIES = 100;
 
-  const text = await response.text();
+interface ETagEntry {
+  etag: string;
+  text: string;
+}
+
+const etagCache = new Map<string, ETagEntry>();
+
+function requestCacheKey(input: RequestInfo | URL): string | null {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.href;
+  return null;
+}
+
+function parsePayloadText(text: string, contentType: string): unknown {
+  if (contentType.includes('application/json')) {
+    return text ? (JSON.parse(text) as unknown) : null;
+  }
   return text || null;
+}
+
+function storeEtag(key: string, etag: string, text: string) {
+  etagCache.delete(key);
+  etagCache.set(key, { etag, text });
+  while (etagCache.size > MAX_ETAG_ENTRIES) {
+    const oldest = etagCache.keys().next().value;
+    if (oldest === undefined) break;
+    etagCache.delete(oldest);
+  }
 }
 
 function extractMessage(payload: unknown, fallback: string): string {
@@ -45,11 +68,29 @@ function extractMessage(payload: unknown, fallback: string): string {
 }
 
 export async function apiFetch<T>(input: RequestInfo | URL, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const cacheKey = method === 'GET' ? requestCacheKey(input) : null;
+  const headers = new Headers(init.headers || {});
+  const cached = cacheKey ? etagCache.get(cacheKey) : undefined;
+  if (cached && !headers.has('If-None-Match')) {
+    headers.set('If-None-Match', cached.etag);
+  }
+  const timeoutSignal = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+
   const response = await fetch(input, {
     credentials: 'same-origin',
     ...init,
+    headers,
+    signal,
   });
-  const payload = await readPayload(response);
+
+  if (response.status === 304 && cached) {
+    return JSON.parse(cached.text) as T;
+  }
+
+  const text = await response.text();
+  const payload = parsePayloadText(text, response.headers.get('content-type') || '');
 
   if (!response.ok) {
     throw new ApiError(
@@ -57,6 +98,13 @@ export async function apiFetch<T>(input: RequestInfo | URL, init: RequestInit = 
       response.status,
       payload,
     );
+  }
+
+  if (cacheKey && response.ok) {
+    const etag = response.headers.get('etag');
+    if (etag) {
+      storeEtag(cacheKey, etag, text);
+    }
   }
 
   return payload as T;

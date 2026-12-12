@@ -120,7 +120,19 @@ func (h *Handler) AuthLoginHandler(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	httputil.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	session := authSessionFromIdentity(authIdentity{Username: username, Role: role})
+	payload := map[string]any{
+		"status":            "ok",
+		"username":          session.Username,
+		"role":              session.Role,
+		"read_only":         session.ReadOnly,
+		"can_mutate":        session.CanMutate,
+		"can_view_settings": session.CanViewSettings,
+	}
+	if session.GuestMessage != "" {
+		payload["guest_message"] = session.GuestMessage
+	}
+	httputil.WriteJSON(w, http.StatusOK, payload)
 }
 
 // adminUsername returns the configured administrator login name. The guest

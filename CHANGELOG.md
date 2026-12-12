@@ -162,6 +162,24 @@ PR merges to `main`, oldest batch first.
   dial still re-resolves and validates every connection, so rebinding
   protection is unchanged. Single-endpoint pools also skip the
   endpoint copy/sort in the forward path.
+- Pollable status endpoints (`/v1/status`, `/v1/agent/status`,
+  `/v1/telemetry/stats`) now answer conditional requests with ETag/304
+  and the dashboard reuses its last body on 304 instead of
+  re-downloading identical payloads every poll; the status IO-block
+  cache aligns with the UI's 15s poll (was 5s), and every API request
+  gets a 60s timeout with caller abort signals honored.
+- Login returns the session payload alongside the cookie, so the UI no
+  longer spends a second round trip on `/v1/auth/session` after a
+  successful sign-in.
+- Dashboard mutations feel instant: override/group/mapping deletes
+  update locally first with rollback on error, the emergency adblock
+  toggle flips optimistically with rollback and resync, brand saves
+  refetch before the confirmation dialog, report reviews close before
+  the list refetch, the agent-trigger artificial 1s delay is gone,
+  and Allow/Block buttons lock while an override is being saved.
+- Loading states use per-card skeletons instead of whole-page spinners
+  on System/Endpoints/Settings, and telemetry stat cards show a
+  placeholder instead of spring-animating from a false zero.
 - The dashboard's cold load drops from ~1.12MB of preloaded JS to
   ~560KB: recharts is no longer forced into the entry preload graph
   (it loads lazily with the Telemetry route), the lottie player and
