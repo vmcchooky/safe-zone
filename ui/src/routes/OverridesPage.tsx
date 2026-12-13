@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { apiFetch, apiJSON, messageFromError } from '../lib/api';
 import { paginationWindow } from '../lib/utils';
@@ -40,10 +40,15 @@ interface Override {
   created_at: string;
 }
 
+const ITEMS_PER_PAGE = 12;
+
 export function OverridesPage() {
-  const { data, error, mutate } = useSWR<{ items: Override[] }>('/v1/overrides', apiFetch, {
-    keepPreviousData: true,
-  });
+  const [currentPage, setCurrentPage] = useState(1);
+  const { data, error, mutate } = useSWR<{ items: Override[]; total?: number }>(
+    `/v1/overrides?limit=${ITEMS_PER_PAGE}&offset=${(currentPage - 1) * ITEMS_PER_PAGE}`,
+    apiFetch,
+    { keepPreviousData: true },
+  );
   const { alert, confirm } = useDialog();
   const canMutate = useCanMutate();
 
@@ -64,9 +69,6 @@ export function OverridesPage() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 12;
 
   const onSubmit = async (data: OverrideFormValues) => {
     if (!canMutate) {
@@ -102,24 +104,45 @@ export function OverridesPage() {
       return;
     }
     if (!(await confirm(`Delete override for ${domain}?`))) return;
+    const previousData = data;
+    if (previousData) {
+      await mutate(
+        {
+          items: previousData.items.filter((o) => o.domain !== domain),
+          total: Math.max(0, (previousData.total ?? previousData.items.length) - 1),
+        },
+        { revalidate: false },
+      );
+    }
     try {
       await apiFetch(`/v1/overrides?domain=${encodeURIComponent(domain)}`, { method: 'DELETE' });
       mutate();
     } catch (err) {
+      if (previousData) {
+        await mutate(previousData, { revalidate: false });
+      }
       await alert({
         message: `Failed to delete override for ${domain}: ${messageFromError(err)}`,
         type: 'error',
       });
+      void mutate();
     }
   };
 
   const isLoading = !data && !error;
 
-  const totalItems = data?.items?.length || 0;
-  const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
+  const totalItems = data?.total ?? data?.items?.length ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const startIndex = (safeCurrentPage - 1) * itemsPerPage;
-  const currentItems = data?.items?.slice(startIndex, startIndex + itemsPerPage) || [];
+  const currentItems = data?.items || [];
+
+  // Deletions can shrink the list under the current page; step back to the
+  // last valid page instead of showing an empty window.
+  useEffect(() => {
+    if (data && currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [data, currentPage, totalPages]);
 
   return (
     <motion.div
@@ -161,7 +184,7 @@ export function OverridesPage() {
               type="text"
               placeholder="e.g., trusted-domain.com"
               {...register('domain')}
-              className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all shadow-sm ${errors.domain ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
+              className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm ${errors.domain ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
               disabled={isSubmitting}
             />
             {errors.domain && <p className="text-rose-500 text-xs pl-1">{errors.domain.message}</p>}
@@ -198,7 +221,7 @@ export function OverridesPage() {
               type="text"
               placeholder="Reason for override..."
               {...register('reason')}
-              className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all shadow-sm ${errors.reason ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
+              className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm ${errors.reason ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
               disabled={isSubmitting}
             />
             {errors.reason && <p className="text-rose-500 text-xs pl-1">{errors.reason.message}</p>}
@@ -259,7 +282,6 @@ export function OverridesPage() {
                     {currentItems.map((override) => (
                       <motion.tr
                         key={override.domain}
-                        layout
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
@@ -329,7 +351,7 @@ export function OverridesPage() {
                   <button
                     onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                     disabled={safeCurrentPage === 1}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all duration-200"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -346,7 +368,7 @@ export function OverridesPage() {
                         <button
                           key={page}
                           onClick={() => setCurrentPage(page)}
-                          className={`min-w-[32px] h-8 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-all duration-200 ${
+                          className={`min-w-[32px] h-8 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
                             safeCurrentPage === page
                               ? 'bg-blue-50 text-blue-600 font-semibold'
                               : 'text-slate-600 hover:bg-slate-100 active:bg-slate-200'
@@ -360,7 +382,7 @@ export function OverridesPage() {
                   <button
                     onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                     disabled={safeCurrentPage === totalPages}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all duration-200"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>

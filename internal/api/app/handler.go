@@ -9,9 +9,8 @@ import (
 )
 
 const (
-	MountPath            = "/app"
-	legacyDashboardPath  = "/dashboard"
-	legacyBackgroundPath = "/app-background.avif"
+	MountPath           = "/app"
+	legacyDashboardPath = "/dashboard"
 )
 
 // RedirectPublicRoot sends browser requests for the service root to the
@@ -63,27 +62,6 @@ func RedirectLegacyDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	// #nosec G710 -- target always starts with the fixed relative /app/ path; the query cannot change its origin.
 	http.Redirect(w, r, target, http.StatusTemporaryRedirect)
-}
-
-// RedirectLegacyBackground keeps clients from an older UI build working after
-// the application moved its public assets under /app/.
-func RedirectLegacyBackground(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != legacyBackgroundPath {
-		http.NotFound(w, r)
-		return
-	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	target := MountPath + legacyBackgroundPath
-	if r.URL.RawQuery != "" {
-		target += "?" + r.URL.RawQuery
-	}
-	// #nosec G710 -- target always starts with the fixed relative /app/ path; the query cannot change its origin.
-	http.Redirect(w, r, target, http.StatusPermanentRedirect)
 }
 
 func RedirectFavicon(w http.ResponseWriter, r *http.Request) {

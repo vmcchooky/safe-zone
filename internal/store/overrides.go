@@ -48,23 +48,47 @@ func (d *DB) GetOverride(ctx context.Context, domain string) (*Override, error) 
 
 // ListOverrides returns all overrides, optionally filtered by action.
 func (d *DB) ListOverrides(ctx context.Context, action string) ([]Override, error) {
+	overrides, _, err := d.listOverrides(ctx, action, 0, 0, false)
+	return overrides, err
+}
+
+// ListOverridesPage returns one window of overrides plus the unfiltered-by-window
+// total, so callers can paginate without loading the whole table.
+func (d *DB) ListOverridesPage(ctx context.Context, action string, limit, offset int) ([]Override, int64, error) {
+	return d.listOverrides(ctx, action, limit, offset, true)
+}
+
+func (d *DB) listOverrides(ctx context.Context, action string, limit, offset int, paged bool) ([]Override, int64, error) {
 	if !d.Enabled() {
-		return nil, ErrDisabled
+		return nil, 0, ErrDisabled
 	}
 
-	var rows *sql.Rows
-	var err error
+	where := ""
+	filterArgs := []any{}
 	if action == "allow" || action == "block" {
-		rows, err = d.db.QueryContext(ctx,
-			`SELECT id, domain, action, reason, created_at, updated_at
-			 FROM local_overrides WHERE action = ? ORDER BY updated_at DESC`, action)
-	} else {
-		rows, err = d.db.QueryContext(ctx,
-			`SELECT id, domain, action, reason, created_at, updated_at
-			 FROM local_overrides ORDER BY updated_at DESC`)
+		where = "WHERE action = ?"
+		filterArgs = append(filterArgs, action)
 	}
+
+	var total int64
+	if paged {
+		if err := d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_overrides `+where, filterArgs...).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("count overrides: %w", err)
+		}
+	}
+
+	query := `SELECT id, domain, action, reason, created_at, updated_at
+		 FROM local_overrides ` + where + ` ORDER BY updated_at DESC, id DESC`
+	args := append([]any{}, filterArgs...)
+	if paged {
+		query += ` LIMIT ? OFFSET ?`
+		args = append(args, limit, offset)
+	}
+
+	// #nosec G202 -- where is built only from the fixed strings above; values stay parameterized.
+	rows, err := d.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list overrides: %w", err)
+		return nil, 0, fmt.Errorf("list overrides: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -72,11 +96,11 @@ func (d *DB) ListOverrides(ctx context.Context, action string) ([]Override, erro
 	for rows.Next() {
 		var o Override
 		if err := rows.Scan(&o.ID, &o.Domain, &o.Action, &o.Reason, &o.CreatedAt, &o.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("scan override: %w", err)
+			return nil, 0, fmt.Errorf("scan override: %w", err)
 		}
 		overrides = append(overrides, o)
 	}
-	return overrides, rows.Err()
+	return overrides, total, rows.Err()
 }
 
 // overrideExecer is the subset of *sql.DB and *sql.Tx needed to write an

@@ -14,7 +14,7 @@ import (
 // default limiter's burst) fails the row. limiterFor resolves prefixes in
 // order, so overlapping prefixes are decided by table position — the rows
 // below include the ones where that matters (/v1/auth/session must land on
-// the dashboard tier, /app-background.avif on the /app tier).
+// the dashboard tier, the hashed app background on the /app tier).
 func TestTierTableFirstMatchWins(t *testing.T) {
 	const (
 		authBurst      = 3
@@ -56,7 +56,7 @@ func TestTierTableFirstMatchWins(t *testing.T) {
 		{"/block/report", reportBurst},
 		{"/assets/app.css", dashboardBurst},
 		{"/app", dashboardBurst},
-		{"/app-background.avif", dashboardBurst},
+		{"/app/assets/app-background-abc123.avif", dashboardBurst},
 		{"/dashboard", dashboardBurst},
 		{"/v1/status", dashboardBurst},
 		{"/metrics", dashboardBurst},
