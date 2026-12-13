@@ -198,6 +198,14 @@ func (s *Service) ListOverrides(ctx context.Context, action string) ([]store.Ove
 	return s.store.ListOverrides(ctx, action)
 }
 
+// ListOverridesPage returns one window of overrides plus the total count.
+func (s *Service) ListOverridesPage(ctx context.Context, action string, limit, offset int) ([]store.Override, int64, error) {
+	if s.store == nil {
+		return []store.Override{}, 0, nil
+	}
+	return s.store.ListOverridesPage(ctx, action, limit, offset)
+}
+
 // UpsertOverride creates or updates a local override for a domain.
 // UpsertOverride creates or updates a local override for a domain. ctx bounds
 // the write; see ListOverrides.
@@ -241,6 +249,31 @@ func (s *Service) ListBrands(ctx context.Context) ([]analysis.Brand, error) {
 		return nil, fmt.Errorf("brand store not configured")
 	}
 	return s.brandStore.ListBrands(ctx)
+}
+
+// ListBrandsPage returns one window of the brand list plus the total count.
+func (s *Service) ListBrandsPage(ctx context.Context, limit, offset int) ([]analysis.Brand, int64, error) {
+	if s == nil || s.brandStore == nil {
+		return nil, 0, fmt.Errorf("brand store not configured")
+	}
+	if paged, ok := s.brandStore.(interface {
+		ListBrandsPage(ctx context.Context, limit, offset int) ([]analysis.Brand, int64, error)
+	}); ok {
+		return paged.ListBrandsPage(ctx, limit, offset)
+	}
+	brands, err := s.brandStore.ListBrands(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := int64(len(brands))
+	if offset >= len(brands) {
+		return []analysis.Brand{}, total, nil
+	}
+	end := offset + limit
+	if end > len(brands) {
+		end = len(brands)
+	}
+	return brands[offset:end], total, nil
 }
 
 func (s *Service) GetBrand(ctx context.Context, id int64) (analysis.Brand, error) {

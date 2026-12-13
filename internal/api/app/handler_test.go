@@ -257,18 +257,6 @@ func TestIndexUsesRevalidationSafeCachePolicy(t *testing.T) {
 	}
 }
 
-func TestLegacyBackgroundRedirectKeepsVersionQuery(t *testing.T) {
-	rec := httptest.NewRecorder()
-	RedirectLegacyBackground(rec, httptest.NewRequest(http.MethodGet, "/app-background.avif?v=1", nil))
-
-	if rec.Code != http.StatusPermanentRedirect {
-		t.Fatalf("expected 308, got %d", rec.Code)
-	}
-	if got := rec.Header().Get("Location"); got != "/app/app-background.avif?v=1" {
-		t.Fatalf("unexpected redirect location %q", got)
-	}
-}
-
 func TestRobotsDisallowsOperatorUIIndexing(t *testing.T) {
 	rec := httptest.NewRecorder()
 	Robots(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))

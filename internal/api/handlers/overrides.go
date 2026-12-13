@@ -37,6 +37,25 @@ func (h *Handler) OverridesHandler(w http.ResponseWriter, r *http.Request) {
 			httputil.WriteError(w, http.StatusBadRequest, `action must be "allow" or "block"`)
 			return
 		}
+		page, err := httputil.ParsePagination(r, 50, 100)
+		if err != nil {
+			httputil.WriteError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if page.Paginated {
+			overrides, total, err := h.Risk.ListOverridesPage(r.Context(), action, page.Limit, page.Offset)
+			if err != nil {
+				httputil.WriteStoreError(w, r, err, "failed to list overrides")
+				return
+			}
+			if overrides == nil {
+				overrides = []store.Override{}
+			}
+			httputil.WriteJSON(w, http.StatusOK, map[string]any{
+				"items": overrides, "total": total, "limit": page.Limit, "offset": page.Offset,
+			})
+			return
+		}
 		overrides, err := h.Risk.ListOverrides(r.Context(), action)
 		if err != nil {
 			httputil.WriteStoreError(w, r, err, "failed to list overrides")

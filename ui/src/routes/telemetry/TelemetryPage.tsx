@@ -95,11 +95,19 @@ function formatCompact(value: number) {
 }
 
 function useStableValue<T>(value: T) {
-  const state = useRef({ signature: JSON.stringify(value), value });
-  const signature = JSON.stringify(value);
+  const state = useRef<{ signature: string; value: T; seen: T } | null>(null);
 
-  if (state.current.signature !== signature) {
-    state.current = { signature, value };
+  if (state.current === null) {
+    state.current = { signature: JSON.stringify(value), value, seen: value };
+  } else if (!Object.is(state.current.seen, value)) {
+    // New reference: fall back to the deep signature. Unchanged polls now
+    // reuse the cached payload reference (see apiFetch's ETag cache), so
+    // this branch — and its stringify — runs only on real changes.
+    state.current.seen = value;
+    const signature = JSON.stringify(value);
+    if (signature !== state.current.signature) {
+      state.current = { signature, value, seen: value };
+    }
   }
 
   return state.current.value;
@@ -646,6 +654,7 @@ export function TelemetryPage() {
     period,
     limit: String(PAGE_SIZE),
     offset: String((page - 1) * PAGE_SIZE),
+    compact: '1',
   });
   if (debouncedDomain) params.set('domain', debouncedDomain);
   if (verdict) params.set('verdict', verdict);
@@ -915,7 +924,11 @@ export function TelemetryPage() {
                   <span className="text-slate-500 font-semibold">{card.label}</span>
                 </div>
                 <div className="text-3xl font-extrabold text-slate-800">
-                  <AnimatedMetric value={card.value} suffix={card.suffix} />
+                  {stats ? (
+                    <AnimatedMetric value={card.value} suffix={card.suffix} />
+                  ) : (
+                    <div className="h-9 w-24 rounded-lg bg-slate-200 animate-pulse" aria-hidden="true" />
+                  )}
                 </div>
               </motion.div>
             );
@@ -1007,7 +1020,7 @@ export function TelemetryPage() {
                       setDomain(event.target.value);
                     }}
                     placeholder="Filter by domain fragment"
-                    className="w-full bg-slate-50/70 border border-slate-200 rounded-xl !py-3 !pr-4 !pl-12 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/20 focus:border-sky-500/40 hover:border-slate-300 transition-all shadow-sm"
+                    className="w-full bg-slate-50/70 border border-slate-200 rounded-xl !py-3 !pr-4 !pl-12 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/20 focus:border-sky-500/40 hover:border-slate-300 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm"
                   />
                 </div>
               </div>
@@ -1224,7 +1237,7 @@ export function TelemetryPage() {
                         </td>
                         <td className="py-4 align-middle text-center">
                           <button
-                            className="inline-flex items-center justify-center px-5 py-2 bg-white hover:bg-sky-50 text-sky-600 border border-slate-200 hover:border-sky-200 rounded-xl font-bold text-sm transition-all duration-200 ease-out shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_4px_12px_-4px_rgba(14,165,233,0.2)] hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.96]"
+                            className="inline-flex items-center justify-center px-5 py-2 bg-white hover:bg-sky-50 text-sky-600 border border-slate-200 hover:border-sky-200 rounded-xl font-bold text-sm transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ease-out shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_4px_12px_-4px_rgba(14,165,233,0.2)] hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.96]"
                             type="button"
                             onClick={() => navigate(`/analysis?domain=${encodeURIComponent(entry.domain)}`)}
                           >
@@ -1244,7 +1257,7 @@ export function TelemetryPage() {
               </span>
               <div className="flex gap-3 mr-4">
                 <button
-                  className="px-6 py-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-2xl font-bold transition-all duration-200 ease-out active:duration-100 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_6px_14px_-4px_rgba(0,0,0,0.08)]"
+                  className="px-6 py-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-2xl font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ease-out active:duration-100 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_6px_14px_-4px_rgba(0,0,0,0.08)]"
                   type="button"
                   disabled={page === 1}
                   onClick={() => changePage(-1)}
@@ -1252,7 +1265,7 @@ export function TelemetryPage() {
                   Previous
                 </button>
                 <button
-                  className="px-6 py-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-2xl font-bold transition-all duration-200 ease-out active:duration-100 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_6px_14px_-4px_rgba(0,0,0,0.08)]"
+                  className="px-6 py-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-2xl font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ease-out active:duration-100 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_6px_14px_-4px_rgba(0,0,0,0.08)]"
                   type="button"
                   disabled={entries.length < PAGE_SIZE}
                   onClick={() => changePage(1)}

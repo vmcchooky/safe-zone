@@ -277,7 +277,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                       aria-describedby={errors.name ? 'group-name-error' : undefined}
                       {...register('name')}
                       placeholder="e.g., Office WiFi, Guest Network"
-                      className={`w-full bg-white border rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 transition-all ${errors.name ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-sky-500/20 focus:border-sky-500'}`}
+                      className={`w-full bg-white border rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] ${errors.name ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-sky-500/20 focus:border-sky-500'}`}
                     />
                     {errors.name && (
                       <p id="group-name-error" className="text-rose-500 text-xs mt-1">
@@ -299,7 +299,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                       aria-describedby={errors.description ? 'group-description-error' : undefined}
                       {...register('description')}
                       placeholder="Optional details about this group"
-                      className={`w-full bg-white border rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 transition-all ${errors.description ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-sky-500/20 focus:border-sky-500'}`}
+                      className={`w-full bg-white border rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] ${errors.description ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-sky-500/20 focus:border-sky-500'}`}
                     />
                     {errors.description && (
                       <p id="group-description-error" className="text-rose-500 text-xs mt-1">
@@ -332,7 +332,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                                   : [...field.value, cat.id];
                                 field.onChange(newValue);
                               }}
-                              className={`flex items-center justify-between w-full p-4 rounded-2xl border transition-all ${
+                              className={`flex items-center justify-between w-full p-4 rounded-2xl border transition-[color,background-color,border-color,box-shadow,transform,opacity] ${
                                 active
                                   ? 'bg-sky-50/50 border-sky-200'
                                   : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'
@@ -381,7 +381,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                           type="button"
                           aria-pressed={field.value}
                           onClick={() => field.onChange(!field.value)}
-                          className={`flex items-center justify-between w-full p-4 rounded-2xl border transition-all ${
+                          className={`flex items-center justify-between w-full p-4 rounded-2xl border transition-[color,background-color,border-color,box-shadow,transform,opacity] ${
                             field.value
                               ? 'bg-emerald-50/50 border-emerald-200'
                               : 'bg-white border-slate-200 hover:border-slate-300'
@@ -423,7 +423,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                           type="button"
                           aria-pressed={field.value}
                           onClick={() => field.onChange(!field.value)}
-                          className={`flex items-center justify-between w-full p-4 rounded-2xl border transition-all ${
+                          className={`flex items-center justify-between w-full p-4 rounded-2xl border transition-[color,background-color,border-color,box-shadow,transform,opacity] ${
                             field.value
                               ? 'bg-rose-50/50 border-rose-200'
                               : 'bg-white border-slate-200 hover:border-slate-300'

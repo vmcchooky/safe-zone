@@ -10,7 +10,7 @@
  * card follows the system-page convention of disabling mutation controls for
  * read-only sessions.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { motion } from 'framer-motion';
 import { History, RotateCcw } from 'lucide-react';
@@ -21,6 +21,7 @@ import { globalLoader } from '../App';
 import type { WhitelistSnapshotsResponse } from '../lib/types';
 
 const MIN_REASON_LENGTH = 8;
+const SNAPSHOTS_PER_PAGE = 10;
 
 export function WhitelistSnapshotsCard() {
   const canMutate = useCanMutate();
@@ -28,12 +29,25 @@ export function WhitelistSnapshotsCard() {
   const [reason, setReason] = useState('');
   const [rollingBackId, setRollingBackId] = useState<number | null>(null);
 
-  const { data, error, mutate } = useSWR<WhitelistSnapshotsResponse>('/v1/whitelist/snapshots', apiFetch, {
-    refreshInterval: 30000,
-    keepPreviousData: true,
-  });
+  const [currentPage, setCurrentPage] = useState(1);
+  const { data, error, mutate } = useSWR<WhitelistSnapshotsResponse>(
+    `/v1/whitelist/snapshots?limit=${SNAPSHOTS_PER_PAGE}&offset=${(currentPage - 1) * SNAPSHOTS_PER_PAGE}`,
+    apiFetch,
+    {
+      refreshInterval: 30000,
+      keepPreviousData: true,
+    },
+  );
 
   const snapshots = data?.snapshots ?? [];
+  const totalSnapshots = data?.total ?? snapshots.length;
+  const totalPages = Math.max(1, Math.ceil(totalSnapshots / SNAPSHOTS_PER_PAGE));
+
+  useEffect(() => {
+    if (data && currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [data, currentPage, totalPages]);
   const lastRollback = data?.last_rollback ?? null;
   const reasonReady = reason.trim().length >= MIN_REASON_LENGTH;
 
@@ -122,7 +136,7 @@ export function WhitelistSnapshotsCard() {
         >
           <div className="w-8 h-8 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : snapshots.length === 0 ? (
+      ) : totalSnapshots === 0 ? (
         <div
           className="flex-1 flex flex-col items-center justify-center p-8 text-center"
           data-testid="whitelist-snapshots-empty"
@@ -187,6 +201,36 @@ export function WhitelistSnapshotsCard() {
               </tbody>
             </table>
           </div>
+          {totalSnapshots > SNAPSHOTS_PER_PAGE && (
+            <div className="flex items-center justify-between mt-4" data-testid="snapshots-pagination">
+              <span className="text-sm text-slate-500">
+                Total: <span className="font-medium text-slate-700">{totalSnapshots}</span>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                  disabled={currentPage === 1}
+                  aria-label="Previous snapshots page"
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-slate-500">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                  disabled={currentPage === totalPages}
+                  aria-label="Next snapshots page"
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
           <div className="mt-4">
             <label htmlFor="rollback-reason" className="block text-xs font-medium text-slate-500 mb-1">
               Rollback reason (required, at least {MIN_REASON_LENGTH} characters) — recorded in the audit log

@@ -1,5 +1,6 @@
 import { createContext, useCallback, startTransition, useContext, useEffect, useMemo, useState } from 'react';
 
+import appBackgroundURL from '../assets/app-background.avif';
 import { ApiError, apiFetch, apiJSON, messageFromError } from '../lib/api';
 import { preloadAnalysisRoute } from '../routes/lazyRoutes';
 import type { AuthSession } from '../lib/types';
@@ -18,7 +19,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 // Short floor so a fast session check does not flash the loader for a
 // single frame; consumed once per loading sequence, never stacked.
 const MIN_LOADER_DURATION_MS = 300;
-const backgroundImageURL = `${import.meta.env.BASE_URL}app-background.avif?v=1`;
+// The background is imported from src/assets so Vite hashes it into
+// /assets/ and the embedded handler can serve it as immutable.
 
 const minLoaderDelay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -29,7 +31,7 @@ const preloadBackgroundImage = () =>
       return;
     }
     const img = new Image();
-    img.src = backgroundImageURL;
+    img.src = appBackgroundURL;
     img.onload = () => resolve();
     img.onerror = () => resolve();
   });
@@ -99,10 +101,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // and the single intentional minimum loader duration — one wait, one loader chain.
         const analysisChunk = preloadAnalysisRoute();
         void preloadBackgroundImage();
-        const req = apiJSON<{ status: string }>('/v1/auth/login', { username, password }, { method: 'POST' });
-        await Promise.all([req, minLoaderDelay(MIN_LOADER_DURATION_MS), analysisChunk]);
-        // Session already covered the minimum delay above; verify at the
-        // server without stacking a second wait onto the same sequence.
+        const req = apiJSON<AuthSession & { status: string }>(
+          '/v1/auth/login',
+          { username, password },
+          { method: 'POST' },
+        );
+        const [loginResp] = await Promise.all([req, minLoaderDelay(MIN_LOADER_DURATION_MS), analysisChunk]);
+        if (loginResp && typeof loginResp.username === 'string' && loginResp.username) {
+          startTransition(() => {
+            setSession(loginResp);
+            setError(null);
+            setLoading(false);
+          });
+          return;
+        }
+        // Older API without a session payload: verify via the session endpoint.
         await refreshSession({ minDelayMs: 0 });
       } catch (err) {
         startTransition(() => {

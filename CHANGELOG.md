@@ -162,6 +162,51 @@ PR merges to `main`, oldest batch first.
   dial still re-resolves and validates every connection, so rebinding
   protection is unchanged. Single-endpoint pools also skip the
   endpoint copy/sort in the forward path.
+- Pollable status endpoints (`/v1/status`, `/v1/agent/status`,
+  `/v1/telemetry/stats`) now answer conditional requests with ETag/304
+  and the dashboard reuses its last body on 304 instead of
+  re-downloading identical payloads every poll; the status IO-block
+  cache aligns with the UI's 15s poll (was 5s), and every API request
+  gets a 60s timeout with caller abort signals honored.
+- Login returns the session payload alongside the cookie, so the UI no
+  longer spends a second round trip on `/v1/auth/session` after a
+  successful sign-in.
+- Dashboard mutations feel instant: override/group/mapping deletes
+  update locally first with rollback on error, the emergency adblock
+  toggle flips optimistically with rollback and resync, brand saves
+  refetch before the confirmation dialog, report reviews close before
+  the list refetch, the agent-trigger artificial 1s delay is gone,
+  and Allow/Block buttons lock while an override is being saved.
+- Loading states use per-card skeletons instead of whole-page spinners
+  on System/Endpoints/Settings, and telemetry stat cards show a
+  placeholder instead of spring-animating from a false zero.
+- List endpoints (`/v1/overrides`, `/v1/groups`, `/v1/mappings`,
+  `/v1/brands`, `/v1/whitelist/snapshots`) accept optional
+  `limit`/`offset` windows and answer with `total` alongside `items`;
+  requests without the parameters keep the legacy full-list response, so
+  existing API clients are unaffected. The dashboard pages overrides,
+  brands, mappings and snapshots server-side instead of downloading and
+  rendering whole tables.
+- `/v1/telemetry/recent?compact=1` serves a slim DTO with only the fields
+  the dashboard table renders (no trace, reasons or policy columns); the
+  default response is unchanged.
+- The app background now ships as a hashed `/assets/` file served with
+  the immutable cache policy instead of an unhashed public file, the
+  login screen is its own lazy chunk, and the boot-loader styles live in
+  a separate sheet from the shell styles. The legacy
+  `/app-background.avif` redirect is removed with the move.
+- Interaction polish: every dock link preloads its route chunk on
+  hover/focus, `transition-all` gives way to explicit
+  color/background/border/shadow/transform/opacity property lists in
+  Tailwind classes and the shell/button CSS, table-row `layout`
+  animations and the login error's height animation are gone so motion
+  stays on composited properties, and the ETag cache returns the
+  identical parsed payload on 304s so telemetry's stable-value check
+  skips its `JSON.stringify` on unchanged polls.
+- The shared confirm/alert dialog gains the modal contract the group
+  modal already had: `role="dialog"` with `aria-modal`/labelledby,
+  initial focus on the safe button (Cancel for confirms), a Tab trap,
+  Escape as cancel, and focus restoration to the invoker on close.
 - The dashboard's cold load drops from ~1.12MB of preloaded JS to
   ~560KB: recharts is no longer forced into the entry preload graph
   (it loads lazily with the Telemetry route), the lottie player and

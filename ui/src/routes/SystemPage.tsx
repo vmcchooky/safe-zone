@@ -81,14 +81,14 @@ function SystemPageContent() {
   const { data: statusData, error: statusErr } = useSWR<AgentStatus | { status: AgentStatus }>(
     '/v1/agent/status',
     apiFetch,
-    { refreshInterval: 5000, keepPreviousData: true },
+    { refreshInterval: 12000, keepPreviousData: true },
   );
   const { data: coreStatus, error: coreErr } = useSWR<CoreStatus>('/v1/status', apiFetch, {
-    refreshInterval: 5000,
+    refreshInterval: 15000,
     keepPreviousData: true,
   });
   const { data: metricsData, error: metricsErr } = useSWR<MetricsResponse>('/metrics', apiFetch, {
-    refreshInterval: 5000,
+    refreshInterval: 18000,
     keepPreviousData: true,
   });
 
@@ -122,8 +122,13 @@ function SystemPageContent() {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-64 text-slate-500">
-        <Loader2 className="animate-spin text-slate-400" size={32} />
+      <div className="space-y-8 max-w-7xl mx-auto p-4 lg:p-8 pb-32" aria-busy="true">
+        <div className="h-10 w-64 rounded-xl bg-slate-200/70 animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-44 rounded-3xl bg-slate-200/60 animate-pulse" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -427,7 +432,7 @@ function SystemPageContent() {
             onClick={handleDownloadLogs}
             disabled={!canMutate}
             title={canMutate ? 'Download the diagnostic logs' : READ_ONLY_HINT}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-slate-200 hover:border-slate-300 text-slate-700 hover:text-slate-900 rounded-xl font-medium transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-slate-200 hover:border-slate-300 text-slate-700 hover:text-slate-900 rounded-xl font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download size={18} />
             Download Diagnostic Logs

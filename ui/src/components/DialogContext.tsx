@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertCircle, Info, CheckCircle2 } from 'lucide-react';
@@ -36,7 +36,14 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     },
   );
 
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
   const showDialog = useCallback((options: string | DialogOptions, isConfirm: boolean) => {
+    // Capture the invoker before the overlay mounts so focus can return to
+    // it on close instead of dropping to <body> (WCAG 2.4.3), mirroring
+    // GroupModal's focus lifecycle.
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return new Promise<any>((resolve) => {
       const opts = typeof options === 'string' ? { message: options } : options;
       setConfig({
@@ -58,15 +65,60 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   const resolveRef = useRef(config.resolve);
   resolveRef.current = config.resolve;
 
+  const restoreOpenerFocus = useCallback(() => {
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener && document.contains(opener)) {
+      queueMicrotask(() => opener.focus());
+    }
+  }, []);
+
   const handleConfirm = useCallback(() => {
     setIsOpen(false);
     resolveRef.current(true);
-  }, []);
+    restoreOpenerFocus();
+  }, [restoreOpenerFocus]);
 
   const handleCancel = useCallback(() => {
     setIsOpen(false);
     resolveRef.current(false);
-  }, []);
+    restoreOpenerFocus();
+  }, [restoreOpenerFocus]);
+
+  // While open: focus the first button (Cancel for confirms — the safe
+  // default for destructive actions — OK for alerts), trap Tab inside the
+  // panel, and treat Escape as Cancel.
+  useEffect(() => {
+    if (!isOpen) return;
+    const panel = panelRef.current;
+    panel?.querySelector<HTMLElement>('button')?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleCancel();
+        return;
+      }
+      if (e.key !== 'Tab' || !panelRef.current) return;
+      const focusables = Array.from(
+        panelRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, handleCancel]);
 
   const contextValue = useMemo<DialogContextType>(() => ({ alert, confirm }), [alert, confirm]);
 
@@ -113,6 +165,11 @@ export function DialogProvider({ children }: { children: ReactNode }) {
               onClick={handleCancel}
             />
             <motion.div
+              ref={panelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="dialog-title"
+              aria-describedby="dialog-message"
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -133,8 +190,12 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                     {getIcon()}
                   </motion.div>
                   <div className="space-y-2">
-                    <h3 className="text-xl font-bold text-slate-900 tracking-tight">{config.title}</h3>
-                    <p className="text-[15px] text-slate-600 leading-relaxed font-medium">{config.message}</p>
+                    <h3 id="dialog-title" className="text-xl font-bold text-slate-900 tracking-tight">
+                      {config.title}
+                    </h3>
+                    <p id="dialog-message" className="text-[15px] text-slate-600 leading-relaxed font-medium">
+                      {config.message}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -145,7 +206,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={handleCancel}
-                    className="px-6 py-2.5 text-sm font-semibold text-slate-700 bg-white/80 border border-slate-200/80 rounded-2xl hover:bg-slate-100 hover:text-slate-900 transition-all shadow-sm"
+                    className="px-6 py-2.5 text-sm font-semibold text-slate-700 bg-white/80 border border-slate-200/80 rounded-2xl hover:bg-slate-100 hover:text-slate-900 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm"
                   >
                     {config.cancelText}
                   </motion.button>
@@ -154,7 +215,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
                   onClick={handleConfirm}
-                  className={`px-6 py-2.5 text-sm font-semibold text-white rounded-2xl transition-all shadow-md ${
+                  className={`px-6 py-2.5 text-sm font-semibold text-white rounded-2xl transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-md ${
                     config.type === 'error'
                       ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20'
                       : config.type === 'warning'
