@@ -23,6 +23,9 @@ const userReportsRoute = createLazyRoute(() =>
   import('./UserReportsPage').then((module) => module.UserReportsPage),
 );
 const systemRoute = createLazyRoute(() => import('./SystemPage').then((module) => module.SystemPage));
+const loginRoute = createLazyRoute(() =>
+  import('../components/LoginScreen').then((module) => module.LoginScreen),
+);
 
 export const AnalysisPage = analysisRoute.Component;
 export const SettingsPage = settingsRoute.Component;
@@ -31,7 +34,17 @@ export const EndpointsPage = endpointsRoute.Component;
 export const OverridesPage = overridesRoute.Component;
 export const UserReportsPage = userReportsRoute.Component;
 export const SystemPage = systemRoute.Component;
+export const LoginScreen = loginRoute.Component;
 
 // The default landing route after login. Prepared in parallel with the
 // auth request so one continuous loader covers login → Analysis.
 export const preloadAnalysisRoute = analysisRoute.preload;
+
+// Dock hover/focus preloads: warming a route chunk on intent makes the
+// click navigation paint synchronously instead of flashing the loader.
+export const preloadTelemetryRoute = telemetryRoute.preload;
+export const preloadEndpointsRoute = endpointsRoute.preload;
+export const preloadOverridesRoute = overridesRoute.preload;
+export const preloadUserReportsRoute = userReportsRoute.preload;
+export const preloadSystemRoute = systemRoute.preload;
+export const preloadSettingsRoute = settingsRoute.preload;

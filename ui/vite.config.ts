@@ -61,21 +61,27 @@ export default defineConfig(({ mode }) => {
       // they stay off unless explicitly requested for debugging a release.
       sourcemap: process.env.SAFE_ZONE_UI_SOURCEMAPS === 'true' ? 'hidden' : false,
       target: 'es2022',
-      // Split heavy vendor libraries out of page chunks: recharts dominates
-      // TelemetryPage and framer-motion is shared by the shell and most
-      // routes. Shared vendor chunks stay cached across route navigations
-      // instead of being duplicated per page.
+      // Manual chunks only for libraries the entry itself needs, so they
+      // stay cached across app deploys. Recharts must NOT be grouped:
+      // the grouped chunk also absorbed the bundler's shared CJS helper,
+      // which made every entry chunk preload all of recharts on cold
+      // load. Default splitting keeps recharts in the lazy Telemetry route.
       rolldownOptions: {
         output: {
-          advancedChunks: {
-            groups: [
-              { name: 'vendor-recharts', test: /node_modules\/recharts/ },
-              { name: 'vendor-motion', test: /node_modules\/framer-motion/ },
-              {
-                name: 'vendor-react',
-                test: /node_modules\/(react|react-dom|react-router-dom|scheduler|swr)/,
-              },
-            ],
+          manualChunks(id: string) {
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              normalized.includes('/node_modules/react/') ||
+              normalized.includes('/node_modules/react-dom/') ||
+              normalized.includes('/node_modules/react-router-dom/') ||
+              normalized.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (normalized.includes('/node_modules/framer-motion/')) {
+              return 'vendor-motion';
+            }
+            return undefined;
           },
         },
       },
