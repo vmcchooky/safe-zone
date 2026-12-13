@@ -16,6 +16,11 @@ const MAX_ETAG_ENTRIES = 100;
 interface ETagEntry {
   etag: string;
   text: string;
+  // The parsed payload is kept alongside the raw text so a 304 can return
+  // the identical reference: SWR consumers (and identity-based memos like
+  // useStableValue) then see a truly unchanged value on unchanged polls
+  // instead of a fresh parse every cycle.
+  payload: unknown;
 }
 
 const etagCache = new Map<string, ETagEntry>();
@@ -33,9 +38,9 @@ function parsePayloadText(text: string, contentType: string): unknown {
   return text || null;
 }
 
-function storeEtag(key: string, etag: string, text: string) {
+function storeEtag(key: string, etag: string, text: string, payload: unknown) {
   etagCache.delete(key);
-  etagCache.set(key, { etag, text });
+  etagCache.set(key, { etag, text, payload });
   while (etagCache.size > MAX_ETAG_ENTRIES) {
     const oldest = etagCache.keys().next().value;
     if (oldest === undefined) break;
@@ -86,7 +91,7 @@ export async function apiFetch<T>(input: RequestInfo | URL, init: RequestInit = 
   });
 
   if (response.status === 304 && cached) {
-    return JSON.parse(cached.text) as T;
+    return cached.payload as T;
   }
 
   const text = await response.text();
@@ -103,7 +108,7 @@ export async function apiFetch<T>(input: RequestInfo | URL, init: RequestInit = 
   if (cacheKey && response.ok) {
     const etag = response.headers.get('etag');
     if (etag) {
-      storeEtag(cacheKey, etag, text);
+      storeEtag(cacheKey, etag, text, payload);
     }
   }
 

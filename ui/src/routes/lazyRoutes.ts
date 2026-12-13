@@ -39,3 +39,12 @@ export const LoginScreen = loginRoute.Component;
 // The default landing route after login. Prepared in parallel with the
 // auth request so one continuous loader covers login → Analysis.
 export const preloadAnalysisRoute = analysisRoute.preload;
+
+// Dock hover/focus preloads: warming a route chunk on intent makes the
+// click navigation paint synchronously instead of flashing the loader.
+export const preloadTelemetryRoute = telemetryRoute.preload;
+export const preloadEndpointsRoute = endpointsRoute.preload;
+export const preloadOverridesRoute = overridesRoute.preload;
+export const preloadUserReportsRoute = userReportsRoute.preload;
+export const preloadSystemRoute = systemRoute.preload;
+export const preloadSettingsRoute = settingsRoute.preload;

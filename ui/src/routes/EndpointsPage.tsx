@@ -468,7 +468,7 @@ export function EndpointsPage() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: index * 0.02 + 0.3, type: 'spring', stiffness: 300, damping: 25 }}
-              className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm transition-all group flex flex-col"
+              className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm transition-[color,background-color,border-color,box-shadow,transform,opacity] group flex flex-col"
             >
               <div className="flex justify-between items-start mb-2">
                 <h3 className="font-bold text-slate-900 text-lg group-hover:text-indigo-600 transition-colors">
