@@ -109,14 +109,15 @@ export function UserReportsPage() {
       return;
     }
 
+    const draft = reviewDraft;
     setIsSubmittingReview(true);
     try {
-      if (reviewDraft.action === 'allow') {
+      if (draft.action === 'allow') {
         await apiJSON(
           '/v1/overrides/review-false-positive',
           {
-            report_id: reviewDraft.report.id,
-            domain: reviewDraft.report.domain,
+            report_id: draft.report.id,
+            domain: draft.report.domain,
             reason,
             source: 'user_reports',
             previous_action: 'block',
@@ -127,26 +128,27 @@ export function UserReportsPage() {
         await apiJSON(
           '/v1/reports/status',
           {
-            id: reviewDraft.report.id,
-            status: reviewDraft.action,
+            id: draft.report.id,
+            status: draft.action,
             reason,
           },
           { method: 'POST' },
         );
       }
-      await mutate();
-      if (reviewDraft.action === 'allow') {
-        showToast(`Allowed ${reviewDraft.report.domain} and resolved related pending reports.`, 'success');
-      } else if (reviewDraft.action === 'resolved') {
-        showToast(
-          `Resolved the report and allowed ${reviewDraft.report.domain}. The domain is no longer blocked.`,
-          'success',
-        );
-      } else {
-        showToast('Report rejected.', 'success');
-      }
       setReviewDraft(null);
       setReviewReason('');
+      void mutate().then(() => {
+        if (draft.action === 'allow') {
+          showToast(`Allowed ${draft.report.domain} and resolved related pending reports.`, 'success');
+        } else if (draft.action === 'resolved') {
+          showToast(
+            `Resolved the report and allowed ${draft.report.domain}. The domain is no longer blocked.`,
+            'success',
+          );
+        } else {
+          showToast('Report rejected.', 'success');
+        }
+      });
     } catch (err) {
       showToast(`Failed to apply review: ${messageFromError(err)}`, 'error');
     } finally {
@@ -220,7 +222,7 @@ export function UserReportsPage() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full h-12 !pl-12 !pr-4 bg-white/80 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-100 focus:border-slate-300 transition-all shadow-sm"
+              className="w-full h-12 !pl-12 !pr-4 bg-white/80 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-100 focus:border-slate-300 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm"
             />
           </div>
 
@@ -311,7 +313,6 @@ export function UserReportsPage() {
                     {currentItems.map((report) => (
                       <motion.tr
                         key={report.id}
-                        layout
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
@@ -411,7 +412,7 @@ export function UserReportsPage() {
                   <button
                     onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                     disabled={safeCurrentPage === 1}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all duration-200"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -428,7 +429,7 @@ export function UserReportsPage() {
                         <button
                           key={page}
                           onClick={() => setCurrentPage(page)}
-                          className={`min-w-[32px] h-8 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-all duration-200 ${
+                          className={`min-w-[32px] h-8 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
                             safeCurrentPage === page
                               ? 'bg-amber-50 text-amber-600 font-semibold'
                               : 'text-slate-600 hover:bg-slate-100 active:bg-slate-200'
@@ -442,7 +443,7 @@ export function UserReportsPage() {
                   <button
                     onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                     disabled={safeCurrentPage === totalPages}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all duration-200"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>

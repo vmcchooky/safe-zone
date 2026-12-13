@@ -85,6 +85,24 @@ func (s *BrandStore) ListBrands(ctx context.Context) ([]analysis.Brand, error) {
 	return brands, nil
 }
 
+// ListBrandsPage windows the cached brand list; the slice is read-only and
+// never mutated after publication, so paging needs no extra store query.
+func (s *BrandStore) ListBrandsPage(ctx context.Context, limit, offset int) ([]analysis.Brand, int64, error) {
+	brands, err := s.ListBrands(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := int64(len(brands))
+	if offset >= len(brands) {
+		return []analysis.Brand{}, total, nil
+	}
+	end := offset + limit
+	if end > len(brands) {
+		end = len(brands)
+	}
+	return brands[offset:end], total, nil
+}
+
 func (s *BrandStore) GetBrand(ctx context.Context, id int64) (analysis.Brand, error) {
 	if s == nil || s.db == nil || !s.db.Enabled() {
 		return analysis.Brand{}, ErrDisabled

@@ -33,7 +33,8 @@ export interface TelemetryEntry {
   verdict: string;
   score: number;
   confidence: number;
-  reasons: string[];
+  // Absent on compact telemetry responses (trace/reasons stay server-side).
+  reasons?: string[];
   cache_hit: boolean;
   source: string;
   analyzed_at: string;
@@ -173,6 +174,9 @@ export interface WhitelistRollbackRecord {
 export interface WhitelistSnapshotsResponse {
   snapshots: WhitelistSnapshot[];
   last_rollback: WhitelistRollbackRecord | null;
+  total?: number;
+  limit?: number;
+  offset?: number;
 }
 
 export interface Brand {

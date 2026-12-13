@@ -31,7 +31,7 @@ export function InfoTooltip({
 
       {/* Tooltip content */}
       <div
-        className={`absolute left-1/2 -translate-x-1/2 w-max max-w-[280px] pointer-events-none transition-all duration-200 ease-out z-50 ${positionClasses} ${
+        className={`absolute left-1/2 -translate-x-1/2 w-max max-w-[280px] pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ease-out z-50 ${positionClasses} ${
           isHovered ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
         }`}
       >

@@ -119,14 +119,34 @@ func (d *DB) LatestWhitelistSnapshot(ctx context.Context) (*WhitelistSnapshot, e
 // without their domain blobs. An operator needs to discover a snapshot id
 // before calling rollback; returning only the latest forced them to guess.
 func (d *DB) ListWhitelistSnapshots(ctx context.Context) ([]WhitelistSnapshot, error) {
+	snapshots, _, err := d.listWhitelistSnapshots(ctx, 0, 0, false)
+	return snapshots, err
+}
+
+// ListWhitelistSnapshotsPage returns one window plus the total count.
+func (d *DB) ListWhitelistSnapshotsPage(ctx context.Context, limit, offset int) ([]WhitelistSnapshot, int64, error) {
+	return d.listWhitelistSnapshots(ctx, limit, offset, true)
+}
+
+func (d *DB) listWhitelistSnapshots(ctx context.Context, limit, offset int, paged bool) ([]WhitelistSnapshot, int64, error) {
 	if !d.Enabled() {
-		return nil, ErrDisabled
+		return nil, 0, ErrDisabled
 	}
 
-	rows, err := d.db.QueryContext(ctx,
-		`SELECT id, created_at, source, entry_count, sha256 FROM whitelist_snapshots ORDER BY id DESC`)
+	var total int64
+	query := `SELECT id, created_at, source, entry_count, sha256 FROM whitelist_snapshots ORDER BY id DESC`
+	args := []any{}
+	if paged {
+		if err := d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM whitelist_snapshots`).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("count whitelist snapshots: %w", err)
+		}
+		query += ` LIMIT ? OFFSET ?`
+		args = append(args, limit, offset)
+	}
+
+	rows, err := d.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list whitelist snapshots: %w", err)
+		return nil, 0, fmt.Errorf("list whitelist snapshots: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -134,14 +154,14 @@ func (d *DB) ListWhitelistSnapshots(ctx context.Context) ([]WhitelistSnapshot, e
 	for rows.Next() {
 		var snapshot WhitelistSnapshot
 		if err := rows.Scan(&snapshot.ID, &snapshot.CreatedAt, &snapshot.Source, &snapshot.EntryCount, &snapshot.SHA256); err != nil {
-			return nil, fmt.Errorf("scan whitelist snapshot: %w", err)
+			return nil, 0, fmt.Errorf("scan whitelist snapshot: %w", err)
 		}
 		snapshots = append(snapshots, snapshot)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate whitelist snapshots: %w", err)
+		return nil, 0, fmt.Errorf("iterate whitelist snapshots: %w", err)
 	}
-	return snapshots, nil
+	return snapshots, total, nil
 }
 
 // LatestWhitelistRollback returns the most recent durable rollback audit
