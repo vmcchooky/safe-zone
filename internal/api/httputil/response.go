@@ -2,8 +2,11 @@ package httputil
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"safe-zone/internal/logjson"
 )
@@ -26,6 +29,46 @@ const encodeFailureBody = `{"error":"failed to encode response"}`
 // Large streaming responses (the log export) deliberately do not come through
 // here; they write text/plain directly.
 func WriteJSON(w http.ResponseWriter, statusCode int, payload any) {
+	body, ok := marshalPayload(w, statusCode, payload)
+	if !ok {
+		return
+	}
+	writeBody(w, statusCode, body)
+}
+
+// WriteJSONConditional is WriteJSON for pollable GET endpoints: it stamps
+// a strong ETag and answers If-None-Match revalidations with 304.
+func WriteJSONConditional(w http.ResponseWriter, r *http.Request, statusCode int, payload any) {
+	body, ok := marshalPayload(w, statusCode, payload)
+	if !ok {
+		return
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if ifNoneMatch(r, etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeBody(w, statusCode, body)
+}
+
+func ifNoneMatch(r *http.Request, etag string) bool {
+	if r == nil {
+		return false
+	}
+	for _, candidate := range strings.Split(r.Header.Get("If-None-Match"), ",") {
+		candidate = strings.TrimSpace(candidate)
+		candidate = strings.TrimPrefix(candidate, "W/")
+		if candidate == "*" || candidate == etag {
+			return true
+		}
+	}
+	return false
+}
+
+func marshalPayload(w http.ResponseWriter, statusCode int, payload any) ([]byte, bool) {
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(payload); err != nil {
 		logjson.Error("encode response failed", map[string]any{
@@ -35,12 +78,15 @@ func WriteJSON(w http.ResponseWriter, statusCode int, payload any) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = w.Write([]byte(encodeFailureBody))
-		return
+		return nil, false
 	}
+	return buf.Bytes(), true
+}
 
+func writeBody(w http.ResponseWriter, statusCode int, body []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
-	if _, err := w.Write(buf.Bytes()); err != nil {
+	if _, err := w.Write(body); err != nil {
 		logjson.Error("write response failed", map[string]any{
 			"error": err.Error(),
 		})
