@@ -157,4 +157,28 @@ test.describe('overrides page', () => {
 
     await expect.poll(() => deleted).toBe(true);
   });
+
+  test('confirm dialog traps focus, closes on Escape, and restores focus to the opener', async ({ page }) => {
+    await mockOverrides(page, [OVERRIDE('doomed.example', 'block')]);
+    await page.goto('/app/overrides');
+    await expect(page.getByText('doomed.example')).toBeVisible();
+
+    const del = page.getByRole('button', { name: 'Delete the override for doomed.example' });
+    await del.click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+    const ok = page.getByRole('button', { name: 'OK', exact: true });
+    // Destructive confirms land on the safe default.
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(ok).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(del).toBeFocused();
+  });
 });

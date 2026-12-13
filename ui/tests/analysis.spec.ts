@@ -299,24 +299,24 @@ test('keeps one continuous loader from login through the Analysis deck', async (
   expect(totalEpisodes - baselineEpisodes).toBe(1);
   expect(log[log.length - 1]?.v).toBe(false);
 
-  // The login episode holds for the intentional minimum (2200ms) so the
-  // Moody Dog scene transition stays smooth, and stays bounded. The page is
-  // idle at submit so the episode start is sampled tightly; slack on both
-  // ends keeps the timing assertion flake-free.
+  // The login episode holds for the intentional minimum (300ms) and
+  // stays bounded. The page is idle at submit so the episode start is
+  // sampled tightly; slack on both ends keeps the timing assertion
+  // flake-free.
   const loginEpisodeMs = episodeDuration(log, totalEpisodes - 1);
-  expect(loginEpisodeMs).toBeGreaterThanOrEqual(1800);
+  expect(loginEpisodeMs).toBeGreaterThanOrEqual(250);
   expect(loginEpisodeMs).toBeLessThanOrEqual(20000);
 
-  // Exactly two player mounts in the whole session — one per loader
-  // episode (initial session check + login). A remount at the handoff
-  // would show up as a third fetch of the .lottie asset.
+  // At most one player mount per loader episode (initial session check +
+  // login). The player loads lazily, so a short episode may skip the
+  // fetch entirely; a remount at the handoff would exceed two fetches.
   const lottieTimestamps = await page.evaluate(() =>
     performance
       .getEntriesByType('resource')
       .map((entry) => entry.name)
       .filter((url) => /moody-dog[^?]*\.lottie$/.test(url)),
   );
-  expect(lottieTimestamps.length).toBe(2);
+  expect(lottieTimestamps.length).toBeLessThanOrEqual(2);
   for (const url of lottieTimestamps) {
     expect(url).not.toContain('lottie.host');
   }
@@ -462,7 +462,7 @@ test('serves an already-authenticated reload without a double loader', async ({ 
   expect(countVisibleEpisodes(log)).toBe(1);
   expect(log[log.length - 1]?.v).toBe(false);
   const episodeMs = episodeDuration(log, 0);
-  expect(episodeMs).toBeGreaterThanOrEqual(1000);
+  expect(episodeMs).toBeGreaterThanOrEqual(250);
   expect(episodeMs).toBeLessThanOrEqual(20000);
   expect(pageErrors).toEqual([]);
 });

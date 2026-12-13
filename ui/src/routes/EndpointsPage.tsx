@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Shield,
   Activity,
@@ -39,6 +39,8 @@ const mappingSchema = z
   });
 
 type MappingFormValues = z.infer<typeof mappingSchema>;
+
+const MAPPINGS_PER_PAGE = 20;
 import useSWR from 'swr';
 import { apiFetch, apiJSON } from '../lib/api';
 import type { AgentStatus, PolicyGroup, ClientMapping } from '../lib/types';
@@ -56,19 +58,26 @@ export function EndpointsPage() {
     error: statusErr,
     mutate: mutateStatus,
   } = useSWR<AgentStatus | { status: AgentStatus }>('/v1/agent/status', apiFetch, {
-    refreshInterval: 5000,
+    refreshInterval: 15000,
     keepPreviousData: true,
   });
   const {
     data: groupsData,
     error: groupsErr,
     mutate: mutateGroups,
-  } = useSWR<{ items: PolicyGroup[] }>('/v1/groups', apiFetch, { keepPreviousData: true });
+  } = useSWR<{ items: PolicyGroup[]; total?: number }>('/v1/groups?limit=100&offset=0', apiFetch, {
+    keepPreviousData: true,
+  });
+  const [mappingsPage, setMappingsPage] = useState(1);
   const {
     data: mappingsData,
     error: mappingsErr,
     mutate: mutateMappings,
-  } = useSWR<{ items: ClientMapping[] }>('/v1/mappings', apiFetch, { keepPreviousData: true });
+  } = useSWR<{ items: ClientMapping[]; total?: number }>(
+    `/v1/mappings?limit=${MAPPINGS_PER_PAGE}&offset=${(mappingsPage - 1) * MAPPINGS_PER_PAGE}`,
+    apiFetch,
+    { keepPreviousData: true },
+  );
 
   const status = statusData ? ('status' in statusData ? statusData.status : statusData) : null;
   // Older agent builds can omit `tasks` or send it as null; the table below
@@ -76,6 +85,14 @@ export function EndpointsPage() {
   const tasks = Array.isArray(status?.tasks) ? status.tasks : [];
   const groups = groupsData?.items || [];
   const mappings = mappingsData?.items || [];
+  const totalMappings = mappingsData?.total ?? mappings.length;
+  const totalMappingPages = Math.max(1, Math.ceil(totalMappings / MAPPINGS_PER_PAGE));
+
+  useEffect(() => {
+    if (mappingsData && mappingsPage > totalMappingPages) {
+      setMappingsPage(totalMappingPages);
+    }
+  }, [mappingsData, mappingsPage, totalMappingPages, totalMappings]);
 
   const loading = !status && !groupsData && !mappingsData && !statusErr && !groupsErr && !mappingsErr;
   const errorObj = statusErr || groupsErr || mappingsErr;
@@ -107,8 +124,6 @@ export function EndpointsPage() {
     globalLoader.show();
     try {
       await apiJSON(`/v1/agent/trigger?task=${encodeURIComponent(taskName)}`, {}, { method: 'POST' });
-      // Wait a bit to let the task run before reloading status
-      await new Promise((r) => setTimeout(r, 1000));
       await mutateStatus();
     } catch (err: any) {
       await alert({ message: `Error triggering task: ${err.message}`, type: 'error' });
@@ -129,11 +144,25 @@ export function EndpointsPage() {
     )
       return;
 
+    const previousGroupsData = groupsData;
+    if (previousGroupsData) {
+      await mutateGroups(
+        {
+          items: previousGroupsData.items.filter((g) => g.id !== group.id),
+          total: Math.max(0, (previousGroupsData.total ?? previousGroupsData.items.length) - 1),
+        },
+        { revalidate: false },
+      );
+    }
     try {
       await apiFetch(`/v1/groups?id=${group.id}`, { method: 'DELETE' });
       await mutateGroups();
     } catch (err: any) {
+      if (previousGroupsData) {
+        await mutateGroups(previousGroupsData, { revalidate: false });
+      }
       await alert({ message: `Error deleting group: ${err.message}`, type: 'error' });
+      void mutateGroups();
     }
   };
 
@@ -158,18 +187,38 @@ export function EndpointsPage() {
 
   const deleteMapping = async (id: number) => {
     if (!(await confirm('Delete this client mapping?'))) return;
+    const previousMappingsData = mappingsData;
+    if (previousMappingsData) {
+      await mutateMappings(
+        {
+          items: previousMappingsData.items.filter((m) => m.id !== id),
+          total: Math.max(0, (previousMappingsData.total ?? previousMappingsData.items.length) - 1),
+        },
+        { revalidate: false },
+      );
+    }
     try {
       await apiFetch(`/v1/mappings?id=${id}`, { method: 'DELETE' });
       await mutateMappings();
     } catch (err: any) {
+      if (previousMappingsData) {
+        await mutateMappings(previousMappingsData, { revalidate: false });
+      }
       await alert({ message: `Error deleting mapping: ${err.message}`, type: 'error' });
+      void mutateMappings();
     }
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-64 text-slate-500">
-        <Loader2 className="animate-spin text-slate-400" size={32} />
+      <div className="space-y-8 max-w-7xl mx-auto p-4 lg:p-8 pb-32" aria-busy="true">
+        <div className="h-10 w-64 rounded-xl bg-slate-200/70 animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-44 rounded-3xl bg-slate-200/60 animate-pulse" />
+          ))}
+        </div>
+        <div className="h-72 rounded-3xl bg-slate-200/60 animate-pulse" />
       </div>
     );
   }
@@ -419,7 +468,7 @@ export function EndpointsPage() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: index * 0.02 + 0.3, type: 'spring', stiffness: 300, damping: 25 }}
-              className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm transition-all group flex flex-col"
+              className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm transition-[color,background-color,border-color,box-shadow,transform,opacity] group flex flex-col"
             >
               <div className="flex justify-between items-start mb-2">
                 <h3 className="font-bold text-slate-900 text-lg group-hover:text-indigo-600 transition-colors">
@@ -697,7 +746,7 @@ export function EndpointsPage() {
                   </motion.tr>
                 );
               })}
-              {mappings.length === 0 && (
+              {totalMappings === 0 && (
                 <tr>
                   <td colSpan={4} className="px-6 py-10 text-center text-slate-500">
                     No client mappings configured.
@@ -707,6 +756,36 @@ export function EndpointsPage() {
             </tbody>
           </table>
         </div>
+        {totalMappings > MAPPINGS_PER_PAGE && (
+          <div className="flex items-center justify-between mt-4" data-testid="mappings-pagination">
+            <span className="text-sm text-slate-500">
+              Total: <span className="font-medium text-slate-700">{totalMappings}</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMappingsPage((prev) => Math.max(1, prev - 1))}
+                disabled={mappingsPage === 1}
+                aria-label="Previous mappings page"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Previous
+              </button>
+              <span className="text-sm text-slate-500">
+                Page {mappingsPage} of {totalMappingPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMappingsPage((prev) => Math.min(totalMappingPages, prev + 1))}
+                disabled={mappingsPage === totalMappingPages}
+                aria-label="Next mappings page"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </motion.section>
 
       <GroupModal

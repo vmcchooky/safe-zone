@@ -17,8 +17,18 @@ import { useState, useEffect, useRef } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import type { AuthSession } from '../lib/types';
+// Shell styles, kept apart from the entry's boot-loader sheet.
+import '../app.css';
 
-const preloadTelemetry = () => import('../routes/telemetry/TelemetryPage');
+import {
+  preloadAnalysisRoute,
+  preloadEndpointsRoute,
+  preloadOverridesRoute,
+  preloadSettingsRoute,
+  preloadSystemRoute,
+  preloadTelemetryRoute,
+  preloadUserReportsRoute,
+} from '../routes/lazyRoutes';
 const DEFAULT_GUEST_NOTICE =
   'Khách không được quyền thay đổi hoặc áp dụng các chính sách mới vào hệ thống, nếu muốn hãy liên hệ với quản trị viên của Safe Zone DNS tại contact@quorix.io.vn.';
 const DEFAULT_GUEST_NOTICE_LINES = [
@@ -47,9 +57,11 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
   // Auto-hide navigation logic based on mouse movement (macOS Dock style)
   useEffect(() => {
     let hideTimeout: ReturnType<typeof setTimeout>;
+    let frameID = 0;
+    let lastEvent: MouseEvent | null = null;
     let isVisible = true;
 
-    const handleMouseMove = (e: MouseEvent) => {
+    const processMouseMove = (e: MouseEvent) => {
       // Check if mouse is in the bottom 160px
       const isNearBottom = window.innerHeight - e.clientY < 160;
 
@@ -71,7 +83,16 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
       }
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
+    const handleMouseMove = (e: MouseEvent) => {
+      lastEvent = e;
+      if (frameID) return;
+      frameID = window.requestAnimationFrame(() => {
+        frameID = 0;
+        if (lastEvent) processMouseMove(lastEvent);
+      });
+    };
+
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
 
     // Initial hide after 2.5 seconds so user knows it's there
     hideTimeout = setTimeout(() => {
@@ -81,15 +102,9 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
+      cancelAnimationFrame(frameID);
       clearTimeout(hideTimeout);
     };
-  }, []);
-
-  useEffect(() => {
-    const preloadTimer = window.setTimeout(() => {
-      void preloadTelemetry();
-    }, 800);
-    return () => window.clearTimeout(preloadTimer);
   }, []);
 
   useEffect(() => {
@@ -199,39 +214,69 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
               aria-label="Workspace routes"
               onMouseEnter={() => setShowNav(true)}
             >
-              <NavLink to="/analysis" className={({ isActive }) => (isActive ? 'active' : '')}>
+              <NavLink
+                to="/analysis"
+                className={({ isActive }) => (isActive ? 'active' : '')}
+                onPointerEnter={() => void preloadAnalysisRoute()}
+                onFocus={() => void preloadAnalysisRoute()}
+              >
                 <Shield size={20} />
                 <span className="dock-label">Analysis</span>
               </NavLink>
               <NavLink
                 to="/telemetry"
                 className={({ isActive }) => (isActive ? 'active' : '')}
-                onPointerEnter={() => void preloadTelemetry()}
-                onFocus={() => void preloadTelemetry()}
+                onPointerEnter={() => void preloadTelemetryRoute()}
+                onFocus={() => void preloadTelemetryRoute()}
               >
                 <RadioTower size={20} />
                 <span className="dock-label">Telemetry</span>
               </NavLink>
-              <NavLink to="/endpoints" className={({ isActive }) => (isActive ? 'active' : '')}>
+              <NavLink
+                to="/endpoints"
+                className={({ isActive }) => (isActive ? 'active' : '')}
+                onPointerEnter={() => void preloadEndpointsRoute()}
+                onFocus={() => void preloadEndpointsRoute()}
+              >
                 <MonitorSmartphone size={20} />
                 <span className="dock-label">Endpoints</span>
               </NavLink>
-              <NavLink to="/overrides" className={({ isActive }) => (isActive ? 'active' : '')}>
+              <NavLink
+                to="/overrides"
+                className={({ isActive }) => (isActive ? 'active' : '')}
+                onPointerEnter={() => void preloadOverridesRoute()}
+                onFocus={() => void preloadOverridesRoute()}
+              >
                 <ShieldAlert size={20} />
                 <span className="dock-label">Overrides</span>
               </NavLink>
               {session.can_mutate ? (
-                <NavLink to="/reports" className={({ isActive }) => (isActive ? 'active' : '')}>
+                <NavLink
+                  to="/reports"
+                  className={({ isActive }) => (isActive ? 'active' : '')}
+                  onPointerEnter={() => void preloadUserReportsRoute()}
+                  onFocus={() => void preloadUserReportsRoute()}
+                >
                   <Flag size={20} />
                   <span className="dock-label">Reports</span>
                 </NavLink>
               ) : null}
-              <NavLink to="/system" className={({ isActive }) => (isActive ? 'active' : '')}>
+              <NavLink
+                to="/system"
+                className={({ isActive }) => (isActive ? 'active' : '')}
+                onPointerEnter={() => void preloadSystemRoute()}
+                onFocus={() => void preloadSystemRoute()}
+              >
                 <HardDrive size={20} />
                 <span className="dock-label">System</span>
               </NavLink>
               {session.can_view_settings ? (
-                <NavLink to="/settings" className={({ isActive }) => (isActive ? 'active' : '')}>
+                <NavLink
+                  to="/settings"
+                  className={({ isActive }) => (isActive ? 'active' : '')}
+                  onPointerEnter={() => void preloadSettingsRoute()}
+                  onFocus={() => void preloadSettingsRoute()}
+                >
                   <Settings2 size={20} />
                   <span className="dock-label">Settings</span>
                 </NavLink>
