@@ -337,7 +337,7 @@ export function AnalysisPage() {
                   setDomain(val);
                 }}
                 placeholder="secure-login-wallet-example.com"
-                className="w-full bg-slate-50/70 border border-slate-200 rounded-2xl !py-4 !pr-4 !pl-16 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/20 focus:border-sky-500/40 hover:border-slate-300 hover:shadow-md focus:shadow-md transition-all duration-300 shadow-sm"
+                className="w-full bg-slate-50/70 border border-slate-200 rounded-2xl !py-4 !pr-4 !pl-16 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/20 focus:border-sky-500/40 hover:border-slate-300 hover:shadow-md focus:shadow-md transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 shadow-sm"
                 spellCheck="false"
                 autoComplete="off"
                 required
@@ -349,7 +349,7 @@ export function AnalysisPage() {
                 value={urlContext}
                 onChange={(e) => setUrlContext(e.target.value)}
                 placeholder="URL đầy đủ (tùy chọn, ví dụ https://example.com/login)"
-                className="w-full bg-slate-50/70 border border-slate-200 rounded-2xl !py-4 !px-4 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/20 focus:border-sky-500/40 hover:border-slate-300 transition-all duration-300"
+                className="w-full bg-slate-50/70 border border-slate-200 rounded-2xl !py-4 !px-4 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/20 focus:border-sky-500/40 hover:border-slate-300 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
                 spellCheck="false"
                 autoComplete="off"
               />
@@ -357,7 +357,7 @@ export function AnalysisPage() {
             <button
               type="submit"
               disabled={isScanning || !domain.trim()}
-              className="bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-slate-50 px-8 py-4 rounded-2xl font-semibold flex items-center justify-center gap-2 transition-all duration-300 ease-out active:duration-150 shadow-md active:scale-90 active:translate-y-1"
+              className="bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-slate-50 px-8 py-4 rounded-2xl font-semibold flex items-center justify-center gap-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 shadow-md active:scale-90 active:translate-y-1"
             >
               {isScanning ? <Loader2 className="animate-spin" size={20} /> : <Zap size={20} />}
               Analyze
@@ -387,7 +387,7 @@ export function AnalysisPage() {
                 }
               }}
               disabled={isScanning || !domain.trim()}
-              className="bg-slate-50/60 hover:bg-slate-50/90 hover:-translate-y-0.5 hover:scale-[1.02] border border-slate-200 text-slate-700 px-6 py-4 rounded-2xl font-semibold transition-all duration-300 ease-out active:duration-150 shadow-sm active:scale-90 active:translate-y-1 disabled:opacity-50 disabled:pointer-events-none"
+              className="bg-slate-50/60 hover:bg-slate-50/90 hover:-translate-y-0.5 hover:scale-[1.02] border border-slate-200 text-slate-700 px-6 py-4 rounded-2xl font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 shadow-sm active:scale-90 active:translate-y-1 disabled:opacity-50 disabled:pointer-events-none"
             >
               OSINT
             </button>
@@ -400,7 +400,7 @@ export function AnalysisPage() {
                 key={d}
                 type="button"
                 onClick={() => setQuickDomain(d)}
-                className={`bg-slate-50/50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg transition-all duration-300 ease-out shadow-sm hover:border-sky-200 ${
+                className={`bg-slate-50/50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out shadow-sm hover:border-sky-200 ${
                   i % 2 === 0
                     ? 'event-card-tilt-left hover:shadow-md'
                     : 'event-card-tilt-right hover:shadow-md'
@@ -657,7 +657,7 @@ export function AnalysisPage() {
                             setOverridePending(null);
                           }
                         }}
-                        className="px-6 py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-all duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
+                        className="px-6 py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
                       >
                         Allow
                       </motion.button>
@@ -689,7 +689,7 @@ export function AnalysisPage() {
                             setOverridePending(null);
                           }
                         }}
-                        className="px-6 py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-all duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
+                        className="px-6 py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
                       >
                         Block
                       </motion.button>
@@ -723,7 +723,7 @@ export function AnalysisPage() {
                             }
                           }
                         }}
-                        className="bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-all duration-300 ease-out active:duration-150"
+                        className="bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150"
                       >
                         View Raw Data
                       </motion.button>
@@ -757,7 +757,7 @@ export function AnalysisPage() {
               {recentAnalyses.map((item, i) => (
                 <div
                   key={i}
-                  className={`bg-slate-50/70 border border-slate-100 rounded-2xl p-3 flex flex-col gap-2 cursor-pointer shadow-sm group hover:border-sky-200 transition-all duration-300 ${
+                  className={`bg-slate-50/70 border border-slate-100 rounded-2xl p-3 flex flex-col gap-2 cursor-pointer shadow-sm group hover:border-sky-200 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ${
                     i % 2 === 0
                       ? 'event-card-tilt-left hover:shadow-md'
                       : 'event-card-tilt-right hover:shadow-md'
@@ -833,7 +833,7 @@ export function AnalysisPage() {
                 </h3>
                 <button
                   onClick={() => setShowRawData(false)}
-                  className="p-2.5 rounded-full bg-slate-50/40 hover:bg-slate-50/60 border border-slate-50/80 text-slate-600 transition-all active:scale-95 shadow-sm"
+                  className="p-2.5 rounded-full bg-slate-50/40 hover:bg-slate-50/60 border border-slate-50/80 text-slate-600 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-95 shadow-sm"
                 >
                   <X size={18} strokeWidth={2.5} />
                 </button>

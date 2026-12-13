@@ -195,6 +195,18 @@ PR merges to `main`, oldest batch first.
   login screen is its own lazy chunk, and the boot-loader styles live in
   a separate sheet from the shell styles. The legacy
   `/app-background.avif` redirect is removed with the move.
+- Interaction polish: every dock link preloads its route chunk on
+  hover/focus, `transition-all` gives way to explicit
+  color/background/border/shadow/transform/opacity property lists in
+  Tailwind classes and the shell/button CSS, table-row `layout`
+  animations and the login error's height animation are gone so motion
+  stays on composited properties, and the ETag cache returns the
+  identical parsed payload on 304s so telemetry's stable-value check
+  skips its `JSON.stringify` on unchanged polls.
+- The shared confirm/alert dialog gains the modal contract the group
+  modal already had: `role="dialog"` with `aria-modal`/labelledby,
+  initial focus on the safe button (Cancel for confirms), a Tab trap,
+  Escape as cancel, and focus restoration to the invoker on close.
 - The dashboard's cold load drops from ~1.12MB of preloaded JS to
   ~560KB: recharts is no longer forced into the entry preload graph
   (it loads lazily with the Telemetry route), the lottie player and

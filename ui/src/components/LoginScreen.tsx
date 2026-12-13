@@ -75,7 +75,7 @@ export function LoginScreen({ initialError }: { initialError: string | null }) {
                 autoComplete="username"
                 placeholder="Enter your username"
                 {...register('username')}
-                className={`w-full bg-white border rounded-2xl px-4 py-3.5 text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-4 transition-all shadow-sm ${errors.username ? 'border-rose-400 focus:ring-rose-500/15 focus:border-rose-500/50' : 'border-slate-200 focus:ring-sky-500/15 focus:border-sky-500/50 hover:border-slate-300'}`}
+                className={`w-full bg-white border rounded-2xl px-4 py-3.5 text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-4 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm ${errors.username ? 'border-rose-400 focus:ring-rose-500/15 focus:border-rose-500/50' : 'border-slate-200 focus:ring-sky-500/15 focus:border-sky-500/50 hover:border-slate-300'}`}
               />
               {errors.username && <p className="text-rose-500 text-sm pl-1">{errors.username.message}</p>}
             </div>
@@ -90,7 +90,7 @@ export function LoginScreen({ initialError }: { initialError: string | null }) {
                 autoComplete="current-password"
                 placeholder="Enter your access secret"
                 {...register('password')}
-                className={`w-full bg-white border rounded-2xl px-4 py-3.5 text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-4 transition-all shadow-sm ${errors.password ? 'border-rose-400 focus:ring-rose-500/15 focus:border-rose-500/50' : 'border-slate-200 focus:ring-sky-500/15 focus:border-sky-500/50 hover:border-slate-300'}`}
+                className={`w-full bg-white border rounded-2xl px-4 py-3.5 text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-4 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm ${errors.password ? 'border-rose-400 focus:ring-rose-500/15 focus:border-rose-500/50' : 'border-slate-200 focus:ring-sky-500/15 focus:border-sky-500/50 hover:border-slate-300'}`}
               />
               {errors.password && <p className="text-rose-500 text-sm pl-1">{errors.password.message}</p>}
             </div>
@@ -98,7 +98,7 @@ export function LoginScreen({ initialError }: { initialError: string | null }) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full mt-2 bg-[#fdb533] hover:bg-[#ffbe47] text-slate-900 py-3.5 px-6 rounded-2xl font-medium flex items-center justify-center gap-2 transition-all duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98] shadow-[0_8px_20px_-6px_rgba(253,181,51,0.5)] hover:shadow-[0_12px_24px_-6px_rgba(253,181,51,0.6)] disabled:opacity-60 disabled:pointer-events-none"
+              className="w-full mt-2 bg-[#fdb533] hover:bg-[#ffbe47] text-slate-900 py-3.5 px-6 rounded-2xl font-medium flex items-center justify-center gap-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98] shadow-[0_8px_20px_-6px_rgba(253,181,51,0.5)] hover:shadow-[0_12px_24px_-6px_rgba(253,181,51,0.6)] disabled:opacity-60 disabled:pointer-events-none"
             >
               {submitting ? (
                 <LoaderCircle size={18} className="animate-spin" />
@@ -113,9 +113,9 @@ export function LoginScreen({ initialError }: { initialError: string | null }) {
           <AnimatePresence>
             {formError && (
               <motion.div
-                initial={{ opacity: 0, y: -10, height: 0 }}
-                animate={{ opacity: 1, y: 0, height: 'auto' }}
-                exit={{ opacity: 0, y: -10, height: 0 }}
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
                 className="mt-6 text-rose-700 text-sm font-medium bg-rose-50/80 p-4 rounded-xl border border-rose-200/60 flex items-start gap-2.5 shadow-sm"
               >
                 <div className="mt-0.5 shrink-0">

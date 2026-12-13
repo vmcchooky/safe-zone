@@ -756,7 +756,7 @@ export function SettingsPage() {
                     disabled={mutationLocked}
                     {...registerCore('geminiKey')}
                     placeholder="Enter API Key"
-                    className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
                     autoComplete="off"
                   />
                   {coreErrors.geminiKey && (
@@ -812,7 +812,7 @@ export function SettingsPage() {
                     placeholder="https://..."
                     aria-invalid={coreErrors.webhookUrl ? true : undefined}
                     aria-describedby={coreErrors.webhookUrl ? 'webhook-url-error' : undefined}
-                    className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
                     autoComplete="off"
                   />
                   {coreErrors.webhookUrl && (
@@ -962,7 +962,7 @@ export function SettingsPage() {
                       placeholder="Enter password..."
                       aria-invalid={guestErrors.guestPassword ? true : undefined}
                       aria-describedby={guestErrors.guestPassword ? 'guest-password-error' : undefined}
-                      className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
                       autoComplete="new-password"
                     />
                     {guestErrors.guestPassword && (
@@ -1020,7 +1020,7 @@ export function SettingsPage() {
                 <button
                   onClick={handleResetScoring}
                   disabled={savingScoring || mutationLocked}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <RotateCcw size={14} />
                   Reset Defaults

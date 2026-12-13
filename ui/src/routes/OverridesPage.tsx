@@ -184,7 +184,7 @@ export function OverridesPage() {
               type="text"
               placeholder="e.g., trusted-domain.com"
               {...register('domain')}
-              className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all shadow-sm ${errors.domain ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
+              className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm ${errors.domain ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
               disabled={isSubmitting}
             />
             {errors.domain && <p className="text-rose-500 text-xs pl-1">{errors.domain.message}</p>}
@@ -221,7 +221,7 @@ export function OverridesPage() {
               type="text"
               placeholder="Reason for override..."
               {...register('reason')}
-              className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all shadow-sm ${errors.reason ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
+              className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm ${errors.reason ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
               disabled={isSubmitting}
             />
             {errors.reason && <p className="text-rose-500 text-xs pl-1">{errors.reason.message}</p>}
@@ -282,7 +282,6 @@ export function OverridesPage() {
                     {currentItems.map((override) => (
                       <motion.tr
                         key={override.domain}
-                        layout
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
@@ -352,7 +351,7 @@ export function OverridesPage() {
                   <button
                     onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                     disabled={safeCurrentPage === 1}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all duration-200"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -369,7 +368,7 @@ export function OverridesPage() {
                         <button
                           key={page}
                           onClick={() => setCurrentPage(page)}
-                          className={`min-w-[32px] h-8 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-all duration-200 ${
+                          className={`min-w-[32px] h-8 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
                             safeCurrentPage === page
                               ? 'bg-blue-50 text-blue-600 font-semibold'
                               : 'text-slate-600 hover:bg-slate-100 active:bg-slate-200'
@@ -383,7 +382,7 @@ export function OverridesPage() {
                   <button
                     onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                     disabled={safeCurrentPage === totalPages}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all duration-200"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
