@@ -83,6 +83,10 @@ func (h *Handler) AgentProposalsHandler(w http.ResponseWriter, r *http.Request) 
 		if decision == "approve" {
 			_ = db.RecordAgentEvent(r.Context(), "audit", "proposal_approved", proposal.Domain,
 				`{"proposal_id":`+strconv.FormatInt(proposal.ID, 10)+`}`)
+			// Approval wrote the durable override inside the review
+			// transaction; the snapshot must pick it up now, not at the
+			// next poll.
+			h.refreshPolicySnapshotAfterWrite(r.Context())
 		} else {
 			_ = db.RecordAgentEvent(r.Context(), "audit", "proposal_rejected", proposal.Domain,
 				`{"proposal_id":`+strconv.FormatInt(proposal.ID, 10)+`}`)

@@ -393,15 +393,24 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		return fail(err)
 	}
 
-	// Clean up expired items
+	// Clean up expired items. The removed count matters below: deleting
+	// members is a live-feed change even when nothing new was written,
+	// so a cleanup-only sync must still bump the revision or cached
+	// verdicts for the deleted members keep matching the old epoch.
+	var expiredRemoved int64
 	currentScore := fmt.Sprintf("%d", time.Now().Unix())
-	if _, err := redisCache.ZRemRangeByScore(ctx, targetKey, "-inf", currentScore); err != nil {
+	removed, err := redisCache.ZRemRangeByScore(ctx, targetKey, "-inf", currentScore)
+	if err != nil {
 		logjson.Warn("failed to cleanup expired feed domains", correlation.Fields(ctx, map[string]any{
 			"error": err.Error(),
 			"key":   targetKey,
 		}))
+	} else {
+		expiredRemoved = removed
 	}
 
+	revisionBumped := false
+	var bumpedRevision int64
 	if stagingKey != "" {
 		// Security guard (F1): never wipe the live feed on an empty
 		// parse. A 200 with garbage/captive-portal/empty body yields
@@ -412,10 +421,17 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 			_ = redisCache.Delete(ctx, stagingKey)
 			return fail(fmt.Errorf("refusing replace sync with zero valid domains from %q (live feed preserved)", options.Source))
 		}
-		if err := redisCache.Rename(ctx, stagingKey, options.Key); err != nil {
+		// Swap the generation and bump its revision in one script: a
+		// crash between a separate rename and increment would leave the
+		// new feed live under the old epoch, so cached verdicts would
+		// keep matching it.
+		revision, err := redisCache.RenameAndIncrement(ctx, RevisionKey(options.Key), stagingKey, options.Key)
+		if err != nil {
 			_ = redisCache.Delete(ctx, stagingKey)
 			return fail(err)
 		}
+		revisionBumped = true
+		bumpedRevision = revision
 	}
 
 	report.Written = written
@@ -426,14 +442,18 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		options.ParserDriftInvalidRatio,
 		options.ParserDriftMinInvalid,
 	)
-	if report.Written >= cacheInvalidationMinWrites(options.CacheInvalidationMinWrites) || report.Replace {
+	switch {
+	case revisionBumped:
+		report.CacheInvalidated = true
+		report.FeedRevision = bumpedRevision
+	case report.Written >= cacheInvalidationMinWrites(options.CacheInvalidationMinWrites) || report.Replace || expiredRemoved > 0:
 		revision, err := redisCache.Increment(ctx, RevisionKey(options.Key))
 		if err != nil {
 			return fail(err)
 		}
 		report.CacheInvalidated = true
 		report.FeedRevision = revision
-	} else {
+	default:
 		revision, err := redisCache.GetInt64(ctx, RevisionKey(options.Key))
 		if err == nil {
 			report.FeedRevision = revision

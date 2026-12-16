@@ -81,6 +81,7 @@ func (e *AdblockEngine) AdblockControl() AdblockControl {
 // decision. The atomic is updated immediately afterwards, which is what makes
 // the change visible to the very next request.
 func (e *AdblockEngine) SetAdblockEnabled(ctx context.Context, st *store.DB, enabled bool) error {
+	previous := e.isAdblockEnabled()
 	// Fail when the store is gone rather than applying to memory only. The
 	// caller checked Enabled() before it started, so reaching this point with a
 	// dead store means it failed between the check and the write. Applying
@@ -97,6 +98,12 @@ func (e *AdblockEngine) SetAdblockEnabled(ctx context.Context, st *store.DB, ena
 		return fmt.Errorf("persist adblock_enabled: %w", err)
 	}
 	e.adblockEnabled.Store(enabled)
+	if enabled && !previous {
+		// A process that started (or rebuilt) while disabled holds an
+		// empty trie; flipping the switch alone would leave the layer
+		// inert until the 12h ticker. Rebuild now.
+		e.RequestAdblockResync()
+	}
 	logjson.Info("adblock enablement changed", map[string]any{
 		"service": "risk",
 		"enabled": enabled,

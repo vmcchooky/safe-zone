@@ -58,6 +58,8 @@ func TestAuditDomainAutoEnforceOptIn(t *testing.T) {
 	db := newTestStore(t)
 	task := NewAuditTask(db, nil, nil, AuditConfig{ConfidenceThreshold: 0.01, AutoEnforce: true})
 	task.enrich = hostileEnrichment(t)
+	overrideHookCalls := 0
+	task.SetOnOverrideWrittenHook(func(context.Context) { overrideHookCalls++ })
 
 	action, err := task.auditDomain(context.Background(), "legacy-candidate.test")
 	if err != nil {
@@ -73,6 +75,9 @@ func TestAuditDomainAutoEnforceOptIn(t *testing.T) {
 	pending, err := db.ListAgentProposals(context.Background(), store.AgentProposalPending, 10)
 	if err != nil || len(pending) != 0 {
 		t.Fatalf("expected no proposals under opt-in, got %d (%v)", len(pending), err)
+	}
+	if overrideHookCalls != 1 {
+		t.Fatalf("override-written hook calls = %d, want 1 (snapshot refresh wiring depends on it)", overrideHookCalls)
 	}
 }
 

@@ -27,6 +27,84 @@ func (r *stubResolver) LookupIP(_ context.Context, _ string, host string) ([]net
 	return append([]net.IP(nil), ips...), nil
 }
 
+// Regression: when the shared lookup context expires mid-loop, the
+// partial report was stored and returned BEFORE ShouldBlock was computed,
+// so a strong warning collected from source #1 was cached as
+// ShouldBlock=false for the full TTL.
+func TestLookupTimeoutAfterStrongEvidenceStillBlocks(t *testing.T) {
+	warningHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<html><title>Cảnh báo giả mạo</title><body>dichvucong-timeout.test là website giả mạo, lừa đảo.</body></html>`))
+	})
+	fast := httptest.NewServer(warningHandler)
+	defer fast.Close()
+	// Distinct URL (not a duplicate source string): normalizeList dedupes
+	// identical sources, and the finalizer path is already covered by the
+	// ordinary lookup tests.
+	fastAfterSlow := httptest.NewServer(warningHandler)
+	defer fastAfterSlow.Close()
+	// The middle source outlives the shared lookup deadline: its fetch
+	// errors out, and the NEXT loop iteration observes the expired
+	// context at the top-of-loop check — the path that stored the
+	// partial report without computing ShouldBlock. A third source is
+	// required for that check to run at all.
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+		_, _ = w.Write([]byte(`<html><body>slow</body></html>`))
+	}))
+	defer slow.Close()
+
+	service := NewService(Options{
+		Enabled:             true,
+		Timeout:             300 * time.Millisecond,
+		CacheTTL:            time.Hour,
+		Sources:             []string{fast.URL, slow.URL, fastAfterSlow.URL},
+		TrustedDomains:      []string{strings.TrimPrefix(fast.URL, "http://"), strings.TrimPrefix(fastAfterSlow.URL, "http://")},
+		AllowPrivateSources: true,
+	})
+
+	_, _ = service.Lookup(context.Background(), "dichvucong-timeout.test", false)
+
+	cached, ok := service.Cached(context.Background(), "dichvucong-timeout.test")
+	if !ok {
+		t.Fatal("expected the partial report to be cached")
+	}
+	if !cached.ShouldBlock {
+		t.Fatalf("cached partial report must retain the strong warning's block decision, got %#v", cached)
+	}
+}
+
+// Regression: when every source fails, the empty report was stored for the
+// full TTL, indistinguishable from a clean check. A later Lookup must be
+// free to retry the sources instead of serving the failure from cache.
+func TestLookupAllSourcesFailedIsNotCached(t *testing.T) {
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer failing.Close()
+
+	service := NewService(Options{
+		Enabled:             true,
+		Timeout:             time.Second,
+		CacheTTL:            time.Hour,
+		Sources:             []string{failing.URL},
+		AllowPrivateSources: true,
+	})
+
+	report, err := service.Lookup(context.Background(), "unchecked.test", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Evidence) != 0 {
+		t.Fatalf("expected no evidence from a failing source, got %#v", report.Evidence)
+	}
+	if _, ok := service.Cached(context.Background(), "unchecked.test"); ok {
+		t.Fatal("all-sources-failed lookup must not be cached")
+	}
+}
+
 func TestLookupOfficialWarningEvidence(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`<html><title>Cảnh báo giả mạo</title><body>dichvucong-vn.com là website giả mạo, lừa đảo.</body></html>`))

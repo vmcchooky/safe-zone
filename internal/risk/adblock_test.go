@@ -468,6 +468,96 @@ func TestAdblockSyncFallsBackToSourceCacheWhenRemoteFails(t *testing.T) {
 	}
 }
 
+// Regression: the rebuild skip keyed only on sources+mode+policies, not on
+// source CONTENT. With a shared data root, engine A could fetch v2 (200),
+// update the shared per-source cache/meta and publish; engine B then
+// revalidated with the new validators, got 304, loaded v2 into staging —
+// and skipped publishing because its fingerprint (recorded at v1) equalled
+// the unchanged rebuild key, serving the v1 trie indefinitely.
+func TestAdblockSecondEnginePublishesAfterFirstEngineUpdatesSharedCache(t *testing.T) {
+	var mu sync.Mutex
+	etag := "v1"
+	body := "0.0.0.0 ads.one.test\n"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		currentETag, currentBody := etag, body
+		mu.Unlock()
+		if r.Header.Get("If-None-Match") == currentETag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", currentETag)
+		_, _ = w.Write([]byte(currentBody))
+	}))
+	defer server.Close()
+
+	sharedRoot := t.TempDir()
+	newSharedEngine := func(name string) *Service {
+		t.Helper()
+		db, err := store.New(filepath.Join(sharedRoot, name+".db"), 30)
+		if err != nil {
+			t.Fatalf("create store: %v", err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		svc := NewService(Options{
+			AnalysisConfig:     config.DefaultAnalysisConfig(),
+			RedisTimeout:       10 * time.Millisecond,
+			Store:              db,
+			AdblockFileRoot:    sharedRoot,
+			AdblockHTTPClient:  loopbackDialClient(),
+			DisableAdblockSync: true,
+		})
+		t.Cleanup(func() { _ = svc.Close() })
+		return svc
+	}
+
+	t.Setenv("SAFE_ZONE_ADBLOCK_SOURCES", publicMappedSource(t, server))
+	engineA := newSharedEngine("a")
+	engineB := newSharedEngine("b")
+
+	engineA.adblock.syncAdblockLists(context.Background())
+	engineB.adblock.syncAdblockLists(context.Background())
+	if trie := engineB.adblock.adblockTrie.Load(); trie == nil || !trie.Match("ads.one.test") {
+		t.Fatal("engine B should serve v1 after its first sync")
+	}
+
+	mu.Lock()
+	etag = "v2"
+	body = "0.0.0.0 ads.one.test\n0.0.0.0 ads.two.test\n"
+	mu.Unlock()
+
+	engineA.adblock.syncAdblockLists(context.Background())
+	if trie := engineA.adblock.adblockTrie.Load(); trie == nil || !trie.Match("ads.two.test") {
+		t.Fatal("engine A should serve v2 after fetching it")
+	}
+
+	engineB.adblock.syncAdblockLists(context.Background())
+	if trie := engineB.adblock.adblockTrie.Load(); trie == nil || !trie.Match("ads.two.test") {
+		t.Fatal("engine B must publish v2 loaded from the shared cache on 304, not skip on fingerprint")
+	}
+}
+
+// Regression: a fresh on-disk trie cache was trusted at startup without
+// comparing the match mode / source policies it was built under, so a
+// mode flip while stopped kept enforcing the old scope for up to 12h.
+func TestAdblockFreshCacheRejectedAfterMatchModeChange(t *testing.T) {
+	t.Setenv("SAFE_ZONE_ADBLOCK_SOURCES", "https://example.com/hosts")
+	service := newManualAdblockSyncService(t, loopbackDialClient())
+
+	trie := domaintrie.NewTrie()
+	trie.Add("ads.example.com")
+	service.adblock.saveAdblockCache(trie)
+
+	if !service.adblock.loadAdblockCacheFresh(time.Hour) {
+		t.Fatal("fresh cache built under the current configuration must load")
+	}
+
+	service.adblock.adblockMatchMode.Store(string(adblockMatchModeExact))
+	if service.adblock.loadAdblockCacheFresh(time.Hour) {
+		t.Fatal("fresh cache built under a different match mode must be rejected")
+	}
+}
+
 type coordinatedAdblockReader struct {
 	payload []byte
 	ready   *sync.WaitGroup

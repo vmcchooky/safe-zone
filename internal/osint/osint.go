@@ -306,16 +306,27 @@ func (s *Service) Lookup(ctx context.Context, domain string, force bool) (Report
 		CheckedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		ExpiresAt: time.Now().Add(s.cacheTTL).UTC().Format(time.RFC3339Nano),
 	}
+	successfulFetches := 0
 	for _, source := range s.sources {
 		select {
 		case <-lookupCtx.Done():
 			report.Error = lookupCtx.Err().Error()
-			s.store(ctx, normalized, report)
+			// Finalize before storing: evidence from earlier sources may
+			// already cross the strong-warning threshold, and serving it
+			// with the zero-value ShouldBlock would invert the verdict
+			// for the full cache TTL.
+			finalizeReport(&report)
+			if len(report.Evidence) > 0 {
+				s.store(ctx, normalized, report)
+			}
 			return report, lookupCtx.Err()
 		default:
 		}
 		evidence, err := s.fetchSource(lookupCtx, normalized, source)
 		report.SourcesChecked++
+		if err == nil {
+			successfulFetches++
+		}
 		if err != nil {
 			logjson.Warn("osint source lookup failed", correlation.Fields(ctx, map[string]any{
 				"service": "osint",
@@ -329,15 +340,26 @@ func (s *Service) Lookup(ctx context.Context, domain string, force bool) (Report
 			report.Evidence = append(report.Evidence, evidence)
 		}
 	}
+	finalizeReport(&report)
+	// A report backed by no successful fetch (every source failed, or no
+	// sources are configured) proves nothing about the domain. Caching it
+	// for cacheTTL would make a transient outage indistinguishable from a
+	// completed clean check, so the next lookup is free to retry.
+	if successfulFetches > 0 {
+		s.store(ctx, normalized, report)
+	}
+	return report, nil
+}
+
+func finalizeReport(report *Report) {
 	sort.SliceStable(report.Evidence, func(i, j int) bool {
 		return report.Evidence[i].Confidence > report.Evidence[j].Confidence
 	})
 	report.ShouldBlock = HasStrongWarning(report.Evidence)
+	report.VerdictImpact = ""
 	if report.ShouldBlock {
 		report.VerdictImpact = "escalate_malicious"
 	}
-	s.store(ctx, normalized, report)
-	return report, nil
 }
 
 func (s *Service) Cached(ctx context.Context, domain string) (Report, bool) {

@@ -154,6 +154,16 @@ type DecisionPipelineStatus struct {
 	FeedLookupFailures      int64  `json:"feed_lookup_failures"`
 	FeedConsecutiveFailures int64  `json:"feed_consecutive_failures"`
 	FeedLastFailureAt       string `json:"feed_last_failure_at,omitempty"`
+	// PolicySnapshotRefreshFailures counts snapshot rebuilds that failed
+	// since start-up; each one keeps the previous snapshot in force. The
+	// consecutive counter and LoadedAt stamp distinguish "currently
+	// failing, snapshot possibly stale" from a healthy pipeline: a
+	// non-zero consecutive count, or a LoadedAt far in the past, is the
+	// alertable state.
+	PolicySnapshotRefreshFailures            int64  `json:"policy_snapshot_refresh_failures"`
+	PolicySnapshotConsecutiveRefreshFailures int64  `json:"policy_snapshot_consecutive_refresh_failures"`
+	PolicySnapshotLastFailureAt              string `json:"policy_snapshot_last_failure_at,omitempty"`
+	PolicySnapshotLoadedAt                   string `json:"policy_snapshot_loaded_at,omitempty"`
 }
 
 func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
@@ -161,13 +171,15 @@ func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
 		return DecisionPipelineStatus{}
 	}
 	status := DecisionPipelineStatus{
-		OverrideLookupFailures:      s.overrideLookupFailures.Load(),
-		OverrideConsecutiveFailures: s.overrideConsecutiveFailures.Load(),
-		GroupLookupFailures:         s.groupLookupFailures.Load(),
-		GroupConsecutiveFailures:    s.groupConsecutiveFailures.Load(),
-		OutboundProxyEnabled:        netguard.OutboundProxyEnabled(),
-		FeedLookupFailures:          s.FeedLookupFailures(),
-		FeedConsecutiveFailures:     s.FeedConsecutiveLookupFailures(),
+		OverrideLookupFailures:                   s.overrideLookupFailures.Load(),
+		OverrideConsecutiveFailures:              s.overrideConsecutiveFailures.Load(),
+		GroupLookupFailures:                      s.groupLookupFailures.Load(),
+		GroupConsecutiveFailures:                 s.groupConsecutiveFailures.Load(),
+		OutboundProxyEnabled:                     netguard.OutboundProxyEnabled(),
+		FeedLookupFailures:                       s.FeedLookupFailures(),
+		FeedConsecutiveFailures:                  s.FeedConsecutiveLookupFailures(),
+		PolicySnapshotRefreshFailures:            s.policySnapshotRefreshFailures.Load(),
+		PolicySnapshotConsecutiveRefreshFailures: s.policySnapshotConsecutiveRefreshFailures.Load(),
 	}
 	if unix := s.overrideLastFailureUnix.Load(); unix > 0 {
 		status.LastFailureAt = time.Unix(unix, 0).UTC().Format(time.RFC3339)
@@ -183,6 +195,12 @@ func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
 	}
 	if unix := s.groupLastSuccessUnix.Load(); unix > 0 {
 		status.GroupLastSuccessAt = time.Unix(unix, 0).UTC().Format(time.RFC3339)
+	}
+	if unix := s.policySnapshotLastFailureUnix.Load(); unix > 0 {
+		status.PolicySnapshotLastFailureAt = time.Unix(unix, 0).UTC().Format(time.RFC3339)
+	}
+	if unix := s.policySnapshotLastSuccessUnix.Load(); unix > 0 {
+		status.PolicySnapshotLoadedAt = time.Unix(unix, 0).UTC().Format(time.RFC3339)
 	}
 	return status
 }

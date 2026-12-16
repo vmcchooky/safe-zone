@@ -88,6 +88,10 @@ type AuditTask struct {
 	// enrich runs TLS/WHOIS enrichment for one domain. It defaults to live
 	// parallel lookups; tests override it to avoid network access.
 	enrich func(ctx context.Context, domain string) (tlsinspect.Result, whois.Result)
+	// onOverrideWritten, when set, runs right after an auto-enforce override
+	// is persisted so the wiring can refresh the RAM policy snapshot in this
+	// process (and notify peers) instead of waiting for the poll reconciler.
+	onOverrideWritten func(ctx context.Context)
 	// cursor is thread-safe and survives restarts via the system_config
 	// table; a failed persistence is logged and degrades to at-least-once
 	// reprocessing instead of data loss.
@@ -102,6 +106,14 @@ type AuditResult struct {
 	Proposed    int `json:"proposed"`
 	Skipped     int `json:"skipped"`
 	Errors      int `json:"errors"`
+}
+
+// SetOnOverrideWrittenHook registers the callback invoked after an
+// auto-enforce override write. The agent package cannot import the risk
+// service that owns the policy snapshot, so the composition root wires the
+// refresh through this hook.
+func (t *AuditTask) SetOnOverrideWrittenHook(hook func(ctx context.Context)) {
+	t.onOverrideWritten = hook
 }
 
 // NewAuditTask creates an AuditTask with the given dependencies.
@@ -431,6 +443,9 @@ func (t *AuditTask) auditDomain(ctx context.Context, domain string) (string, err
 		reason := fmt.Sprintf("agent: auto-block (enriched, score=%d, confidence=%.2f)", score, confidence)
 		if err := t.store.UpsertOverride(ctx, domain, "block", reason); err != nil {
 			return "", fmt.Errorf("upsert override: %w", err)
+		}
+		if t.onOverrideWritten != nil {
+			t.onOverrideWritten(ctx)
 		}
 
 		// Invalidate the cached analysis for exactly this domain (base key

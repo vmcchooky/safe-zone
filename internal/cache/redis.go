@@ -394,6 +394,24 @@ func (r *Redis) Expire(ctx context.Context, key string, ttl time.Duration) error
 	return r.client.Expire(ctx, key, ttl).Err()
 }
 
+// RenameAndIncrement atomically increments revisionKey and renames
+// fromKey over toKey, returning the new revision. The increment runs
+// first on purpose: if the rename then fails, the revision has still
+// moved, which over-invalidates analysis caches (safe) instead of
+// leaving cached verdicts stamped with the pre-swap epoch (stale).
+var renameAndIncrementScript = redis.NewScript(`
+local revision = redis.call('INCR', KEYS[1])
+redis.call('RENAME', KEYS[2], KEYS[3])
+return revision
+`)
+
+func (r *Redis) RenameAndIncrement(ctx context.Context, revisionKey, fromKey, toKey string) (int64, error) {
+	if !r.Enabled() {
+		return 0, ErrDisabled
+	}
+	return renameAndIncrementScript.Run(ctx, r.client, []string{revisionKey, fromKey, toKey}).Int64()
+}
+
 func (r *Redis) Rename(ctx context.Context, fromKey, toKey string) error {
 	if !r.Enabled() {
 		return ErrDisabled
