@@ -51,8 +51,8 @@ func TestDetectionBrandsDriveLexicalVerdicts(t *testing.T) {
 		verdict Verdict
 		score   int
 	}{
-		{"ahshyallegrolokalnie.pl-835347547.click", VerdictMalicious, 90},
-		{"allegro.pl-oferta64457.click", VerdictSuspicious, 55},
+		{"ahshyallegrolokalnie.pl-835347547.click", VerdictMalicious, 100},
+		{"allegro.pl-oferta64457.click", VerdictMalicious, 85},
 		{"allegrolokalnie.pl-oferta019262910002726170.shop", VerdictMalicious, 100},
 		{"pl.spotify-original.com", VerdictSuspicious, 50},
 	}

@@ -9,6 +9,38 @@ import (
 	"time"
 )
 
+// Regression (algorithm audit): write sampling was verdict-blind, so at
+// e.g. 10% a one-off SUSPICIOUS domain had ~90% chance of never reaching
+// analysis_log — and therefore never became an OSINT-audit candidate.
+// Non-SAFE verdicts are always retained; sampling only thins SAFE rows.
+func TestTelemetrySamplingExemptsNonSafeVerdicts(t *testing.T) {
+	db := newTestDB(t)
+	db.writePercent = 0
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	db.RecordAnalysis(TelemetryEntry{Domain: "keep-suspicious.test", Verdict: "SUSPICIOUS", AnalyzedAt: now})
+	db.RecordAnalysis(TelemetryEntry{Domain: "keep-malicious.test", Verdict: "MALICIOUS", AnalyzedAt: now})
+	db.RecordAnalysis(TelemetryEntry{Domain: "drop-safe.test", Verdict: "SAFE", AnalyzedAt: now})
+	time.Sleep(300 * time.Millisecond)
+
+	for _, tc := range []struct {
+		filter TelemetryFilter
+		want   int
+	}{
+		{TelemetryFilter{Domain: "keep-suspicious"}, 1},
+		{TelemetryFilter{Domain: "keep-malicious"}, 1},
+		{TelemetryFilter{Domain: "drop-safe"}, 0},
+	} {
+		entries, err := db.QueryRecentFiltered(context.Background(), tc.filter, 10, 0)
+		if err != nil {
+			t.Fatalf("query %+v: %v", tc.filter, err)
+		}
+		if len(entries) != tc.want {
+			t.Fatalf("filter %+v: got %d entries, want %d", tc.filter, len(entries), tc.want)
+		}
+	}
+}
+
 func TestTelemetryWriteSampling(t *testing.T) {
 	db := newTestDB(t)
 

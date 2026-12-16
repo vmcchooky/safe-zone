@@ -3,6 +3,7 @@ package risk
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,25 +16,38 @@ import (
 	"safe-zone/internal/store"
 )
 
+// geminiKeySyncReadTimeout bounds the key-sync DB read. The read runs
+// OUTSIDE aiMu: holding the mutex across an unbounded store read let one
+// slow SQLite call stall every AI refinement (and AIClient readers)
+// behind it.
+const geminiKeySyncReadTimeout = 2 * time.Second
+
 func (s *Service) syncAIClient() {
 	if s == nil || s.store == nil || !s.store.Enabled() {
 		return
 	}
 
 	s.aiMu.Lock()
-	defer s.aiMu.Unlock()
-
 	now := time.Now()
 	if !s.lastGeminiKeySync.IsZero() && now.Sub(s.lastGeminiKeySync) < geminiKeySyncCooldown {
+		s.aiMu.Unlock()
 		return
 	}
+	// Stamp before releasing the lock: concurrent callers coalesce onto
+	// this attempt instead of stampeding the store.
 	s.lastGeminiKeySync = now
+	s.aiMu.Unlock()
 
-	customKey, err := s.store.GetSystemConfig(context.Background(), "gemini_api_key")
+	readCtx, cancel := context.WithTimeout(context.Background(), geminiKeySyncReadTimeout)
+	customKey, err := s.store.GetSystemConfig(readCtx, "gemini_api_key")
+	cancel()
 	if err != nil {
 		return
 	}
 	customKey = strings.TrimSpace(customKey)
+
+	s.aiMu.Lock()
+	defer s.aiMu.Unlock()
 
 	if customKey == s.cachedGeminiKey {
 		if customKey != "" && s.ai == nil {
@@ -61,7 +75,48 @@ func (s *Service) syncAIClient() {
 	s.cachedGeminiKey = customKey
 }
 
+// aiRefineCall is one in-flight provider refinement shared by concurrent
+// callers with the same domain+verdict+score. Fields are written before
+// done is closed; waiters read them only after observing the close.
+type aiRefineCall struct {
+	done   chan struct{}
+	result analysis.Result
+}
+
 func (s *Service) refineWithAI(ctx context.Context, current analysis.Result) analysis.Result {
+	if s == nil || current.Verdict != analysis.VerdictSuspicious {
+		return current
+	}
+
+	key := current.Domain + "|" + string(current.Verdict) + "|" + strconv.Itoa(current.Score)
+	s.aiRefineMu.Lock()
+	if s.aiRefineFlights == nil {
+		s.aiRefineFlights = make(map[string]*aiRefineCall)
+	}
+	if call, ok := s.aiRefineFlights[key]; ok {
+		s.aiRefineMu.Unlock()
+		select {
+		case <-call.done:
+			return call.result
+		case <-ctx.Done():
+			return current
+		}
+	}
+	call := &aiRefineCall{done: make(chan struct{})}
+	s.aiRefineFlights[key] = call
+	s.aiRefineMu.Unlock()
+
+	result := s.refineWithAIUncached(ctx, current)
+
+	s.aiRefineMu.Lock()
+	delete(s.aiRefineFlights, key)
+	call.result = result
+	close(call.done)
+	s.aiRefineMu.Unlock()
+	return result
+}
+
+func (s *Service) refineWithAIUncached(ctx context.Context, current analysis.Result) analysis.Result {
 	if s == nil {
 		return current
 	}

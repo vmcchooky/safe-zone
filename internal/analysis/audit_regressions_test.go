@@ -1,7 +1,9 @@
 package analysis
 
 import (
+	"math"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +88,80 @@ func TestBrandOfficialDomainCanonicalizedFromUnicode(t *testing.T) {
 	for _, domain := range []string{"münchen.de", "xn--mnchen-3ya.de", "www.xn--mnchen-3ya.de"} {
 		if spoof, reason, _ := checkBrandSpoofing(domain, 50, brands, nil); spoof {
 			t.Errorf("checkBrandSpoofing(%q) = spoof (%q); want official clean", domain, reason)
+		}
+	}
+}
+
+// Regression (algorithm audit): ShannonEntropy divided rune frequencies
+// by the BYTE length, so a 10-rune all-distinct CJK label scored ~1.64
+// instead of log2(10)=3.32 and entropy-DGA could never fire on it.
+func TestShannonEntropyUsesRuneDenominator(t *testing.T) {
+	got := ShannonEntropy("一二三四五六七八九十")
+	if math.Abs(got-math.Log2(10)) > 0.01 {
+		t.Fatalf("ShannonEntropy(CJK distinct runes) = %f, want ~%f", got, math.Log2(10))
+	}
+
+	// Digit ratio had the same byte-denominator bug (Arabic-Indic digits
+	// are 2 bytes each): 3 digits in 6 runes is 0.5, not 3/13 bytes.
+	if ratio := digitRatio("١٢٣abc"); math.Abs(ratio-0.5) > 1e-9 {
+		t.Fatalf("digitRatio(arabic-indic) = %f, want 0.5", ratio)
+	}
+}
+
+// Regression (algorithm audit): digit ratio was computed over the whole
+// FQDN, so a digit-heavy registrable label diluted below threshold by a
+// long benign subdomain never fired. The scorer now uses the main label,
+// like the entropy scorer already did.
+func TestDigitRatioUsesMainLabel(t *testing.T) {
+	domain := strings.Repeat("a", 50) + ".ab12cd.com"
+	result := analyzeDefault(domain)
+	if !containsReason(result.Reasons, "high digit ratio") {
+		t.Fatalf("Analyze(%q) reasons = %v; want high digit ratio from main label ab12cd", domain, result.Reasons)
+	}
+}
+
+// Regression (algorithm audit): malformed A-labels ("xn--a") passed
+// normalization and earned a flat +35 "punycode detected" SAFE. An
+// xn-- label that does not decode as valid IDNA is not a domain.
+func TestNormalizeDomainRejectsMalformedPunycode(t *testing.T) {
+	for _, domain := range []string{"xn--a.com", "xn--.com", "sub.xn--a.com"} {
+		if _, err := NormalizeDomain(domain); err == nil {
+			t.Errorf("NormalizeDomain(%q) succeeded; want invalid A-label error", domain)
+		}
+	}
+	for _, domain := range []string{"xn--mnchen-3ya.de", "example.xn--p1ai", "xn--bcher-kva.example"} {
+		if _, err := NormalizeDomain(domain); err != nil {
+			t.Errorf("NormalizeDomain(%q) err = %v; want valid A-label", domain, err)
+		}
+	}
+}
+
+// Regression (algorithm audit): the protected dichvucong floor matched
+// the raw substring only, so a Cyrillic-homoglyph twin (punycode on the
+// wire) and a dichvucong *subdomain* under an attacker root both walked
+// around the forced-75 floor.
+func TestProtectedPublicServiceFloorHomoglyphAndSubdomain(t *testing.T) {
+	for _, domain := range []string{
+		"dichvuc\u043Eng.com", // Cyrillic о (U+043E) homoglyph
+		"dichvucong.evil.com",
+	} {
+		result := analyzeDefault(domain)
+		if !containsReason(result.Reasons, protectedPublicServiceReason) {
+			t.Errorf("Analyze(%q) reasons = %v; want protected public-service reason", domain, result.Reasons)
+		}
+		if result.Verdict != VerdictMalicious {
+			t.Errorf("Analyze(%q) verdict = %s; want MALICIOUS via floor", domain, result.Verdict)
+		}
+	}
+}
+
+// Regression (algorithm audit): the suspicious-TLD bonus list predates the
+// cheap-TLD phishing era; .click/.shop/.online impersonations scored the
+// base brand penalty without the +20 every older cheap TLD received.
+func TestSuspiciousTLDListCoversModernCheapTLDs(t *testing.T) {
+	for _, domain := range []string{"paypal-secure.click", "paypal-secure.shop", "paypal-secure.online"} {
+		if spoof, reason, penalty := CheckBrandSpoofing(domain, 50); !spoof || penalty != 70 {
+			t.Errorf("CheckBrandSpoofing(%q) = %v/%d (%q); want spoof penalty 70 (suspicious TLD bonus)", domain, spoof, penalty, reason)
 		}
 	}
 }

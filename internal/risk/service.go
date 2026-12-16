@@ -173,13 +173,17 @@ type Service struct {
 	// feed owns threat-feed matching: the live-feed Redis key plus the
 	// platform handles to read it. See FeedEngine; all feed matching
 	// behavior lives there, constructed once in NewService.
-	feed                  *FeedEngine
-	feedRevisionKey       string
-	aiMu                  sync.Mutex
-	ai                    *ai.Client
-	aiShared              bool
-	cachedGeminiKey       string
-	lastGeminiKeySync     time.Time
+	feed              *FeedEngine
+	feedRevisionKey   string
+	aiMu              sync.Mutex
+	ai                *ai.Client
+	aiShared          bool
+	cachedGeminiKey   string
+	lastGeminiKeySync time.Time
+	// aiRefineFlights coalesces concurrent refinements of the same
+	// domain+verdict+score into one provider call (singleflight).
+	aiRefineMu            sync.Mutex
+	aiRefineFlights       map[string]*aiRefineCall
 	whitelist             *Whitelist
 	policySnapshot        atomic.Pointer[store.PolicySnapshot]
 	analyzer              *analysis.Analyzer

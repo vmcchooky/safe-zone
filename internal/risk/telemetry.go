@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"safe-zone/internal/analysis"
 	"safe-zone/internal/cache"
 	"safe-zone/internal/correlation"
 	"safe-zone/internal/logjson"
@@ -112,7 +113,10 @@ func (e *TelemetryEngine) recordTelemetryWithSource(a Analysis, client ClientInf
 	if e == nil || e.store == nil {
 		return
 	}
-	if e.sampleConfigured && e.samplePercent < 100 &&
+	// Presample mirrors the store sampler's verdict exemption: only SAFE
+	// results are thinned, so suspicious/malicious rows always reach the
+	// store (and from there the audit pipelines that consume them).
+	if e.sampleConfigured && e.samplePercent < 100 && a.Verdict == analysis.VerdictSafe &&
 		!store.SampleAccept(e.sampleSeq.Add(1), int(e.samplePercent)) {
 		return
 	}

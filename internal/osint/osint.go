@@ -44,7 +44,7 @@ const (
 	roleUnclear     = "unclear"
 	contextRadius   = 220
 	maxRoleContexts = 4
-	cacheRevision   = "v2"
+	cacheRevision   = "v3"
 	// maxMemoryReports bounds the in-memory evidence map. Expired reports
 	// are evicted first; if the map is still full the oldest report (by
 	// check time) is dropped. Reports also live in Redis with TTL, so an
@@ -183,6 +183,8 @@ type Service struct {
 	resolver            hostResolver
 	mu                  sync.RWMutex
 	memory              map[string]Report
+	flightMu            sync.Mutex
+	flights             map[string]*lookupCall
 }
 
 func NewService(options Options) *Service {
@@ -235,7 +237,7 @@ func NewService(options Options) *Service {
 		cacheTTL:            cacheTTL,
 		trustedDomains:      trusted,
 		sources:             sources,
-		sourceRev:           computeSourceRevision(sources, trusted),
+		sourceRev:           producerRevision(sources, trusted, roleClassifierID(options.RoleClassifier), options.AllowPrivateSources, timeout, maxBytes),
 		redis:               options.Redis,
 		redisTimeout:        redisTimeout,
 		httpClient:          client,
@@ -282,6 +284,15 @@ func (s *Service) Mode() string {
 	return s.mode
 }
 
+// lookupCall is one in-flight uncached lookup shared by concurrent
+// callers for the same domain (singleflight). Fields are written before
+// done is closed; waiters read them only after observing the close.
+type lookupCall struct {
+	done   chan struct{}
+	report Report
+	err    error
+}
+
 func (s *Service) Lookup(ctx context.Context, domain string, force bool) (Report, error) {
 	if s == nil || !s.enabled {
 		return Report{Domain: domain, Enabled: false}, nil
@@ -296,7 +307,41 @@ func (s *Service) Lookup(ctx context.Context, domain string, force bool) (Report
 			return report, nil
 		}
 	}
+	if force {
+		return s.lookupUncached(ctx, normalized)
+	}
 
+	// Coalesce concurrent misses: without this, N simultaneous analyses
+	// of one domain each ran a full sequential source fetch.
+	s.flightMu.Lock()
+	if s.flights == nil {
+		s.flights = make(map[string]*lookupCall)
+	}
+	if call, ok := s.flights[normalized]; ok {
+		s.flightMu.Unlock()
+		select {
+		case <-call.done:
+			return call.report, call.err
+		case <-ctx.Done():
+			return Report{Domain: normalized, Enabled: true}, ctx.Err()
+		}
+	}
+	call := &lookupCall{done: make(chan struct{})}
+	s.flights[normalized] = call
+	s.flightMu.Unlock()
+
+	report, lookupErr := s.lookupUncached(ctx, normalized)
+
+	s.flightMu.Lock()
+	delete(s.flights, normalized)
+	call.report = report
+	call.err = lookupErr
+	close(call.done)
+	s.flightMu.Unlock()
+	return report, lookupErr
+}
+
+func (s *Service) lookupUncached(ctx context.Context, normalized string) (Report, error) {
 	lookupCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
@@ -771,10 +816,36 @@ func (s *Service) withRedis(parent context.Context, fn func(context.Context) err
 // sourceRevision fingerprints the producer configuration (sources plus
 // trusted domains) so evidence fetched under one configuration is never
 // reused after the operator changes what the service trusts or reads.
+// The two sections are hashed separately: a combined sorted hash let
+// Sources=[x],Trusted=[y] collide with Sources=[y],Trusted=[x].
 func computeSourceRevision(sources, trustedDomains []string) string {
-	material := append(append([]string(nil), sources...), trustedDomains...)
-	sort.Strings(material)
-	sum := sha256.Sum256([]byte(strings.Join(material, "\n")))
+	src := append([]string(nil), sources...)
+	sort.Strings(src)
+	trusted := append([]string(nil), trustedDomains...)
+	sort.Strings(trusted)
+	h := sha256.New()
+	_, _ = io.WriteString(h, "sources\x00"+strings.Join(src, "\x00"))
+	_, _ = io.WriteString(h, "\x01trusted\x00"+strings.Join(trusted, "\x00"))
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// roleClassifierID identifies the role-classification regime a report was
+// produced under. A nil or disabled classifier is the heuristic-only
+// regime; an enabled one is scoped by its concrete type.
+func roleClassifierID(c DomainRoleClassifier) string {
+	if c == nil || !c.Enabled() {
+		return "heuristic"
+	}
+	return fmt.Sprintf("%T", c)
+}
+
+// producerRevision fingerprints everything that changes how evidence is
+// produced: source/trust sections, role classification, private-source
+// allowance, and the fetch bounds that decide partial evidence.
+func producerRevision(sources, trustedDomains []string, roleID string, allowPrivate bool, timeout time.Duration, maxBytes int64) string {
+	material := fmt.Sprintf("%s|role=%s|private=%v|timeout=%s|maxbytes=%d",
+		computeSourceRevision(sources, trustedDomains), roleID, allowPrivate, timeout, maxBytes)
+	sum := sha256.Sum256([]byte(material))
 	return hex.EncodeToString(sum[:])[:12]
 }
 
@@ -783,9 +854,9 @@ func (s *Service) sourceRevision() string {
 		return s.sourceRev
 	}
 	if s == nil {
-		return computeSourceRevision(nil, nil)
+		return producerRevision(nil, nil, "heuristic", false, 0, 0)
 	}
-	return computeSourceRevision(s.sources, s.trustedDomains)
+	return producerRevision(s.sources, s.trustedDomains, roleClassifierID(s.roleClassifier), s.allowPrivateSources, s.timeout, s.maxBytes)
 }
 
 // evidenceCacheKey scopes the evidence cache by producer configuration
