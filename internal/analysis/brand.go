@@ -931,7 +931,7 @@ func classifyBrandLabel(label, brandName string) brandLabelMatchKind {
 			return brandLabelHyphenPart
 		}
 	}
-	if len(brandName) >= 6 && strings.Contains(label, brandName) {
+	if brandGluedMatch(label, brandName) {
 		return brandLabelContains
 	}
 	return brandLabelNoMatch
@@ -1292,13 +1292,25 @@ func normalizeBrandRecord(brand Brand) Brand {
 	return normalizeBrandRecordSlow(brand)
 }
 
+// canonicalBrandDomain puts a brand domain into the same ASCII canonical
+// form NormalizeDomain produces for queries, so a Unicode (or
+// trailing-dot) official/alt spelling still matches the normalized query.
+// Invalid spellings keep their lowercased raw form: brand matching then
+// simply never fires for them, as before.
+func canonicalBrandDomain(s string) string {
+	if canonical, err := NormalizeDomain(s); err == nil {
+		return canonical
+	}
+	return s
+}
+
 func normalizeBrandRecordSlow(brand Brand) Brand {
 	brand.Name = strings.ToLower(strings.TrimSpace(brand.Name))
-	brand.OfficialDomain = strings.ToLower(strings.TrimSpace(brand.OfficialDomain))
+	brand.OfficialDomain = canonicalBrandDomain(strings.ToLower(strings.TrimSpace(brand.OfficialDomain)))
 	alts := make([]string, 0, len(brand.AltDomains))
 	seen := make(map[string]struct{}, len(brand.AltDomains))
 	for _, alt := range brand.AltDomains {
-		alt = strings.ToLower(strings.TrimSpace(alt))
+		alt = canonicalBrandDomain(strings.ToLower(strings.TrimSpace(alt)))
 		if alt == "" {
 			continue
 		}
@@ -1317,7 +1329,10 @@ func normalizeBrandRecordSlow(brand Brand) Brand {
 // non-empty, trimmed, lowercase and unique. It must evolve together with
 // normalizeBrandRecord — the equivalence test below pins them.
 func isNormalizedBrandRecord(brand Brand) bool {
-	if !isNormalizedToken(brand.Name) || !isNormalizedToken(brand.OfficialDomain) {
+	// Domains must additionally already be in canonical form: a Unicode
+	// or trailing-dot spelling is rewritten by the slow path.
+	if !isNormalizedToken(brand.Name) || !isNormalizedToken(brand.OfficialDomain) ||
+		canonicalBrandDomain(brand.OfficialDomain) != brand.OfficialDomain {
 		return false
 	}
 	// A nil AltDomains must take the slow path: it always materializes a
@@ -1327,7 +1342,7 @@ func isNormalizedBrandRecord(brand Brand) bool {
 	}
 	alts := brand.AltDomains
 	for i, alt := range alts {
-		if alt == "" || !isNormalizedToken(alt) {
+		if alt == "" || !isNormalizedToken(alt) || canonicalBrandDomain(alt) != alt {
 			return false
 		}
 		for _, other := range alts[:i] {
@@ -1454,6 +1469,12 @@ func checkBrandSpoofing(domain string, brandSpoofingScore int, brands []Brand, s
 	if domain == "" {
 		return false, "", 0
 	}
+	// Canonicalize like every other lookup (punycode A-labels, trailing
+	// dot stripped) so direct callers get the same identity the pipeline
+	// compares against. Un-normalizable input keeps the raw form below.
+	if canonical, err := NormalizeDomain(domain); err == nil {
+		domain = canonical
+	}
 	if len(brands) == 0 {
 		brands = DetectionBrands(DefaultTrustedBrands())
 	}
@@ -1511,6 +1532,20 @@ func checkBrandSpoofing(domain string, brandSpoofingScore int, brands []Brand, s
 		rootPartsCount = 2
 	}
 
+	// Take the strongest evidence across ALL brands instead of returning
+	// the first hit: seed order must not decide the penalty (google as a
+	// subdomain of vietcombank.xyz is a main-label vietcombank spoof).
+	bestPenalty := 0
+	bestReason := ""
+	maxPenalty := brandSpoofingScore + 20
+	consider := func(penalty int, reason string) bool {
+		if penalty > bestPenalty {
+			bestPenalty = penalty
+			bestReason = reason
+		}
+		return bestPenalty >= maxPenalty
+	}
+
 	for _, brand := range brands {
 		brand = normalizeBrandRecord(brand)
 		if brand.Name == "" || brand.OfficialDomain == "" {
@@ -1564,7 +1599,9 @@ func checkBrandSpoofing(domain string, brandSpoofingScore int, brands []Brand, s
 				if suspiciousTLDs[tld] {
 					penalty += 20
 				}
-				return true, "homoglyph visual spoofing of " + brand.Name + " brand (" + label + ")", penalty
+				if consider(penalty, "homoglyph visual spoofing of "+brand.Name+" brand ("+label+")") {
+					return true, bestReason, bestPenalty
+				}
 			}
 
 			// B. Keyboard Weighted Typosquatting. Short names need a
@@ -1589,7 +1626,9 @@ func checkBrandSpoofing(domain string, brandSpoofingScore int, brands []Brand, s
 				if skLabel != label {
 					reason = "homoglyph keyboard typosquatting of " + brand.Name + " brand (" + label + ")"
 				}
-				return true, reason, penalty
+				if consider(penalty, reason) {
+					return true, bestReason, bestPenalty
+				}
 			}
 
 			// C. Classic Levenshtein Distance (length-scaled as above).
@@ -1602,7 +1641,9 @@ func checkBrandSpoofing(domain string, brandSpoofingScore int, brands []Brand, s
 				if suspiciousTLDs[tld] {
 					penalty += 20
 				}
-				return true, "typosquatting of " + brand.Name + " brand (" + label + ")", penalty
+				if consider(penalty, "typosquatting of "+brand.Name+" brand ("+label+")") {
+					return true, bestReason, bestPenalty
+				}
 			}
 		}
 
@@ -1615,7 +1656,9 @@ func checkBrandSpoofing(domain string, brandSpoofingScore int, brands []Brand, s
 			if suspiciousTLDs[tld] {
 				penalty += 20
 			}
-			return true, "suspicious usage of trusted brand keyword (" + brand.Name + ")", penalty
+			if consider(penalty, "suspicious usage of trusted brand keyword ("+brand.Name+")") {
+				return true, bestReason, bestPenalty
+			}
 		}
 
 		// 4. Subdomain Abuse Check
@@ -1643,12 +1686,17 @@ func checkBrandSpoofing(domain string, brandSpoofingScore int, brands []Brand, s
 					if suspiciousTLDs[tld] {
 						penalty += 20
 					}
-					return true, "suspicious brand subdomain usage (" + brand.Name + ")", penalty
+					if consider(penalty, "suspicious brand subdomain usage ("+brand.Name+")") {
+						return true, bestReason, bestPenalty
+					}
 				}
 			}
 		}
 	}
 
+	if bestPenalty > 0 {
+		return true, bestReason, bestPenalty
+	}
 	return false, "", 0
 }
 
@@ -1663,8 +1711,24 @@ func suspiciousLabelParts(label string) (string, []string) {
 	return lower, strings.Split(lower, "-")
 }
 
-// matchesSuspiciousLabel: exact, hyphen-part, or substring (brand len >= 6).
-// brandName must be normalized lowercase (the spoof loop ensures this).
+// brandGluedMatch reports whether label embeds the brand as glued
+// composition. Brands of 6+ chars match anywhere (substring); shorter
+// brands (momo, bidv, apple) only match as a glued prefix or suffix
+// (momopay, paymomo) — a bare substring rule at that length drowns in
+// unrelated names that merely contain the letters.
+func brandGluedMatch(lower, brandName string) bool {
+	if len(brandName) >= 6 {
+		return strings.Contains(lower, brandName)
+	}
+	if len(brandName) < 4 {
+		return false
+	}
+	return strings.HasPrefix(lower, brandName) || strings.HasSuffix(lower, brandName)
+}
+
+// matchesSuspiciousLabel: exact, hyphen-part, or glued embedding (see
+// brandGluedMatch). brandName must be normalized lowercase (the spoof
+// loop ensures this).
 func matchesSuspiciousLabel(lower string, parts []string, brandName string) bool {
 	if lower == brandName {
 		return true
@@ -1674,8 +1738,5 @@ func matchesSuspiciousLabel(lower string, parts []string, brandName string) bool
 			return true
 		}
 	}
-	if len(brandName) < 6 {
-		return false
-	}
-	return strings.Contains(lower, brandName)
+	return brandGluedMatch(lower, brandName)
 }

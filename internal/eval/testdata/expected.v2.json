@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "corpus": "safe-zone decision truth v2 (offline profile)",
-  "corpus_sha256": "b49df32bdb309b6884cf1ee277c6e90a941d8f1bb63fbc0ccd8ccaa97c0eb6da",
+  "corpus_sha256": "a91b15268c077fe5571510e4e0816c637d3d76f3555d078c6825df1d284c055d",
   "reviewed_by": "operator",
   "reviewed_at": "2026-09-20",
   "cases": {
@@ -193,23 +193,25 @@
     },
     "phish-002": {
       "verdict": "MALICIOUS",
-      "score": 95,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
         "many hyphens",
-        "homoglyph visual spoofing of apple brand (xn--pple-43d)"
+        "homoglyph visual spoofing of apple brand (xn--pple-43d)",
+        "high_entropy_dga_suspected"
       ]
     },
     "phish-003": {
-      "verdict": "SUSPICIOUS",
-      "score": 55,
-      "policy": "allow",
+      "verdict": "MALICIOUS",
+      "score": 90,
+      "policy": "block",
       "decision": "",
       "reasons": [
         "domain is long",
-        "suspicious brand subdomain usage (allegro)"
+        "suspicious brand subdomain usage (allegro)",
+        "high_entropy_dga_suspected"
       ]
     },
     "phish-004": {
@@ -222,14 +224,15 @@
       ]
     },
     "phish-005": {
-      "verdict": "SUSPICIOUS",
-      "score": 65,
-      "policy": "allow",
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
       "decision": "",
       "reasons": [
         "domain is long",
         "high digit ratio",
-        "suspicious brand subdomain usage (allegro)"
+        "suspicious brand subdomain usage (allegro)",
+        "high_entropy_dga_suspected"
       ]
     },
     "phish-006": {
@@ -277,13 +280,14 @@
       ]
     },
     "unk-002": {
-      "verdict": "SUSPICIOUS",
-      "score": 55,
-      "policy": "allow",
+      "verdict": "MALICIOUS",
+      "score": 90,
+      "policy": "block",
       "decision": "",
       "reasons": [
         "domain is long",
-        "suspicious brand subdomain usage (allegro)"
+        "suspicious brand subdomain usage (allegro)",
+        "high_entropy_dga_suspected"
       ]
     },
     "unk-003": {

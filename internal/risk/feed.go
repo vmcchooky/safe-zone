@@ -255,34 +255,29 @@ func (e *FeedEngine) matchAnyThreatFeedCandidate(parent context.Context, candida
 }
 
 // ThreatFeedCandidates returns the exact domain followed by every parent
-// suffix considered by the runtime threat-feed matcher.
+// suffix considered by the runtime threat-feed matcher, down to (and
+// including) the registrable domain.
 //
-// Unlike the whitelist and admin-override lookups, this deliberately walks all
-// the way to the top-level domain. The threat feed is a list of *observed
-// malicious hosts*, so blocking the namespace behind a listed host is the
-// intended semantics: if "evil.example" is listed, "sub.evil.example" is
-// compromised too, and a feed that lists a bare public suffix ("com") is a
-// feed bug that would surface as a very broad block rather than a missed one.
-//
-// That is the opposite risk profile to the other two lookups, where a
-// public-suffix row is an *operator* action that would silently disable
-// protection (whitelist) or override the pipeline (override). Do not add a
-// registrable-label floor here without re-reading those three functions.
+// Blocking the namespace behind a listed host is the intended semantics:
+// if "evil.example" is listed, "sub.evil.example" is compromised too. But
+// the walk stops at the registrable floor, like every other parent-suffix
+// lookup. Admission refuses public-suffix members at ingest, yet the
+// matcher must not trust whatever is already in Redis (legacy syncs,
+// manual writers): a single "co.uk" or "com" member would otherwise
+// mass-block the namespace. The floor also keeps wildcard-PSL tenant
+// roots (compute-1.amazonaws.com) out of the parent chain.
 func ThreatFeedCandidates(domain string) []string {
-	// Substring suffixes via dot-scan; empty suffix after trailing dot skipped.
-	candidates := make([]string, 0, strings.Count(domain, ".")+1)
-	start := 0
-	for {
-		if candidate := domain[start:]; candidate != "" {
+	parts := strings.Split(domain, ".")
+	floor := analysis.RegistrableWalkFloor(domain)
+	if floor >= len(parts) {
+		floor = len(parts) - 1
+	}
+	candidates := make([]string, 0, floor+1)
+	for i := 0; i <= floor; i++ {
+		if candidate := strings.Join(parts[i:], "."); candidate != "" {
 			candidates = append(candidates, candidate)
 		}
-		dot := strings.IndexByte(domain[start:], '.')
-		if dot < 0 {
-			break
-		}
-		start += dot + 1
 	}
-
 	return candidates
 }
 

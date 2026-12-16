@@ -8,8 +8,30 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/net/idna"
+
 	"safe-zone/internal/config"
 )
+
+// domainIDNAProfile canonicalizes internationalized names to their ASCII
+// A-label form for lookup. It is deliberately permissive (no STD3 hyphen
+// or label-validity enforcement): NormalizeDomain already rejects
+// underscores/control characters and enforces wire lengths itself, and
+// the mapping step is what makes the Unicode and punycode spellings of
+// the same name converge to one identity everywhere downstream.
+var domainIDNAProfile = idna.New(
+	idna.MapForLookup(),
+	idna.Transitional(false),
+	idna.ValidateLabels(false),
+	idna.CheckHyphens(false),
+	idna.CheckJoiners(false),
+)
+
+// canonicalDomainASCII converts a validated domain to punycode A-label
+// form. ASCII input is returned unchanged.
+func canonicalDomainASCII(value string) (string, error) {
+	return domainIDNAProfile.ToASCII(value)
+}
 
 // Verdict is the closed set of analysis outcomes, from INVALID input
 // through SAFE and SUSPICIOUS to MALICIOUS.
@@ -314,9 +336,7 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 		reasons = append(reasons, "mixed script characters")
 	}
 
-	hasSuspiciousKeyword := false
 	if keywordCount, keywordScore := a.suspiciousKeywordStats(domain); keywordScore > 0 {
-		hasSuspiciousKeyword = true
 		score += keywordScore
 		reasons = append(reasons, "phishing keyword pattern")
 		if keywordCount >= 2 {
@@ -345,9 +365,10 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 	// same evidence below the operator threshold for small-alphabet DGAs.
 	rootDomain := getRootDomain(domain)
 	mainLabel := getMainLabel(domain)
+	// Hyphens and phishing keywords inside the label used to suppress this
+	// check entirely, so one inserted "-" switched the DGA evidence off.
+	// Only shared-hosting and trusted-brand roots stay exempt (FP guards).
 	if len(mainLabel) >= 10 &&
-		!strings.Contains(mainLabel, "-") &&
-		!hasSuspiciousKeyword &&
 		// Self-service and delegated hosting roots both need entropy
 		// suppression; only the delegated subset receives CDN FP/TLS caps.
 		!IsSharedHostingRoot(rootDomain) &&
@@ -483,7 +504,9 @@ func tryNormalizeDomainASCII(input string) (string, bool, error) {
 
 // NormalizeDomain lowercases, trims and validates a domain or URL into its
 // canonical bare-domain form, enforcing the RFC 1035 wire length limits
-// (253/63). Full IDNA canonicalization is a separate follow-up.
+// (253/63). Internationalized names canonicalize to punycode A-labels, so
+// the Unicode and punycode spellings of one name are a single identity to
+// every downstream lookup (feed, whitelist, overrides, caches).
 func NormalizeDomain(input string) (string, error) {
 	if value, handled, err := tryNormalizeDomainASCII(input); handled {
 		return value, err
@@ -518,9 +541,27 @@ func NormalizeDomain(input string) (string, error) {
 		return "", errInvalidDomain("domain is empty")
 	}
 
+	for _, r := range value {
+		if r == '.' || r == '-' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			continue
+		}
+		if r > utf8.RuneSelf {
+			continue
+		}
+		return "", errInvalidDomain("domain contains invalid characters")
+	}
+
+	// Canonicalize to ASCII A-labels before the wire bounds: punycode
+	// expansion is what the 63/253 octet limits actually bind on, and the
+	// ASCII form is the identity every downstream match compares against.
+	ascii, err := canonicalDomainASCII(value)
+	if err != nil {
+		return "", errInvalidDomain("domain is not a valid internationalized domain name")
+	}
+	value = ascii
+
 	// H4: DNS wire bounds (RFC 1035) before any suffix expansion or store
-	// work downstream. Lengths are octets: the limits that actually bind
-	// on the wire. Full IDNA canonicalization is a separate follow-up.
+	// work downstream.
 	if len(value) > maxDomainLength {
 		return "", errInvalidDomain("domain exceeds 253 bytes")
 	}
@@ -531,16 +572,6 @@ func NormalizeDomain(input string) (string, error) {
 		if len(label) > maxDomainLabelLength {
 			return "", errInvalidDomain("domain label exceeds 63 bytes")
 		}
-	}
-
-	for _, r := range value {
-		if r == '.' || r == '-' || unicode.IsLetter(r) || unicode.IsDigit(r) {
-			continue
-		}
-		if r > utf8.RuneSelf {
-			continue
-		}
-		return "", errInvalidDomain("domain contains invalid characters")
 	}
 
 	return value, nil

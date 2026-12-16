@@ -13,6 +13,27 @@ import (
 
 const pslGuardFixture = "github.io\nevil.github.io\nworkers.dev\nco.uk\nevil.com\n"
 
+// Regression (algorithm audit): a wildcard PSL rule (*.compute-1.amazonaws.com)
+// makes the PARENT of the wildcard a shared namespace root even though it
+// is not itself a public suffix and is not on any hard-coded shared list.
+// Admitting compute-1.amazonaws.com let the parent-walk matcher block
+// every tenant host beneath it MALICIOUS/100.
+func TestIsAdmissibleDomainRefusesWildcardSuffixParents(t *testing.T) {
+	for _, domain := range []string{
+		"compute-1.amazonaws.com",
+		"ec2-1-2-3-4.compute-1.amazonaws.com",
+	} {
+		if IsAdmissibleDomain(domain) {
+			t.Errorf("IsAdmissibleDomain(%q) = true; want refused (wildcard PSL namespace)", domain)
+		}
+	}
+	for _, domain := range []string{"evil.com", "sub.evil.com", "example.co.uk"} {
+		if !IsAdmissibleDomain(domain) {
+			t.Errorf("IsAdmissibleDomain(%q) = false; want admitted", domain)
+		}
+	}
+}
+
 // A feed member that IS a public suffix must never become a host IOC:
 // admitting github.io would block every tenant beneath it via the
 // parent-walk matcher. Subdomains of shared roots stay admissible.
