@@ -253,7 +253,7 @@ func TestOSINTTaskRefusesSharedHostPromotion(t *testing.T) {
 	db := newTestStore(t)
 	task := newOSINTTestTask(db, redisCache, &fakeEvidence{enabled: true, report: newBlockedReport()}, 48*time.Hour)
 
-	if task.promote(context.Background(), "docs.google.com", 2) {
+	if ok, _ := task.promote(context.Background(), "docs.google.com", 2); ok {
 		t.Fatal("shared serving host must not be promoted")
 	}
 	if _, err := redisCache.ZScore(context.Background(), testThreatKey, "docs.google.com"); err == nil {
@@ -271,7 +271,7 @@ func TestOSINTTaskPromotionFailureNotSwallowed(t *testing.T) {
 
 	task := newOSINTTestTask(db, redisCache, &fakeEvidence{enabled: true, report: newBlockedReport()}, 48*time.Hour)
 
-	if task.promote(context.Background(), "nganhang-fail.test", 2) {
+	if ok, _ := task.promote(context.Background(), "nganhang-fail.test", 2); ok {
 		t.Fatal("promotion must not report success when ZADD fails")
 	}
 	if failures := countAgentEvents(t, db, "threat_feed_promote_failed"); len(failures) != 1 {

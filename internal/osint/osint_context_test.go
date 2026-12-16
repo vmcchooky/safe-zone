@@ -144,7 +144,7 @@ func TestExtractContextPreservesValidUTF8(t *testing.T) {
 func TestCacheKeyIncludesSmartOSINTRevision(t *testing.T) {
 	service := NewService(Options{Enabled: true})
 	key := service.evidenceCacheKey("evil.example")
-	if !strings.HasPrefix(key, "safe-zone:osint:evidence:v2:") || !strings.HasSuffix(key, ":evil.example") {
+	if !strings.HasPrefix(key, "safe-zone:osint:evidence:v3:") || !strings.HasSuffix(key, ":evil.example") {
 		t.Fatalf("unexpected cache key shape: %s", key)
 	}
 }

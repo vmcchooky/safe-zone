@@ -19,12 +19,15 @@ import (
 // RecordAnalysis enqueues a telemetry entry for async writing.
 // Non-blocking: if the buffer is full, the entry is silently dropped.
 // When write sampling is enabled (SAFE_ZONE_TELEMETRY_WRITE_PERCENT < 100),
-// entries are uniformly skipped so sustained high traffic cannot outgrow disk.
+// SAFE entries are uniformly skipped so sustained high traffic cannot
+// outgrow disk. Non-SAFE verdicts are always retained: sampling them away
+// would starve the audit pipelines that feed on suspicious/malicious rows
+// (OSINT candidates, suspicious-domain audit).
 func (d *DB) RecordAnalysis(entry TelemetryEntry) {
 	if !d.Enabled() {
 		return
 	}
-	if !entry.Presampled && d.writePercent < 100 {
+	if !entry.Presampled && entry.Verdict == "SAFE" && d.writePercent < 100 {
 		if !SampleAccept(d.sampleSeq.Add(1), int(d.writePercent)) {
 			return
 		}

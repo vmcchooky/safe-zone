@@ -643,7 +643,6 @@ func ShannonEntropy(s string) float64 {
 	if len(s) == 0 {
 		return 0
 	}
-	// Denominator stays the byte length, as in the map version below.
 	if isASCIIString(s) {
 		var frequencies [128]int
 		for i := 0; i < len(s); i++ {
@@ -661,11 +660,16 @@ func ShannonEntropy(s string) float64 {
 		return entropy
 	}
 	frequencies := make(map[rune]int)
+	runeCount := 0
 	for _, r := range s {
 		frequencies[r]++
+		runeCount++
 	}
 	entropy := 0.0
-	length := float64(len(s))
+	// Rune denominator: frequencies are per-rune, so byte length would
+	// deflate entropy for every non-ASCII label (10 distinct CJK runes
+	// scored ~1.64 instead of log2(10)).
+	length := float64(runeCount)
 	for _, count := range frequencies {
 		p := float64(count) / length
 		entropy -= p * math.Log2(p)
@@ -961,23 +965,36 @@ func isBrandKeywordExemptRoot(rootDomain string) bool {
 }
 
 var suspiciousTLDs = map[string]bool{
-	"xyz":  true,
-	"top":  true,
-	"cc":   true,
-	"info": true,
-	"work": true,
-	"club": true,
-	"fit":  true,
-	"vip":  true,
-	"cf":   true,
-	"gq":   true,
-	"ga":   true,
-	"ml":   true,
-	"tk":   true,
-	"icu":  true,
-	"asia": true,
-	"buzz": true,
-	"bid":  true,
+	"xyz":     true,
+	"top":     true,
+	"cc":      true,
+	"info":    true,
+	"work":    true,
+	"club":    true,
+	"fit":     true,
+	"vip":     true,
+	"cf":      true,
+	"gq":      true,
+	"ga":      true,
+	"ml":      true,
+	"tk":      true,
+	"icu":     true,
+	"asia":    true,
+	"buzz":    true,
+	"bid":     true,
+	"click":   true,
+	"shop":    true,
+	"online":  true,
+	"site":    true,
+	"live":    true,
+	"fun":     true,
+	"one":     true,
+	"monster": true,
+	"rest":    true,
+	"uno":     true,
+	"lat":     true,
+	"fans":    true,
+	"quest":   true,
 }
 
 var delegatedCDNRoots = map[string]bool{

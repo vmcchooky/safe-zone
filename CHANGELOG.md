@@ -20,6 +20,23 @@ PR merges to `main`, oldest batch first.
   tool change starts from a fresh install.
 
 ### Security
+- Algorithm audit, remaining P2 items: digit-ratio and Shannon entropy
+  now use rune denominators (multibyte digits/labels no longer skew
+  both scorers), digit ratio is scoped to the registrable main label,
+  malformed punycode A-labels are rejected by normalization instead of
+  earning a flat punycode score, the protected `dichvucong` floor
+  matches on the homoglyph skeleton and at subdomain placement, and
+  the suspicious-TLD bonus covers the modern cheap TLDs (`.click`,
+  `.shop`, `.online`, …) — corpus v2 recall reaches 0.8333 at FPR
+  0.0000 with one pre-existing label-gap left. OSINT evidence cache
+  keys now scope the role-classifier regime, the private-source
+  allowance and fetch bounds (revision v3), concurrent OSINT lookups
+  and AI refinements coalesce into one fetch/provider call per domain,
+  the Gemini key sync no longer holds its mutex across the DB read,
+  OSINT promotion bumps the feed revision from feed writes rather
+  than counted promotions (with retries and an error return), and
+  telemetry write sampling exempts non-SAFE verdicts at both layers
+  so suspicious findings cannot be sampled away before audit.
 - Algorithm audit (semantics fixes, each with a characterization test):
   `NormalizeDomain` canonicalizes internationalized names to punycode
   A-labels, so the Unicode and punycode spellings of one name are a

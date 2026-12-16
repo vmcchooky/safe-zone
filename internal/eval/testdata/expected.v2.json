@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "corpus": "safe-zone decision truth v2 (offline profile)",
-  "corpus_sha256": "a91b15268c077fe5571510e4e0816c637d3d76f3555d078c6825df1d284c055d",
+  "corpus_sha256": "376f26cdece8cf77d55609db0c5f226dbb7a78458dd36e90f065543700c036e3",
   "reviewed_by": "operator",
   "reviewed_at": "2026-09-20",
   "cases": {
@@ -129,10 +129,12 @@
     },
     "dead-001": {
       "verdict": "SAFE",
-      "score": 0,
+      "score": 10,
       "policy": "allow",
       "decision": "",
-      "reasons": null
+      "reasons": [
+        "high digit ratio"
+      ]
     },
     "dead-002": {
       "verdict": "SAFE",
@@ -205,11 +207,12 @@
     },
     "phish-003": {
       "verdict": "MALICIOUS",
-      "score": 90,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "domain is long",
+        "high digit ratio",
         "suspicious brand subdomain usage (allegro)",
         "high_entropy_dga_suspected"
       ]
@@ -236,12 +239,13 @@
       ]
     },
     "phish-006": {
-      "verdict": "SUSPICIOUS",
-      "score": 55,
-      "policy": "allow",
+      "verdict": "MALICIOUS",
+      "score": 85,
+      "policy": "block",
       "decision": "",
       "reasons": [
         "domain is long",
+        "high digit ratio",
         "suspicious brand subdomain usage (allegro)"
       ]
     },
@@ -281,22 +285,24 @@
     },
     "unk-002": {
       "verdict": "MALICIOUS",
-      "score": 90,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "domain is long",
+        "high digit ratio",
         "suspicious brand subdomain usage (allegro)",
         "high_entropy_dga_suspected"
       ]
     },
     "unk-003": {
-      "verdict": "SUSPICIOUS",
-      "score": 55,
-      "policy": "allow",
+      "verdict": "MALICIOUS",
+      "score": 85,
+      "policy": "block",
       "decision": "",
       "reasons": [
         "domain is long",
+        "high digit ratio",
         "suspicious brand subdomain usage (allegro)"
       ]
     },

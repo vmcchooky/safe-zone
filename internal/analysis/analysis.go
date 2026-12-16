@@ -326,7 +326,10 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 		reasons = append(reasons, "many hyphens")
 	}
 
-	if digitRatio(domain) > a.config.DigitRatioThreshold {
+	// Main label only, like the entropy scorer: a whole-FQDN ratio lets a
+	// long benign subdomain dilute a digit-heavy registrable label (and
+	// vice versa) below/above the threshold for the wrong reason.
+	if digitRatio(getMainLabel(domain)) > a.config.DigitRatioThreshold {
 		score += a.config.DigitRatioScore
 		reasons = append(reasons, "high digit ratio")
 	}
@@ -450,16 +453,30 @@ func (a *Analyzer) trustedBrands() []Brand {
 
 func isProtectedVietnamPublicServiceAbuse(domain string) bool {
 	domain = strings.ToLower(strings.TrimSpace(domain))
-	if domain == "" || !strings.Contains(domain, "dichvucong") {
+	if domain == "" {
 		return false
 	}
 
-	root := getRootDomain(domain)
-	if root == "dichvucong.gov.vn" || strings.HasSuffix(root, ".gov.vn") || strings.HasSuffix(domain, ".gov.vn") {
+	// Match on the homoglyph skeleton of the decoded name: the raw
+	// substring check missed Cyrillic twins (punycode on the wire) and
+	// dichvucong used as a subdomain label under an attacker root.
+	unicodeDomain := domain
+	if !isASCIIString(domain) || strings.Contains(domain, "xn--") {
+		if decoded, err := idna.ToUnicode(domain); err == nil {
+			unicodeDomain = decoded
+		}
+	}
+	skeleton := ToSkeletonExtended(unicodeDomain)
+	if !strings.Contains(skeleton, "dichvucong") {
 		return false
 	}
 
-	return strings.Contains(root, "dichvucong")
+	root := getRootDomain(skeleton)
+	if root == "dichvucong.gov.vn" || strings.HasSuffix(root, ".gov.vn") || strings.HasSuffix(skeleton, ".gov.vn") {
+		return false
+	}
+
+	return true
 }
 
 // DNS wire bounds (RFC 1035) enforced by NormalizeDomain.
@@ -471,6 +488,11 @@ const (
 // tryNormalizeDomainASCII handles already-canonical ASCII input with the
 // general path's checks and errors; handled=false defers to that path.
 func tryNormalizeDomainASCII(input string) (string, bool, error) {
+	// Punycode-shaped input defers to the general path, which validates
+	// that every xn-- label actually decodes as an A-label.
+	if strings.Contains(input, "xn--") {
+		return "", false, nil
+	}
 	for i := 0; i < len(input); i++ {
 		c := input[i]
 		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' {
@@ -572,6 +594,15 @@ func NormalizeDomain(input string) (string, error) {
 		if len(label) > maxDomainLabelLength {
 			return "", errInvalidDomain("domain label exceeds 63 bytes")
 		}
+		// An xn-- label that does not decode as valid IDNA ("xn--a") is
+		// not a domain: the permissive canonicalization above passes it
+		// through verbatim, where it used to earn a flat punycode score
+		// instead of being rejected.
+		if strings.HasPrefix(label, "xn--") {
+			if _, err := idna.Lookup.ToUnicode(label); err != nil {
+				return "", errInvalidDomain("domain contains an invalid punycode label")
+			}
+		}
 	}
 
 	return value, nil
@@ -582,14 +613,19 @@ func digitRatio(value string) float64 {
 		return 0
 	}
 
+	// Denominator is runes, matching the per-rune digit count: byte
+	// length undercounts multibyte digits (Arabic-Indic digits are
+	// 2 bytes each) and skews the ratio.
 	digitCount := 0
+	runeCount := 0
 	for _, r := range value {
+		runeCount++
 		if unicode.IsDigit(r) {
 			digitCount++
 		}
 	}
 
-	return float64(digitCount) / float64(len(value))
+	return float64(digitCount) / float64(runeCount)
 }
 
 func mixedScripts(value string) bool {

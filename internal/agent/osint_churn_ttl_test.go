@@ -38,7 +38,7 @@ func TestOSINTPromotionShortensExpiryForChurnProneTenant(t *testing.T) {
 		config: OSINTConfig{MaxPerCycle: 10, Lookback: 24 * time.Hour, ThreatKey: testThreatKey, TTL: base, ChurnTTL: churn},
 	}
 
-	if !task.promote(context.Background(), "campaign-42.ddns.net", 1) {
+	if ok, _ := task.promote(context.Background(), "campaign-42.ddns.net", 1); !ok {
 		t.Fatal("promotion of a churn-prone tenant must succeed")
 	}
 
@@ -66,7 +66,7 @@ func TestOSINTPromotionKeepsBaseTTLForAnOrdinaryDomain(t *testing.T) {
 		config: OSINTConfig{MaxPerCycle: 10, Lookback: 24 * time.Hour, ThreatKey: testThreatKey, TTL: base, ChurnTTL: churn},
 	}
 
-	if !task.promote(context.Background(), "ordinary-evil.test", 1) {
+	if ok, _ := task.promote(context.Background(), "ordinary-evil.test", 1); !ok {
 		t.Fatal("promotion must succeed")
 	}
 
@@ -95,7 +95,7 @@ func TestOSINTPromotionFallsBackToBaseTTLWhenChurnIsDisabled(t *testing.T) {
 		config: OSINTConfig{MaxPerCycle: 10, Lookback: 24 * time.Hour, ThreatKey: testThreatKey, TTL: base, ChurnTTL: 0},
 	}
 
-	if !task.promote(context.Background(), "campaign-42.ddns.net", 1) {
+	if ok, _ := task.promote(context.Background(), "campaign-42.ddns.net", 1); !ok {
 		t.Fatal("promotion must succeed")
 	}
 
