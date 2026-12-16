@@ -157,6 +157,60 @@ func TestRefreshAdblockMatchModeFallsBackToEnvironment(t *testing.T) {
 	}
 }
 
+// Regression: enabling adblock from a disabled state only flipped the
+// atomic. A process that started disabled (or rebuilt while disabled)
+// holds an EMPTY trie, and nothing requested a rebuild, so the layer
+// stayed inert until the 12h ticker.
+func TestSetAdblockEnabledTrueRequestsResync(t *testing.T) {
+	svc, storeDB := newAdblockControlService(t)
+	svc.adblock.adblockResync = make(chan struct{}, 1)
+
+	if err := svc.adblock.SetAdblockEnabled(context.Background(), storeDB, false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-svc.adblock.adblockResync:
+		t.Fatal("disabling must not request a resync")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	if err := svc.adblock.SetAdblockEnabled(context.Background(), storeDB, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-svc.adblock.adblockResync:
+	case <-time.After(2 * time.Second):
+		t.Fatal("enabling adblock must request a resync so the trie is rebuilt")
+	}
+}
+
+// The peer-process path: refreshAdblockEnabled observes the persisted
+// flag flipping false->true on its 30s tick and must request the same
+// rebuild the writer process got.
+func TestRefreshAdblockEnabledFlipRequestsResync(t *testing.T) {
+	svc, storeDB := newAdblockControlService(t)
+	svc.adblock.adblockResync = make(chan struct{}, 1)
+	svc.adblock.adblockEnabled.Store(false)
+
+	if err := svc.adblock.SetAdblockEnabled(context.Background(), storeDB, true); err != nil {
+		t.Fatal(err)
+	}
+	// Drain the writer-side request (covered by the sibling test), then
+	// reset the atomic to simulate the peer that has not ticked yet.
+	select {
+	case <-svc.adblock.adblockResync:
+	default:
+	}
+	svc.adblock.adblockEnabled.Store(false)
+
+	svc.adblock.refreshAdblockEnabled(storeDB)
+	select {
+	case <-svc.adblock.adblockResync:
+	case <-time.After(2 * time.Second):
+		t.Fatal("false->true flip observed by refresh must request a resync")
+	}
+}
+
 func TestRequestAdblockResyncCoalescesAndNeverBlocks(t *testing.T) {
 	svc, _ := newAdblockControlService(t)
 

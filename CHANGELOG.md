@@ -20,6 +20,23 @@ PR merges to `main`, oldest batch first.
   tool change starts from a fresh install.
 
 ### Security
+- Algorithm audit (correctness fixes, no verdict-semantics changes):
+  the policy snapshot now sorts CIDR mappings longest-prefix-first like
+  the DB cache, so a broad mapping no longer shadows a narrower one;
+  group, mapping and agent-proposal handlers refresh the snapshot
+  synchronously after writes (and the agent auto-enforce path hooks the
+  same refresh), with refresh failures and the last successful load
+  published in `decision_pipeline`; OSINT lookups finalize `ShouldBlock`
+  before caching a timeout-truncated partial report and no longer cache
+  all-sources-failed results for the full TTL; re-enabling adblock
+  requests a trie rebuild in both the writer and peer processes; the
+  adblock publish-skip fingerprint now includes source content hashes
+  so a second process cannot stay on a stale trie after a peer updates
+  the shared cache, and the warm-start trie cache is rejected when it
+  was built under a different match mode/source policies; threat-feed
+  replace sync swaps the generation and bumps its revision atomically,
+  and cleanup-only syncs bump the revision when they delete expired
+  members.
 - The Go toolchain moves to 1.27.5 across `mise.toml`, `go.mod`, the
   `Dockerfile`, and the documented prerequisite, and `golang.org/x/net`
   moves to v0.64.0 (with `x/crypto` v0.60.0). `govulncheck` flagged five

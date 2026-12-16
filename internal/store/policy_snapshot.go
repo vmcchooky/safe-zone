@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"sort"
 	"strings"
 
 	"safe-zone/internal/analysis"
@@ -76,6 +77,18 @@ func (d *DB) LoadPolicySnapshot(ctx context.Context) (*PolicySnapshot, error) {
 		return nil, fmt.Errorf("load policy snapshot mappings: %w", err)
 	}
 	_ = rows.Close()
+
+	// Mirror reloadCIDRCache: address-family bits first, then longest
+	// prefix. GroupForClient returns the first containing CIDR, so this
+	// ordering is the precedence rule for overlapping mappings.
+	sort.Slice(snap.cidr, func(i, j int) bool {
+		bi, oi := snap.cidr[i].ipNet.Mask.Size()
+		bj, oj := snap.cidr[j].ipNet.Mask.Size()
+		if bi != bj {
+			return bi > bj
+		}
+		return oi > oj
+	})
 
 	groupRows, err := d.db.QueryContext(ctx, `
 		SELECT id, group_id, domain, action, reason, created_at, updated_at FROM group_overrides`)

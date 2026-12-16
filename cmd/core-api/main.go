@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -196,6 +197,10 @@ func run() int {
 				AutoEnforce: config.Bool("SAFE_ZONE_AGENT_AUDIT_AUTO_ENFORCE", false),
 			},
 		)
+		auditTask.SetOnOverrideWrittenHook(func(ctx context.Context) {
+			_ = riskService.RefreshPolicySnapshot(ctx)
+			_, _ = riskService.PublishPolicySnapshotReload(ctx)
+		})
 		agentEngine.Register(
 			auditTask,
 			config.DurationSeconds("SAFE_ZONE_AGENT_AUDIT_INTERVAL_SECONDS", 1*time.Hour),

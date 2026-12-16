@@ -337,6 +337,61 @@ func TestSyncWritesToRedis(t *testing.T) {
 	}
 }
 
+// Regression: an additive sync that writes nothing new (every member
+// already present) but deletes expired members changed the live feed
+// without bumping the revision, so analysis-cache entries stamped with
+// the old revision kept serving verdicts for the deleted members until
+// their TTL. Cleanup-only changes must invalidate too.
+func TestSyncBumpsRevisionWhenOnlyExpiredCleanupRemoves(t *testing.T) {
+	server, err := miniredis.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	ctx := context.Background()
+	redisCache := cache.NewRedis(server.Addr(), "", 0)
+	defer func() { _ = redisCache.Close() }()
+
+	future := float64(time.Now().Add(24 * time.Hour).Unix())
+	if _, err := redisCache.ZAdd(ctx, DefaultThreatFeedKey,
+		redis.Z{Score: future, Member: "keep.test"},
+		redis.Z{Score: 1, Member: "expired.test"},
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "feed.txt")
+	if err := os.WriteFile(path, []byte("keep.test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := Sync(ctx, SyncOptions{
+		Source:        path,
+		FileRoot:      dir,
+		RedisAddr:     server.Addr(),
+		RedisPassword: "",
+		RedisDB:       0,
+		Key:           DefaultThreatFeedKey,
+		Replace:       false,
+		Timeout:       time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Written != 0 {
+		t.Fatalf("expected 0 newly written domains (member already live), got %d", report.Written)
+	}
+	if _, err := redisCache.ZScore(ctx, DefaultThreatFeedKey, "expired.test"); err == nil {
+		t.Fatal("expired member should have been cleaned up")
+	}
+	if !report.CacheInvalidated || report.FeedRevision != 1 {
+		t.Fatalf("cleanup-only sync must bump the revision: invalidated=%v revision=%d, want true/1",
+			report.CacheInvalidated, report.FeedRevision)
+	}
+}
+
 // Security guard (F1): a replace sync that parses zero valid domains
 // (HTTP 200 with garbage/captive-portal/empty body) must fail WITHOUT
 // deleting the live feed generation.

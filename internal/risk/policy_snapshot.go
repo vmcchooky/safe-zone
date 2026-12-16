@@ -23,9 +23,14 @@ func (s *Service) RefreshPolicySnapshot(ctx context.Context) error {
 	}
 	snap, err := s.store.LoadPolicySnapshot(ctx)
 	if err != nil {
+		s.policySnapshotRefreshFailures.Add(1)
+		s.policySnapshotConsecutiveRefreshFailures.Add(1)
+		s.policySnapshotLastFailureUnix.Store(time.Now().Unix())
 		return err
 	}
 	s.policySnapshot.Store(snap)
+	s.policySnapshotConsecutiveRefreshFailures.Store(0)
+	s.policySnapshotLastSuccessUnix.Store(time.Now().Unix())
 	return nil
 }
 

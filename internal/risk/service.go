@@ -253,6 +253,15 @@ type Service struct {
 	groupLastFailureUnix     atomic.Int64
 	groupLastSuccessUnix     atomic.Int64
 
+	// Policy-snapshot refresh health, published via DecisionPipelineStatus.
+	// A failed refresh keeps serving the previous snapshot indefinitely, so
+	// without these counters and the loaded-at stamp that staleness is
+	// invisible to operators.
+	policySnapshotRefreshFailures            atomic.Int64
+	policySnapshotConsecutiveRefreshFailures atomic.Int64
+	policySnapshotLastFailureUnix            atomic.Int64
+	policySnapshotLastSuccessUnix            atomic.Int64
+
 	// closeMu and closed make Close idempotent; a second call would otherwise
 	// panic on the already-closed enrichDone channel.
 	closeMu sync.Mutex
