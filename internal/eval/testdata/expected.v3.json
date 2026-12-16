@@ -1,0 +1,1065 @@
+{
+  "schema_version": 1,
+  "corpus": "safe-zone decision truth v3 (offline profile, pattern-expanded)",
+  "corpus_sha256": "ecc2a4d06c0e539cd39171caf1b1089c07c30297902cc0a74eed01bf6284f4a4",
+  "reviewed_by": "operator",
+  "reviewed_at": "2026-12-16",
+  "cases": {
+    "adv-001": {
+      "verdict": "INVALID",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain label exceeds 63 bytes"
+      ]
+    },
+    "adv-002": {
+      "verdict": "INVALID",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain contains an empty label"
+      ]
+    },
+    "adv3-01": {
+      "verdict": "INVALID",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain contains an invalid punycode label"
+      ]
+    },
+    "adv3-02": {
+      "verdict": "INVALID",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain is not a valid internationalized domain name"
+      ]
+    },
+    "adv3-03": {
+      "verdict": "INVALID",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain label exceeds 63 bytes"
+      ]
+    },
+    "adv3-04": {
+      "verdict": "INVALID",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain contains an empty label"
+      ]
+    },
+    "adv3-05": {
+      "verdict": "INVALID",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain contains invalid characters"
+      ]
+    },
+    "adv3-06": {
+      "verdict": "SAFE",
+      "score": 10,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high digit ratio"
+      ]
+    },
+    "benign-001": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-002": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-003": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-004": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-005": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-006": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-007": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-008": {
+      "verdict": "SAFE",
+      "score": 25,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "many hyphens"
+      ]
+    },
+    "benign-009": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-010": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-011": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-012": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "benign-013": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-01": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-02": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-03": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-04": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-05": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-06": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-07": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-08": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-09": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-10": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-11": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-12": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-13": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bn-14": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-01": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "suspicious usage of trusted brand keyword (apple)"
+      ]
+    },
+    "bt-02": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "suspicious usage of trusted brand keyword (momo)"
+      ]
+    },
+    "bt-03": {
+      "verdict": "SUSPICIOUS",
+      "score": 40,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "suspicious brand subdomain usage (apple)"
+      ]
+    },
+    "bt-04": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-05": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-06": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-07": {
+      "verdict": "SUSPICIOUS",
+      "score": 45,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens"
+      ]
+    },
+    "bt-08": {
+      "verdict": "SUSPICIOUS",
+      "score": 45,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens"
+      ]
+    },
+    "bt-09": {
+      "verdict": "SUSPICIOUS",
+      "score": 60,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "domain is long",
+        "many hyphens"
+      ]
+    },
+    "bt-10": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-11": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-12": {
+      "verdict": "SAFE",
+      "score": 25,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern"
+      ]
+    },
+    "bt-13": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-14": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-15": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "bt-16": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "cdn-001": {
+      "verdict": "SAFE",
+      "score": 25,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "suspicious brand subdomain usage (shopee)"
+      ]
+    },
+    "dead-001": {
+      "verdict": "SAFE",
+      "score": 10,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high digit ratio"
+      ]
+    },
+    "dead-002": {
+      "verdict": "SAFE",
+      "score": 25,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "many hyphens"
+      ]
+    },
+    "dga-01": {
+      "verdict": "SAFE",
+      "score": 35,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-02": {
+      "verdict": "SAFE",
+      "score": 35,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-03": {
+      "verdict": "SUSPICIOUS",
+      "score": 45,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high digit ratio",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-04": {
+      "verdict": "SUSPICIOUS",
+      "score": 60,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "high digit ratio",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-05": {
+      "verdict": "SAFE",
+      "score": 35,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-06": {
+      "verdict": "SUSPICIOUS",
+      "score": 45,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high digit ratio",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-07": {
+      "verdict": "SAFE",
+      "score": 35,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-08": {
+      "verdict": "SAFE",
+      "score": 35,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-09": {
+      "verdict": "SAFE",
+      "score": 35,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "dga-10": {
+      "verdict": "SUSPICIOUS",
+      "score": 45,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high digit ratio",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "idn-01": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens",
+        "homoglyph visual spoofing of paypal brand (xn--pypal-4ve)",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "idn-02": {
+      "verdict": "MALICIOUS",
+      "score": 95,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens",
+        "homoglyph visual spoofing of google brand (xn--ggle-55da)"
+      ]
+    },
+    "idn-03": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens",
+        "homoglyph visual spoofing of apple brand (xn--pple-43d)",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "idn-04": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens",
+        "homoglyph visual spoofing of amazon brand (xn--mazon-3ve)",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "idn-05": {
+      "verdict": "MALICIOUS",
+      "score": 95,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens",
+        "homoglyph visual spoofing of facebook brand (xn--fcebook-2fg)"
+      ]
+    },
+    "idn-06": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens",
+        "phishing keyword pattern",
+        "suspicious usage of trusted brand keyword (paypal)"
+      ]
+    },
+    "infra-001": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "infra-002": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "infra-003": {
+      "verdict": "SAFE",
+      "score": 25,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "many hyphens"
+      ]
+    },
+    "infra-004": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "pb-01": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "phishing keyword pattern",
+        "multiple phishing keywords",
+        "suspicious usage of trusted brand keyword (paypal)"
+      ]
+    },
+    "pb-02": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of paypal brand (paypa1)"
+      ]
+    },
+    "pb-03": {
+      "verdict": "MALICIOUS",
+      "score": 70,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of amazon brand (amazom)"
+      ]
+    },
+    "pb-04": {
+      "verdict": "MALICIOUS",
+      "score": 80,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "high digit ratio",
+        "keyboard typosquatting of google brand (g00gle)"
+      ]
+    },
+    "pb-05": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of microsoft brand (micros0ft)"
+      ]
+    },
+    "pb-06": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of facebook brand (facebok)"
+      ]
+    },
+    "pb-07": {
+      "verdict": "MALICIOUS",
+      "score": 70,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of netflix brand (netfllx)"
+      ]
+    },
+    "pb-08": {
+      "verdict": "MALICIOUS",
+      "score": 95,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern",
+        "suspicious usage of trusted brand keyword (shopee)"
+      ]
+    },
+    "pb-09": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of vietcombank brand (vietconbank)"
+      ]
+    },
+    "pb-10": {
+      "verdict": "MALICIOUS",
+      "score": 95,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern",
+        "suspicious usage of trusted brand keyword (bidv)"
+      ]
+    },
+    "pb-11": {
+      "verdict": "MALICIOUS",
+      "score": 95,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern",
+        "suspicious usage of trusted brand keyword (momo)"
+      ]
+    },
+    "pb-12": {
+      "verdict": "MALICIOUS",
+      "score": 95,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern",
+        "suspicious usage of trusted brand keyword (apple)"
+      ]
+    },
+    "pb-13": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of google brand (gogle)"
+      ]
+    },
+    "pb-14": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of amazon brand (amazoon)"
+      ]
+    },
+    "pb-15": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of paypal brand (paypall)"
+      ]
+    },
+    "pb-16": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "keyboard typosquatting of yahoo brand (yaho0)"
+      ]
+    },
+    "pb-17": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "suspicious usage of trusted brand keyword (tiki)"
+      ]
+    },
+    "pb-18": {
+      "verdict": "SAFE",
+      "score": 25,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern"
+      ]
+    },
+    "pb-19": {
+      "verdict": "MALICIOUS",
+      "score": 95,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern",
+        "multiple phishing keywords",
+        "suspicious usage of trusted brand keyword (paypal)"
+      ]
+    },
+    "pb-20": {
+      "verdict": "MALICIOUS",
+      "score": 95,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern",
+        "suspicious usage of trusted brand keyword (microsoft)"
+      ]
+    },
+    "pb-21": {
+      "verdict": "MALICIOUS",
+      "score": 75,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern",
+        "suspicious usage of trusted brand keyword (apple)"
+      ]
+    },
+    "pb-22": {
+      "verdict": "MALICIOUS",
+      "score": 75,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens",
+        "protected Vietnamese public-service keyword abuse (dichvucong)"
+      ]
+    },
+    "pb-23": {
+      "verdict": "SAFE",
+      "score": 25,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern"
+      ]
+    },
+    "pb-24": {
+      "verdict": "MALICIOUS",
+      "score": 70,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "suspicious usage of trusted brand keyword (shopee)"
+      ]
+    },
+    "phish-001": {
+      "verdict": "MALICIOUS",
+      "score": 75,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "phishing keyword pattern",
+        "protected Vietnamese public-service keyword abuse (dichvucong)"
+      ]
+    },
+    "phish-002": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "punycode detected",
+        "many hyphens",
+        "homoglyph visual spoofing of apple brand (xn--pple-43d)",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "phish-003": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "high digit ratio",
+        "suspicious brand subdomain usage (allegro)",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "phish-004": {
+      "verdict": "SUSPICIOUS",
+      "score": 50,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "suspicious usage of trusted brand keyword (spotify)"
+      ]
+    },
+    "phish-005": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "high digit ratio",
+        "suspicious brand subdomain usage (allegro)",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "phish-006": {
+      "verdict": "MALICIOUS",
+      "score": 85,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "high digit ratio",
+        "suspicious brand subdomain usage (allegro)"
+      ]
+    },
+    "pol-001": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "block",
+      "decision": "block|content|unknown",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "pol-002": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "block",
+      "decision": "block|content|unknown",
+      "reasons": null
+    },
+    "pol-003": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "block",
+      "decision": "block|content|unknown",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "pol3-01": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "block",
+      "decision": "block|content|unknown",
+      "reasons": null
+    },
+    "pol3-02": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "block",
+      "decision": "block|content|unknown",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "pol3-03": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "block",
+      "decision": "block|content|unknown",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "pol3-04": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "block",
+      "decision": "block|content|unknown",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "unk-001": {
+      "verdict": "SAFE",
+      "score": 10,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "high digit ratio"
+      ]
+    },
+    "unk-002": {
+      "verdict": "MALICIOUS",
+      "score": 100,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "high digit ratio",
+        "suspicious brand subdomain usage (allegro)",
+        "high_entropy_dga_suspected"
+      ]
+    },
+    "unk-003": {
+      "verdict": "MALICIOUS",
+      "score": 85,
+      "policy": "block",
+      "decision": "",
+      "reasons": [
+        "domain is long",
+        "high digit ratio",
+        "suspicious brand subdomain usage (allegro)"
+      ]
+    },
+    "unk-004": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "unk-005": {
+      "verdict": "SAFE",
+      "score": 15,
+      "policy": "allow",
+      "decision": "",
+      "reasons": [
+        "domain is long"
+      ]
+    },
+    "unk3-01": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "unk3-02": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "unk3-03": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    },
+    "unk3-04": {
+      "verdict": "SAFE",
+      "score": 0,
+      "policy": "allow",
+      "decision": "",
+      "reasons": null
+    }
+  }
+}
