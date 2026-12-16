@@ -93,42 +93,22 @@ func (s *Service) Policy(ctx context.Context, domain string, client ClientInfo) 
 		return policyResult
 	}
 
-	// 3. Check Whitelist
-	if allow := s.resolveWhitelist(ctx, normalized, &preTimer); allow != nil {
-		decision := allow.decision
-		policyResult := Policy{
-			Domain:     normalized,
-			Policy:     "allow",
-			Result:     allow.result,
-			Decision:   decision,
-			CacheHit:   allow.cacheHit,
-			Assessment: assess,
-		}
-		policyResult.Assessment.Evaluated = append(policyResult.Assessment.Evaluated,
-			LayerIdentity, LayerOverride, LayerWhitelist)
-		policyResult.Assessment.Skipped = append(policyResult.Assessment.Skipped,
-			LayerAdblock, LayerGroupPolicy)
-		policyResult.Assessment.Skipped = append(policyResult.Assessment.Skipped, engineSkippedLayers()...)
-		policyResult.Assessment.Timings = preTimer.timings
-		policyResult.DecisionID = decisionID
-		s.telemetry.recordTelemetry(Analysis{
-			Result:     policyResult.Result,
-			CacheHit:   policyResult.CacheHit,
-			AnalyzedAt: time.Now().UTC().Format(time.RFC3339Nano),
-			Decision:   decision,
-			DecisionID: decisionID,
-			Assessment: policyResult.Assessment,
-		}, client)
-		return policyResult
-	}
+	// 3. Check Whitelist. A hit no longer short-circuits the request: it
+	// still bypasses adblock below, but the security analysis and the
+	// client's group enforcement still run, and an explicit group block
+	// (category or strict mode) wins over the whitelist — the same
+	// precedence a group override block already had. Only when group
+	// enforcement allows does the whitelist result return (after step 5).
+	whitelistAllow := s.resolveWhitelist(ctx, normalized, &preTimer)
+	whitelisted := whitelistAllow != nil
 
 	// 3.5 Check Adblock Trie. Group/override lookups above may already have
 	// touched the store; only the post-match lexical assessment below is
 	// backend-free. Check enabled and trie presence before MatchRule so a
 	// nil trie never dereferences and the hot path stays lock/allocation/
-	// I/O-free after the match.
+	// I/O-free after the match. Whitelisted domains skip adblock entirely.
 	var adDetail domaintrie.MatchDetail
-	if s.adblock.isAdblockEnabled() {
+	if !whitelisted && s.adblock.isAdblockEnabled() {
 		if adTrie := s.adblock.adblockTrie.Load(); adTrie != nil {
 			adDetail = adTrie.MatchRuleDetail(normalized)
 		}
@@ -261,6 +241,36 @@ func (s *Service) Policy(ctx context.Context, domain string, client ClientInfo) 
 			}
 		}
 	})
+
+	// Whitelist allow applies only when group enforcement did not block:
+	// the analyzed result above exists solely to feed that enforcement.
+	if whitelisted && policy == "allow" {
+		decision := whitelistAllow.decision
+		policyResult := Policy{
+			Domain:     normalized,
+			Policy:     "allow",
+			Result:     whitelistAllow.result,
+			Decision:   decision,
+			CacheHit:   whitelistAllow.cacheHit,
+			Assessment: assess,
+		}
+		policyResult.Assessment.Evaluated = append(policyResult.Assessment.Evaluated,
+			LayerIdentity, LayerOverride, LayerWhitelist)
+		policyResult.Assessment.Skipped = append(policyResult.Assessment.Skipped,
+			LayerAdblock, LayerGroupPolicy)
+		policyResult.Assessment.Skipped = append(policyResult.Assessment.Skipped, engineSkippedLayers()...)
+		policyResult.Assessment.Timings = preTimer.timings
+		policyResult.DecisionID = decisionID
+		s.telemetry.recordTelemetry(Analysis{
+			Result:     policyResult.Result,
+			CacheHit:   policyResult.CacheHit,
+			AnalyzedAt: time.Now().UTC().Format(time.RFC3339Nano),
+			Decision:   decision,
+			DecisionID: decisionID,
+			Assessment: policyResult.Assessment,
+		}, client)
+		return policyResult
+	}
 
 	policyResult := Policy{
 		Domain:     result.Domain,

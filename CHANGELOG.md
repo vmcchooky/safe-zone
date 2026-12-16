@@ -20,6 +20,26 @@ PR merges to `main`, oldest batch first.
   tool change starts from a fresh install.
 
 ### Security
+- Algorithm audit (semantics fixes, each with a characterization test):
+  `NormalizeDomain` canonicalizes internationalized names to punycode
+  A-labels, so the Unicode and punycode spellings of one name are a
+  single identity to the feed, whitelist, overrides, brand records and
+  every cache key (previously a Unicode feed entry or whitelist row
+  silently missed punycode wire queries). The brand matcher now takes
+  the strongest evidence across brands instead of the first hit in seed
+  order, glued short-brand compositions (`momopay.com`, `bidvpay.com`)
+  are detected, and the entropy-DGA check no longer switches off when
+  the label contains a hyphen or a phishing keyword (two corpus-v2
+  phishing cases move from label-gap SUSPICIOUS to MALICIOUS; recall
+  0.3333 → 0.6667 at FPR 0.0000, FP-guard unchanged). Threat-feed
+  admission refuses wildcard-PSL namespace roots
+  (`compute-1.amazonaws.com`) whose tenants would otherwise inherit a
+  host block, and the runtime matcher stops its parent walk at the
+  registrable domain so a broad member already in Redis cannot
+  mass-block a namespace. In `Policy`, a whitelist hit no longer
+  bypasses group enforcement: category/strict group policy blocks even
+  whitelisted domains, while the whitelist still wins over adblock and
+  over the bare verdict for clients whose group does not act.
 - Algorithm audit (correctness fixes, no verdict-semantics changes):
   the policy snapshot now sorts CIDR mappings longest-prefix-first like
   the DB cache, so a broad mapping no longer shadows a narrower one;

@@ -41,17 +41,25 @@ func TestDetectionBrandsExtendDefaults(t *testing.T) {
 
 func TestDetectionBrandsDriveLexicalVerdicts(t *testing.T) {
 	a := NewAnalyzerWithBrandStore(config.DefaultAnalysisConfig(), NewMemoryBrandStore(DefaultTrustedBrands()))
-	// Campaign/impersonation shapes move from SAFE into SUSPICIOUS routing
-	// (ML/enrichment eligible) without reaching MALICIOUS on lexical alone.
-	for domain, want := range map[string]int{
-		"ahshyallegrolokalnie.pl-835347547.click":          55,
-		"allegro.pl-oferta64457.click":                     55,
-		"allegrolokalnie.pl-oferta019262910002726170.shop": 65,
-		"pl.spotify-original.com":                          50,
-	} {
-		r := a.Analyze(domain)
-		if r.Verdict != VerdictSuspicious || r.Score != want {
-			t.Errorf("Analyze(%q) = %s %d; want SUSPICIOUS %d (%q)", domain, r.Verdict, r.Score, want, r.Reasons)
+	// Campaign/impersonation shapes move out of SAFE into SUSPICIOUS
+	// routing (ML/enrichment eligible). The two shapes whose registrable
+	// label is also high-entropy DGA-like additionally earn the entropy
+	// evidence and reach MALICIOUS on lexical alone — matching their
+	// truth labels in corpus v2 (previously label-gaps).
+	cases := []struct {
+		domain  string
+		verdict Verdict
+		score   int
+	}{
+		{"ahshyallegrolokalnie.pl-835347547.click", VerdictMalicious, 90},
+		{"allegro.pl-oferta64457.click", VerdictSuspicious, 55},
+		{"allegrolokalnie.pl-oferta019262910002726170.shop", VerdictMalicious, 100},
+		{"pl.spotify-original.com", VerdictSuspicious, 50},
+	}
+	for _, tc := range cases {
+		r := a.Analyze(tc.domain)
+		if r.Verdict != tc.verdict || r.Score != tc.score {
+			t.Errorf("Analyze(%q) = %s %d; want %s %d (%q)", tc.domain, r.Verdict, r.Score, tc.verdict, tc.score, r.Reasons)
 		}
 	}
 }

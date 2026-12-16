@@ -35,14 +35,16 @@ const defaultRedisBatchSize = 1000
 
 // isPublicSuffixMember reports whether domain is itself a public suffix
 // (shared infrastructure root such as github.io, or a PSL-wildcard leaf
-// such as ec2-1-2-3.compute-1.amazonaws.com). Admitting it as a host IOC
-// lets the parent-walk matcher block everything at or beneath it, so sync
-// refuses such members in every admission mode. This deliberately trades a
-// small exact-match recall loss on ephemeral single-tenant leaves (which
-// lexical scoring still evaluates) for zero risk of blocking a shared
-// region endpoint or tenant root for the full entry TTL. IP literals are
-// never public suffixes: an address is already the narrowest host-level
-// identity available.
+// such as ec2-1-2-3.compute-1.amazonaws.com) or the parent of a wildcard
+// rule (compute-1.amazonaws.com, whose tenants are themselves public
+// suffixes). Admitting any of these as a host IOC lets the parent-walk
+// matcher block everything at or beneath it, so sync refuses such members
+// in every admission mode. This deliberately trades a small exact-match
+// recall loss on ephemeral single-tenant leaves (which lexical scoring
+// still evaluates) for zero risk of blocking a shared region endpoint or
+// tenant root for the full entry TTL. IP literals are never public
+// suffixes: an address is already the narrowest host-level identity
+// available.
 func isPublicSuffixMember(domain string) bool {
 	value := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
 	if value == "" || net.ParseIP(value) != nil {
@@ -51,7 +53,15 @@ func isPublicSuffixMember(domain string) bool {
 	suffix, _ := publicsuffix.PublicSuffix(value)
 	// Both ICANN and private sections count: either one marks a shared
 	// root whose tenants must not inherit a host block.
-	return suffix != "" && strings.EqualFold(suffix, value)
+	if suffix != "" && strings.EqualFold(suffix, value) {
+		return true
+	}
+	// Wildcard parent: probe with a synthetic tenant label. If the probe
+	// itself becomes a public suffix, a *.value rule exists in the PSL
+	// and every tenant beneath value shares this namespace root.
+	probe := "x." + value
+	probeSuffix, _ := publicsuffix.PublicSuffix(probe)
+	return strings.EqualFold(probeSuffix, probe)
 }
 
 // isSharedServingRefused reports whether a host is refused by the feed

@@ -369,13 +369,25 @@ func validateBrand(brand analysis.Brand) error {
 	return nil
 }
 
+// canonicalStoredBrandDomain stores brand domains in the same ASCII
+// canonical form NormalizeDomain produces for queries (punycode A-labels,
+// no trailing dot), so persisted rows match regardless of the spelling
+// the operator entered. Invalid spellings keep the lowercased raw form
+// and are rejected later by validateBrand.
+func canonicalStoredBrandDomain(s string) string {
+	if canonical, err := analysis.NormalizeDomain(s); err == nil {
+		return canonical
+	}
+	return s
+}
+
 func normalizeBrandForStore(brand analysis.Brand) analysis.Brand {
 	brand.Name = strings.ToLower(strings.TrimSpace(brand.Name))
-	brand.OfficialDomain = strings.ToLower(strings.TrimSpace(brand.OfficialDomain))
+	brand.OfficialDomain = canonicalStoredBrandDomain(strings.ToLower(strings.TrimSpace(brand.OfficialDomain)))
 	alts := make([]string, 0, len(brand.AltDomains))
 	seen := make(map[string]struct{}, len(brand.AltDomains))
 	for _, alt := range brand.AltDomains {
-		alt = strings.ToLower(strings.TrimSpace(alt))
+		alt = canonicalStoredBrandDomain(strings.ToLower(strings.TrimSpace(alt)))
 		if alt == "" {
 			continue
 		}
