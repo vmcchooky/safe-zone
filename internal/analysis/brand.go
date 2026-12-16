@@ -1730,9 +1730,11 @@ func suspiciousLabelParts(label string) (string, []string) {
 
 // brandGluedMatch reports whether label embeds the brand as glued
 // composition. Brands of 6+ chars match anywhere (substring); shorter
-// brands (momo, bidv, apple) only match as a glued prefix or suffix
-// (momopay, paymomo) — a bare substring rule at that length drowns in
-// unrelated names that merely contain the letters.
+// brands (momo, bidv, apple) only match as a glued prefix or suffix —
+// and only when the glued remainder carries a service token (pay,
+// login, bank, ...): bare prefix/suffix embedding also matches ordinary
+// words that start or end with the brand letters (pineapple ends in
+// "apple", momoshop starts with "momo"), which are not impersonations.
 func brandGluedMatch(lower, brandName string) bool {
 	if len(brandName) >= 6 {
 		return strings.Contains(lower, brandName)
@@ -1740,7 +1742,37 @@ func brandGluedMatch(lower, brandName string) bool {
 	if len(brandName) < 4 {
 		return false
 	}
-	return strings.HasPrefix(lower, brandName) || strings.HasSuffix(lower, brandName)
+	return shortBrandServiceRemainder(lower, brandName)
+}
+
+// shortBrandServiceTokens are the glued remainders that turn a short
+// brand embedding into attacker-style composition (momopay, bidvbank).
+var shortBrandServiceTokens = map[string]bool{
+	"pay": true, "payment": true, "login": true, "secure": true,
+	"verify": true, "bank": true, "wallet": true, "signin": true,
+	"auth": true, "account": true, "crypto": true, "transfer": true,
+	"money": true, "finance": true,
+}
+
+func shortBrandServiceRemainder(lower, brandName string) bool {
+	var rest string
+	switch {
+	case strings.HasPrefix(lower, brandName):
+		rest = lower[len(brandName):]
+	case strings.HasSuffix(lower, brandName):
+		rest = lower[:len(lower)-len(brandName)]
+	default:
+		return false
+	}
+	if rest == "" {
+		return false
+	}
+	for _, token := range strings.Split(rest, "-") {
+		if shortBrandServiceTokens[token] {
+			return true
+		}
+	}
+	return false
 }
 
 // matchesSuspiciousLabel: exact, hyphen-part, or glued embedding (see

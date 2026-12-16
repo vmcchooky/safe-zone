@@ -270,31 +270,25 @@
       "reasons": null
     },
     "bt-01": {
-      "verdict": "SUSPICIOUS",
-      "score": 50,
+      "verdict": "SAFE",
+      "score": 0,
       "policy": "allow",
       "decision": "",
-      "reasons": [
-        "suspicious usage of trusted brand keyword (apple)"
-      ]
+      "reasons": null
     },
     "bt-02": {
-      "verdict": "SUSPICIOUS",
-      "score": 50,
+      "verdict": "SAFE",
+      "score": 0,
       "policy": "allow",
       "decision": "",
-      "reasons": [
-        "suspicious usage of trusted brand keyword (momo)"
-      ]
+      "reasons": null
     },
     "bt-03": {
-      "verdict": "SUSPICIOUS",
-      "score": 40,
+      "verdict": "SAFE",
+      "score": 0,
       "policy": "allow",
       "decision": "",
-      "reasons": [
-        "suspicious brand subdomain usage (apple)"
-      ]
+      "reasons": null
     },
     "bt-04": {
       "verdict": "SAFE",
@@ -318,34 +312,30 @@
       "reasons": null
     },
     "bt-07": {
-      "verdict": "SUSPICIOUS",
-      "score": 45,
+      "verdict": "SAFE",
+      "score": 35,
       "policy": "allow",
       "decision": "",
       "reasons": [
-        "punycode detected",
-        "many hyphens"
+        "punycode detected"
       ]
     },
     "bt-08": {
-      "verdict": "SUSPICIOUS",
-      "score": 45,
+      "verdict": "SAFE",
+      "score": 35,
       "policy": "allow",
       "decision": "",
       "reasons": [
-        "punycode detected",
-        "many hyphens"
+        "punycode detected"
       ]
     },
     "bt-09": {
-      "verdict": "SUSPICIOUS",
-      "score": 60,
+      "verdict": "SAFE",
+      "score": 35,
       "policy": "allow",
       "decision": "",
       "reasons": [
-        "punycode detected",
-        "domain is long",
-        "many hyphens"
+        "punycode detected"
       ]
     },
     "bt-10": {
@@ -429,8 +419,8 @@
       ]
     },
     "dga-01": {
-      "verdict": "SAFE",
-      "score": 35,
+      "verdict": "SUSPICIOUS",
+      "score": 40,
       "policy": "allow",
       "decision": "",
       "reasons": [
@@ -438,8 +428,8 @@
       ]
     },
     "dga-02": {
-      "verdict": "SAFE",
-      "score": 35,
+      "verdict": "SUSPICIOUS",
+      "score": 40,
       "policy": "allow",
       "decision": "",
       "reasons": [
@@ -468,8 +458,8 @@
       ]
     },
     "dga-05": {
-      "verdict": "SAFE",
-      "score": 35,
+      "verdict": "SUSPICIOUS",
+      "score": 40,
       "policy": "allow",
       "decision": "",
       "reasons": [
@@ -487,8 +477,8 @@
       ]
     },
     "dga-07": {
-      "verdict": "SAFE",
-      "score": 35,
+      "verdict": "SUSPICIOUS",
+      "score": 40,
       "policy": "allow",
       "decision": "",
       "reasons": [
@@ -496,8 +486,8 @@
       ]
     },
     "dga-08": {
-      "verdict": "SAFE",
-      "score": 35,
+      "verdict": "SUSPICIOUS",
+      "score": 40,
       "policy": "allow",
       "decision": "",
       "reasons": [
@@ -505,8 +495,8 @@
       ]
     },
     "dga-09": {
-      "verdict": "SAFE",
-      "score": 35,
+      "verdict": "SUSPICIOUS",
+      "score": 40,
       "policy": "allow",
       "decision": "",
       "reasons": [
@@ -530,19 +520,17 @@
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "homoglyph visual spoofing of paypal brand (xn--pypal-4ve)",
         "high_entropy_dga_suspected"
       ]
     },
     "idn-02": {
       "verdict": "MALICIOUS",
-      "score": 95,
+      "score": 85,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "homoglyph visual spoofing of google brand (xn--ggle-55da)"
       ]
     },
@@ -553,7 +541,6 @@
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "homoglyph visual spoofing of apple brand (xn--pple-43d)",
         "high_entropy_dga_suspected"
       ]
@@ -565,19 +552,17 @@
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "homoglyph visual spoofing of amazon brand (xn--mazon-3ve)",
         "high_entropy_dga_suspected"
       ]
     },
     "idn-05": {
       "verdict": "MALICIOUS",
-      "score": 95,
+      "score": 85,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "homoglyph visual spoofing of facebook brand (xn--fcebook-2fg)"
       ]
     },
@@ -588,7 +573,6 @@
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "phishing keyword pattern",
         "suspicious usage of trusted brand keyword (paypal)"
       ]
@@ -792,12 +776,13 @@
       ]
     },
     "pb-18": {
-      "verdict": "SAFE",
-      "score": 25,
+      "verdict": "SUSPICIOUS",
+      "score": 55,
       "policy": "allow",
       "decision": "",
       "reasons": [
-        "phishing keyword pattern"
+        "phishing keyword pattern",
+        "multiple phishing keywords"
       ]
     },
     "pb-19": {
@@ -838,7 +823,6 @@
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "protected Vietnamese public-service keyword abuse (dichvucong)"
       ]
     },
@@ -877,7 +861,6 @@
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "homoglyph visual spoofing of apple brand (xn--pple-43d)",
         "high_entropy_dga_suspected"
       ]

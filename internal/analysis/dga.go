@@ -103,6 +103,21 @@ func isDGASuspected(mainLabel string, entropyThreshold float64) bool {
 	return false
 }
 
+// isDGAStronglySuspected reports the hard-branch evidence at its most
+// irregular: above-threshold entropy with wildly un-English letter pairs
+// (ratio at most half the irregular ceiling). The analyzer floors such
+// labels to the SUSPICIOUS band — the flat entropy score alone (35)
+// otherwise leaves even textbook DGAs at SAFE.
+func isDGAStronglySuspected(mainLabel string, entropyThreshold float64) bool {
+	if len(mainLabel) < 10 {
+		return false
+	}
+	if ShannonEntropy(mainLabel) <= entropyThreshold {
+		return false
+	}
+	return englishBigramRatio(mainLabel) < dgaIrregularBigramRatio/2
+}
+
 // englishBigrams is the set of frequent English letter pairs used by
 // englishBigramRatio. Drawn from standard bigram frequency tables; only
 // pairs frequent enough to appear in most words are included, so the ratio

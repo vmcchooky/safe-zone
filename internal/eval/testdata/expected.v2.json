@@ -200,7 +200,6 @@
       "decision": "",
       "reasons": [
         "punycode detected",
-        "many hyphens",
         "homoglyph visual spoofing of apple brand (xn--pple-43d)",
         "high_entropy_dga_suspected"
       ]

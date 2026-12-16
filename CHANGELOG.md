@@ -20,6 +20,24 @@ PR merges to `main`, oldest batch first.
   tool change starts from a fresh install.
 
 ### Security
+- Corpus-v3 follow-up fixes (measured on the 120-case pattern-expanded
+  corpus, FP-guard unchanged): strongly DGA-suspected labels (high
+  entropy with wildly irregular bigrams) now floor to the SUSPICIOUS
+  band instead of resting at the flat entropy score of 35 — all 10
+  constructed DGA cases now flag at SUSPICIOUS or above; multiple
+  phishing keywords embedded mid-token (`xsecurexloginxverify`) now
+  count, while a single infix substring stays free; punycode encoding
+  hyphens (the `xn--` prefix and delimiter) no longer count toward
+  the hyphen threshold and long-domain length is measured on the
+  decoded name, so legitimate IDNs (`münchen.de`,
+  `café-paris-bistro.fr`) score SAFE; short-brand glued matching now
+  requires a service-token remainder (pay/login/bank/...), so
+  ordinary words ending or starting with a short brand token
+  (`pineapple.com`, `momoshop.vn`) stay clean while `momopay` /
+  `bidvpay` detection is unchanged. On corpus v3 every safe-labeled
+  case now reads SAFE, 45/46 malicious cases flag at SUSPICIOUS or
+  above (the one full miss is the bank-abbreviation construction),
+  and corpus v2 recall is unchanged at 0.8333.
 - Algorithm audit, remaining P2 items: digit-ratio and Shannon entropy
   now use rune denominators (multibyte digits/labels no longer skew
   both scorers), digit ratio is scoped to the registrable main label,

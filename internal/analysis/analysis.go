@@ -316,12 +316,12 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 		reasons = append(reasons, "punycode detected")
 	}
 
-	if len(domain) > a.config.LongDomainLength {
+	if domainScoringLength(domain) > a.config.LongDomainLength {
 		score += a.config.LongDomainScore
 		reasons = append(reasons, "domain is long")
 	}
 
-	if hyphenCount := strings.Count(domain, "-"); hyphenCount >= a.config.HyphenCountThreshold {
+	if hyphenCount := domainHyphenCount(domain); hyphenCount >= a.config.HyphenCountThreshold {
 		score += a.config.HyphenScore
 		reasons = append(reasons, "many hyphens")
 	}
@@ -379,6 +379,13 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 		if isDGASuspected(mainLabel, a.config.EntropyThreshold) {
 			score += a.config.EntropyScore
 			reasons = append(reasons, highEntropyDGAReason)
+			// Strong DGA evidence alone must reach the SUSPICIOUS band:
+			// the flat entropy score (35) otherwise leaves textbook
+			// random labels at SAFE. English-like high-entropy names do
+			// not take this floor (their bigram ratio is regular).
+			if isDGAStronglySuspected(mainLabel, a.config.EntropyThreshold) && score < 40 {
+				score = 40
+			}
 		}
 	}
 
@@ -608,6 +615,39 @@ func NormalizeDomain(input string) (string, error) {
 	return value, nil
 }
 
+// domainHyphenCount counts attacker-chosen hyphens, excluding punycode
+// encoding syntax: a legitimate IDN's A-label hyphens are the xn-- prefix
+// (2) plus the delimiter (1 when encoded tail follows), none of which the
+// registrant chose as visible hyphens.
+func domainHyphenCount(domain string) int {
+	count := 0
+	for _, label := range strings.Split(domain, ".") {
+		h := strings.Count(label, "-")
+		if strings.HasPrefix(label, "xn--") {
+			h -= 2
+			if h > 0 {
+				h--
+			}
+		}
+		if h > 0 {
+			count += h
+		}
+	}
+	return count
+}
+
+// domainScoringLength measures the name a user actually sees: for
+// punycode domains the decoded Unicode length, because A-label expansion
+// alone would push benign IDNs over the long-domain threshold.
+func domainScoringLength(domain string) int {
+	if strings.Contains(domain, "xn--") {
+		if decoded, err := idna.ToUnicode(domain); err == nil {
+			return utf8.RuneCountInString(decoded)
+		}
+	}
+	return len(domain)
+}
+
 func digitRatio(value string) float64 {
 	if value == "" {
 		return 0
@@ -659,10 +699,29 @@ func (a *Analyzer) suspiciousKeywordStats(value string) (int, int) {
 	keywords := a.keywords()
 	tokens := domainTokens(value)
 	keywordCount := 0
+	matched := make(map[string]bool, len(keywords))
 	for _, keyword := range keywords {
 		if keywordMatchesTokens(tokens, keyword) {
 			keywordCount++
+			matched[keyword] = true
 		}
+	}
+
+	// Multi-keyword infix embedding (xsecurexloginxverify): several
+	// distinct keywords buried mid-token are an attacker composition,
+	// while a single embedded substring ("unsecurable") stays free.
+	lowerValue := strings.ToLower(value)
+	infixCount := 0
+	for _, keyword := range keywords {
+		if matched[keyword] || len(keyword) < 5 {
+			continue
+		}
+		if strings.Contains(lowerValue, keyword) {
+			infixCount++
+		}
+	}
+	if infixCount >= 2 {
+		keywordCount += infixCount
 	}
 
 	if keywordCount == 0 {
