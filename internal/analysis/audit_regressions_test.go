@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"safe-zone/internal/config"
 )
 
 // Regression (algorithm audit): the brand loop returned on the FIRST hit,
@@ -88,6 +90,74 @@ func TestBrandOfficialDomainCanonicalizedFromUnicode(t *testing.T) {
 	for _, domain := range []string{"münchen.de", "xn--mnchen-3ya.de", "www.xn--mnchen-3ya.de"} {
 		if spoof, reason, _ := checkBrandSpoofing(domain, 50, brands, nil); spoof {
 			t.Errorf("checkBrandSpoofing(%q) = spoof (%q); want official clean", domain, reason)
+		}
+	}
+}
+
+// Improvement (corpus v3 measurement): a strongly DGA-suspected label
+// (high entropy AND wildly irregular bigrams) earned only the flat
+// entropy score of 35, below the 40 SUSPICIOUS band, so pure DGA labels
+// still read SAFE. Strong DGA evidence now floors the total at 40.
+// English-like high-entropy words (regular bigrams) stay untouched.
+func TestDGAStrongEvidenceFloorsToSuspiciousBand(t *testing.T) {
+	result := analyzeDefault("qxzvjkwrmpzatyhs.com")
+	if !containsReason(result.Reasons, highEntropyDGAReason) {
+		t.Fatalf("expected entropy DGA reason, got %v", result.Reasons)
+	}
+	if result.Verdict != VerdictSuspicious {
+		t.Fatalf("strong DGA label verdict = %s (score %d), want SUSPICIOUS floor", result.Verdict, result.Score)
+	}
+
+	control := analyzeDefault("dictionary.com")
+	if containsReason(control.Reasons, highEntropyDGAReason) || control.Verdict != VerdictSafe {
+		t.Fatalf("english-like high-entropy control = %s %d %v, want SAFE without entropy reason", control.Verdict, control.Score, control.Reasons)
+	}
+}
+
+// Improvement (corpus v3 measurement): keyword matching is token-boundary
+// based, so attackers embedding several keywords mid-token
+// (xsecurexloginxverify) scored zero. Two or more distinct embedded
+// keywords (not already token-matched) now count; a single infix remains
+// free (unsecurable-host stays clean, pinned elsewhere).
+func TestKeywordInfixMultiKeywordCounts(t *testing.T) {
+	a := NewAnalyzerWithBrandStore(config.DefaultAnalysisConfig(), nil)
+	if count, _ := a.suspiciousKeywordStats("xsecurexloginxverify.com"); count < 2 {
+		t.Fatalf("infix multi-keyword count = %d, want >=2", count)
+	}
+	if count, _ := a.suspiciousKeywordStats("xloginx.example.com"); count != 0 {
+		t.Fatalf("single infix keyword count = %d, want 0", count)
+	}
+	if result := analyzeDefault("xsecurexloginxverify.com"); result.Score < 40 {
+		t.Fatalf("infix-embedded domain score = %d (%v), want >=40", result.Score, result.Reasons)
+	}
+}
+
+// Improvement (corpus v3 measurement): legit IDNs were charged for the
+// xn-- prefix and punycode delimiter hyphens as if attacker-chosen,
+// landing SAFE city names at SUSPICIOUS 45. Encoding syntax hyphens no
+// longer count toward the hyphen threshold.
+func TestLegitIDNHyphensNotCharged(t *testing.T) {
+	for _, domain := range []string{"münchen.de", "bücher.example", "caf\u00e9-paris-bistro.fr"} {
+		if result := analyzeDefault(domain); result.Verdict != VerdictSafe {
+			t.Errorf("Analyze(%q) = %s %d (%v), want SAFE", domain, result.Verdict, result.Score, result.Reasons)
+		}
+	}
+}
+
+// Improvement (corpus v3 measurement): the short-brand glued rule fired
+// on any prefix/suffix embedding, flagging ordinary words that merely
+// start or end with a short brand token (pineapple, momoshop). Short
+// glued brands now require a service-token remainder (pay, login,
+// bank, secure, ...), which keeps momopay/bidvpay/applepay detected.
+func TestShortBrandGluedRequiresServiceToken(t *testing.T) {
+	for _, domain := range []string{"pineapple.com", "momoshop.vn"} {
+		if spoof, reason, _ := CheckBrandSpoofing(domain, 50); spoof {
+			t.Errorf("CheckBrandSpoofing(%q) = spoof (%q); want clean ordinary word", domain, reason)
+		}
+	}
+	for _, domain := range []string{"momopay.com", "bidvpay.com", "applepay.com", "paymomo.com", "bidvbank-login.xyz"} {
+		if spoof, reason, _ := CheckBrandSpoofing(domain, 50); !spoof {
+			t.Errorf("CheckBrandSpoofing(%q) = clean (%q); want service-glued short-brand spoof", domain, reason)
 		}
 	}
 }
