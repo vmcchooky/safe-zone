@@ -189,6 +189,7 @@ func (s *Service) AnalyzeWithOptions(ctx context.Context, domain string, client 
 	var evidence []osint.Evidence
 	var decision *PolicyDecision
 	assess := newDomainAssessment()
+	s.stampDecisionSnapshot(&assess)
 	decisionID := decisionIDFor(ctx)
 	var preTimer layerTimer
 
@@ -281,6 +282,7 @@ func (s *Service) AnalyzeWithOptions(ctx context.Context, domain string, client 
 	} else {
 		a.Assessment.Skipped = append(a.Assessment.Skipped, skippedLayer(LayerURLML, SkipNoURLContext))
 	}
+	s.stampDecisionSnapshot(&a.Assessment)
 	s.telemetry.recordTelemetry(a, client)
 	return a
 }
@@ -312,6 +314,9 @@ func (s *Service) analyze(ctx context.Context, domain string, lookupMode osintLo
 		err = fetchErr
 		currentRevision = fetched.feedRevision
 		currentBrandRevision = fetched.brandRevision
+		if fetchErr == nil {
+			s.rememberCacheRevisions(fetched.feedRevision, fetched.brandRevision, fetched.feedKnown && fetched.brandKnown)
+		}
 		epoch := cacheEpoch{
 			AnalysisRevision: analysisAlgorithmRevision,
 			ConfigRevision:   currentConfigRevision,

@@ -29,6 +29,7 @@ func (s *Service) RefreshPolicySnapshot(ctx context.Context) error {
 		return err
 	}
 	s.policySnapshot.Store(snap)
+	s.policySnapshotRevision.Add(1)
 	s.policySnapshotConsecutiveRefreshFailures.Store(0)
 	s.policySnapshotLastSuccessUnix.Store(time.Now().Unix())
 	return nil

@@ -42,6 +42,7 @@ func (s *Service) resolveClientGroupMemo(ctx context.Context, client ClientInfo,
 func (s *Service) Policy(ctx context.Context, domain string, client ClientInfo) Policy {
 	normalized, err := analysis.NormalizeDomain(domain)
 	assess := newDomainAssessment()
+	s.stampDecisionSnapshot(&assess)
 	decisionID := decisionIDFor(ctx)
 	var preTimer layerTimer
 	if err != nil {
@@ -285,6 +286,7 @@ func (s *Service) Policy(ctx context.Context, domain string, client ClientInfo) 
 	policyResult.Assessment.Skipped = engineAssess.Skipped
 	policyResult.Assessment.Timings = mergeTimings(preTimer.timings, engineAssess.Timings)
 	policyResult.Assessment.Feed = engineAssess.Feed
+	policyResult.Assessment.SnapshotID = assess.SnapshotID
 	if excRule != nil {
 		// Content axis only: the exception suppresses the adblock block, so
 		// the decision is allow while the overall policy above still follows

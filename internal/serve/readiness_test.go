@@ -54,6 +54,20 @@ func TestEvaluateReadinessMandatoryFailureIsNotReady(t *testing.T) {
 	}
 }
 
+func TestEvaluateReadinessMandatoryFailureDoesNotTruncate(t *testing.T) {
+	report := EvaluateReadiness(context.Background(),
+		ReadinessCheck{Name: "sqlite", Mandatory: true, Check: func(context.Context) error { return errors.New("disk I/O error") }},
+		ReadinessCheck{Name: "redis", Mandatory: false, Check: func(context.Context) error { return nil }},
+		ReadinessCheck{Name: "feed_freshness", Mandatory: false, Check: func(context.Context) error { return errors.New("stale") }},
+	)
+	if report.Status != "not_ready" {
+		t.Fatalf("status = %q, want not_ready", report.Status)
+	}
+	if report.Checks["sqlite"] != "unavailable" || report.Checks["redis"] != "ok" || report.Checks["feed_freshness"] != "unavailable" {
+		t.Fatalf("checks truncated: %+v", report.Checks)
+	}
+}
+
 // /readyz is public on both services. The raw dependency error can name an
 // internal path, host or credential, so it must stay in the log and never
 // reach the response body.

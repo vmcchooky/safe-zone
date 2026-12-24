@@ -2,8 +2,11 @@ package risk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"safe-zone/internal/analysis"
+	"safe-zone/internal/feed"
 	"safe-zone/internal/serve"
 )
 
@@ -48,6 +51,41 @@ func (s *Service) ReadinessChecks() []serve.ReadinessCheck {
 				return nil
 			},
 		},
+		{
+			Name:      "feed_freshness",
+			Mandatory: false,
+			Check:     func(ctx context.Context) error { return s.checkFeedFreshness(ctx) },
+		},
+		{
+			Name:      "adblock_sync",
+			Mandatory: false,
+			Check: func(context.Context) error {
+				if s.adblock == nil {
+					return nil
+				}
+				status := s.adblock.AdblockStatus()
+				if !status.Enabled {
+					return nil
+				}
+				if !status.LastSyncOK {
+					return errors.New("adblock last sync failed")
+				}
+				return nil
+			},
+		},
+		{
+			Name:      "ml_bundle",
+			Mandatory: false,
+			Check: func(context.Context) error {
+				if s.ml == nil || s.ml.mlMode == analysis.MLModeDisabled {
+					return nil
+				}
+				if s.ml.mlClassifier == nil || !s.ml.mlClassifier.Enabled() {
+					return errors.New("ml classifier not ready")
+				}
+				return nil
+			},
+		},
 	}
 }
 
@@ -60,6 +98,31 @@ func (s *Service) checkStore(ctx context.Context) error {
 		return nil
 	}
 	return db.Ping(ctx)
+}
+
+func (s *Service) FeedStatus(ctx context.Context) feed.StatusSummary {
+	if s == nil {
+		return feed.StatusSummary{Status: "disabled"}
+	}
+	key := defaultThreatFeedKey
+	if s.feed != nil && s.feed.threatFeedKey != "" {
+		key = s.feed.threatFeedKey
+	}
+	return feed.ReadStatusSummary(ctx, s.redis, key, s.feedPreset, s.feedSources, s.feedStaleAfter)
+}
+
+func (s *Service) checkFeedFreshness(ctx context.Context) error {
+	if s.redis == nil || !s.redis.Enabled() || len(s.feedSources) == 0 {
+		return nil
+	}
+	summary := s.FeedStatus(ctx)
+	if summary.Error != "" {
+		return fmt.Errorf("threat feed status unavailable: %s", summary.Error)
+	}
+	if summary.Stale {
+		return errors.New("threat feed is stale")
+	}
+	return nil
 }
 
 // checkRedis verifies that the cache and feed store is reachable.

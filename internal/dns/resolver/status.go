@@ -6,6 +6,7 @@ import (
 
 	"safe-zone/internal/api/httputil"
 	"safe-zone/internal/buildinfo"
+	"safe-zone/internal/feed"
 	"safe-zone/internal/risk"
 )
 
@@ -32,6 +33,8 @@ type StatusResponse struct {
 	ML                   risk.MLStatus                   `json:"ml"`
 	Adblock              risk.AdblockStatus              `json:"adblock"`
 	DecisionPipeline     risk.DecisionPipelineStatus     `json:"decision_pipeline"`
+	FeedSync             feed.StatusSummary              `json:"feed_sync"`
+	DecisionSnapshot     risk.DecisionSnapshotStatus     `json:"decision_snapshot"`
 	Endpoints            []string                        `json:"endpoints"`
 	Time                 string                          `json:"time"`
 }
@@ -77,6 +80,8 @@ func (r *Resolver) StatusHandler(w http.ResponseWriter, req *http.Request) {
 		// instead of something an operator has to infer.
 		Adblock:          r.Risk.Adblock().AdblockStatus(),
 		DecisionPipeline: r.Risk.DecisionPipelineStatus(),
+		FeedSync:         r.Risk.FeedStatus(req.Context()),
+		DecisionSnapshot: r.Risk.DecisionSnapshotStatus(),
 		Endpoints: []string{
 			"/",
 			"/healthz",

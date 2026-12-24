@@ -13,6 +13,7 @@ import (
 	"safe-zone/internal/analysis"
 	"safe-zone/internal/cache"
 	"safe-zone/internal/config"
+	"safe-zone/internal/feed"
 	"safe-zone/internal/logjson"
 	"safe-zone/internal/osint"
 	"safe-zone/internal/store"
@@ -187,24 +188,36 @@ func NewServiceFromEnvForRoleE(nodeRole string) (*Service, error) {
 		}
 	}
 
+	feedPreset := config.String("SAFE_ZONE_AGENT_FEED_PRESET", "")
+	feedSources, feedSourcesErr := feed.ResolveSources(config.String("SAFE_ZONE_AGENT_FEED_SOURCES", ""), feedPreset)
+	if feedSourcesErr != nil {
+		return nil, feedSourcesErr
+	}
+	if len(feedSources) == 0 {
+		feedSources = feed.ParseSources(config.String("SAFE_ZONE_THREAT_FEED_SOURCE", ""))
+	}
+
 	return NewService(Options{
-		Redis:         redisCache,
-		RedisTimeout:  config.DurationMillis("SAFE_ZONE_REDIS_TIMEOUT_MS", 250*time.Millisecond),
-		TTLAllowed:    config.DurationSeconds("SAFE_ZONE_CACHE_TTL_ALLOWED_SECONDS", 3*time.Hour),
-		TTLSuspicious: config.DurationSeconds("SAFE_ZONE_CACHE_TTL_SUSPICIOUS_SECONDS", time.Hour),
-		TTLBlocked:    config.DurationSeconds("SAFE_ZONE_CACHE_TTL_BLOCKED_SECONDS", 6*time.Hour),
-		RecentLimit:   int64(config.Int("SAFE_ZONE_DASHBOARD_RECENT_LIMIT", 25)),
-		RecentTTL:     config.DurationSeconds("SAFE_ZONE_RECENT_ANALYSIS_TTL_SECONDS", 24*time.Hour),
-		ThreatFeedKey: config.String("SAFE_ZONE_THREAT_FEED_KEY", defaultThreatFeedKey),
-		AIClient:      aiClient,
-		AIProvider:    config.String("SAFE_ZONE_AI_PROVIDER", "gemini"),
-		GeminiBaseURL: config.String("SAFE_ZONE_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"),
-		GeminiAPIKey:  readSecret("SAFE_ZONE_GEMINI_API_KEY"),
-		GeminiModel:   config.String("SAFE_ZONE_GEMINI_MODEL", "gemini-2.5-flash-lite"),
-		GeminiTimeout: config.DurationMillis("SAFE_ZONE_GEMINI_TIMEOUT_MS", 3*time.Second),
-		OllamaBaseURL: config.String("SAFE_ZONE_OLLAMA_BASE_URL", "http://localhost:11434"),
-		OllamaModel:   config.String("SAFE_ZONE_OLLAMA_MODEL", "gemma2:2b"),
-		OllamaTimeout: config.DurationMillis("SAFE_ZONE_OLLAMA_TIMEOUT_MS", 5000*time.Millisecond),
+		Redis:          redisCache,
+		RedisTimeout:   config.DurationMillis("SAFE_ZONE_REDIS_TIMEOUT_MS", 250*time.Millisecond),
+		TTLAllowed:     config.DurationSeconds("SAFE_ZONE_CACHE_TTL_ALLOWED_SECONDS", 3*time.Hour),
+		TTLSuspicious:  config.DurationSeconds("SAFE_ZONE_CACHE_TTL_SUSPICIOUS_SECONDS", time.Hour),
+		TTLBlocked:     config.DurationSeconds("SAFE_ZONE_CACHE_TTL_BLOCKED_SECONDS", 6*time.Hour),
+		RecentLimit:    int64(config.Int("SAFE_ZONE_DASHBOARD_RECENT_LIMIT", 25)),
+		RecentTTL:      config.DurationSeconds("SAFE_ZONE_RECENT_ANALYSIS_TTL_SECONDS", 24*time.Hour),
+		ThreatFeedKey:  config.String("SAFE_ZONE_THREAT_FEED_KEY", defaultThreatFeedKey),
+		FeedPreset:     feedPreset,
+		FeedSources:    feedSources,
+		FeedStaleAfter: config.DurationSeconds("SAFE_ZONE_AGENT_FEED_STALE_AFTER_SECONDS", 36*time.Hour),
+		AIClient:       aiClient,
+		AIProvider:     config.String("SAFE_ZONE_AI_PROVIDER", "gemini"),
+		GeminiBaseURL:  config.String("SAFE_ZONE_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"),
+		GeminiAPIKey:   readSecret("SAFE_ZONE_GEMINI_API_KEY"),
+		GeminiModel:    config.String("SAFE_ZONE_GEMINI_MODEL", "gemini-2.5-flash-lite"),
+		GeminiTimeout:  config.DurationMillis("SAFE_ZONE_GEMINI_TIMEOUT_MS", 3*time.Second),
+		OllamaBaseURL:  config.String("SAFE_ZONE_OLLAMA_BASE_URL", "http://localhost:11434"),
+		OllamaModel:    config.String("SAFE_ZONE_OLLAMA_MODEL", "gemma2:2b"),
+		OllamaTimeout:  config.DurationMillis("SAFE_ZONE_OLLAMA_TIMEOUT_MS", 5000*time.Millisecond),
 		// Empty means DB-only. A path is an explicit opt-in to a file import;
 		// defaulting it made "not configured" indistinguishable from "a file
 		// that does not exist", which is fatal in production.

@@ -220,36 +220,43 @@ func (c *ResponseCache) snapshotHit(key responseCacheKey, claimRefresh bool) (*d
 	return entry.message, entry.message.Question[0].Name, uint32(age / time.Second), true, claimed
 }
 
-// Put stores a copy of response. It returns whether the response was stored
-// and whether storing it evicted the least-recently-used entry.
 func (c *ResponseCache) Put(query, response *dns.Msg) (stored, evicted bool) {
+	_, stored, evicted = c.put(query, response, false)
+	return stored, evicted
+}
+
+func (c *ResponseCache) PutClamped(query, response *dns.Msg) (*dns.Msg, bool, bool) {
+	return c.put(query, response, true)
+}
+
+func (c *ResponseCache) put(query, response *dns.Msg, wantCopy bool) (*dns.Msg, bool, bool) {
 	if c == nil || c.maxEntries <= 0 || response == nil {
-		return false, false
+		return nil, false, false
 	}
 	key, ok := responseCacheKeyFor(query)
 	if !ok || !cacheableResponse(response) {
-		return false, false
+		return nil, false, false
 	}
-
 	message := response.Copy()
 	ttl := clampResponseTTLs(message, c.maxTTL)
 	if ttl == 0 {
-		return false, false
+		return nil, false, false
+	}
+	var clamped *dns.Msg
+	if wantCopy {
+		clamped = message.Copy()
 	}
 	now := c.now()
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
 	if element, ok := c.entries[key]; ok {
 		entry := element.Value.(*responseCacheEntry)
 		entry.message = message
 		entry.storedAt = now
 		entry.ttl = ttl
 		c.lru.MoveToFront(element)
-		return true, false
+		return clamped, true, false
 	}
-
 	element := c.lru.PushFront(&responseCacheEntry{
 		key:      key,
 		message:  message,
@@ -257,16 +264,15 @@ func (c *ResponseCache) Put(query, response *dns.Msg) (stored, evicted bool) {
 		ttl:      ttl,
 	})
 	c.entries[key] = element
-
 	if c.lru.Len() > c.maxEntries {
 		oldest := c.lru.Back()
 		if oldest != nil {
 			c.lru.Remove(oldest)
 			delete(c.entries, oldest.Value.(*responseCacheEntry).key)
-			return true, true
+			return clamped, true, true
 		}
 	}
-	return true, false
+	return clamped, true, false
 }
 
 func responseCacheKeyFor(query *dns.Msg) (responseCacheKey, bool) {
@@ -325,6 +331,18 @@ func cacheableResponse(response *dns.Msg) bool {
 	// them would keep an outage alive after the upstream recovered.
 	if response.Rcode != dns.RcodeSuccess && response.Rcode != dns.RcodeNameError {
 		return false
+	}
+	if response.Rcode == dns.RcodeNameError || len(response.Answer) == 0 {
+		hasSOA := false
+		for _, rr := range response.Ns {
+			if _, ok := rr.(*dns.SOA); ok {
+				hasSOA = true
+				break
+			}
+		}
+		if !hasSOA {
+			return false
+		}
 	}
 	for _, section := range [][]dns.RR{response.Answer, response.Ns, response.Extra} {
 		for _, rr := range section {
