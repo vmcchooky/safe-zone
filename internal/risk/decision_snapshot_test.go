@@ -18,7 +18,9 @@ func TestStampDecisionSnapshotSetsOnce(t *testing.T) {
 
 func TestDecisionSnapshotIDStableAndSensitive(t *testing.T) {
 	base := DecisionSnapshotStatus{AlgorithmRevision: "a", ConfigRevision: "c1"}
-	if decisionSnapshotID(base) != decisionSnapshotID(base) {
+	first := decisionSnapshotID(base)
+	second := decisionSnapshotID(base)
+	if first != second {
 		t.Fatal("same status must digest to same ID")
 	}
 	changed := base
