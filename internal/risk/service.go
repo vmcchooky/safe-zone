@@ -87,6 +87,9 @@ type Options struct {
 	RecentLimit     int64
 	RecentTTL       time.Duration
 	ThreatFeedKey   string
+	FeedPreset      string
+	FeedSources     []string
+	FeedStaleAfter  time.Duration
 	AIClient        *ai.Client
 	AIProvider      string
 	GeminiBaseURL   string
@@ -175,6 +178,9 @@ type Service struct {
 	// behavior lives there, constructed once in NewService.
 	feed              *FeedEngine
 	feedRevisionKey   string
+	feedPreset        string
+	feedSources       []string
+	feedStaleAfter    time.Duration
 	aiMu              sync.Mutex
 	ai                *ai.Client
 	aiShared          bool
@@ -182,37 +188,42 @@ type Service struct {
 	lastGeminiKeySync time.Time
 	// aiRefineFlights coalesces concurrent refinements of the same
 	// domain+verdict+score into one provider call (singleflight).
-	aiRefineMu            sync.Mutex
-	aiRefineFlights       map[string]*aiRefineCall
-	whitelist             *Whitelist
-	policySnapshot        atomic.Pointer[store.PolicySnapshot]
-	analyzer              *analysis.Analyzer
-	analyzerMu            sync.RWMutex
-	analysisConfig        config.AnalysisConfig
-	configRevision        string
-	lastAnalysisConfigRaw string
-	lastReloadSource      string
-	lastReloadTime        time.Time
-	configReloadWG        sync.WaitGroup
-	configReloadChan      string
-	configReloadPoll      time.Duration
-	configReloadOn        bool
-	nodeRole              string
-	subscribeReload       func(context.Context, string) (<-chan string, func() error, error)
-	reloadBackoffMin      time.Duration
-	reloadBackoffMax      time.Duration
-	store                 *store.DB
-	brandStore            analysis.BrandStore
-	enrichEnabled         bool
-	enrichTimeout         time.Duration
-	enrichQueue           chan enrichmentJob
-	enrichDone            chan struct{}
-	enrichWG              sync.WaitGroup
-	enrichMu              sync.Mutex
-	enrichInFlight        map[string]struct{}
-	enrichmentLookup      func(context.Context, string) enrichmentSignals
-	whoisCacheTTL         time.Duration
-	osint                 *osint.Service
+	aiRefineMu             sync.Mutex
+	aiRefineFlights        map[string]*aiRefineCall
+	whitelist              *Whitelist
+	policySnapshot         atomic.Pointer[store.PolicySnapshot]
+	policySnapshotRevision atomic.Int64
+	lastRevisionMu         sync.Mutex
+	lastFeedRevision       string
+	lastBrandRevision      string
+	lastRevisionsKnown     bool
+	analyzer               *analysis.Analyzer
+	analyzerMu             sync.RWMutex
+	analysisConfig         config.AnalysisConfig
+	configRevision         string
+	lastAnalysisConfigRaw  string
+	lastReloadSource       string
+	lastReloadTime         time.Time
+	configReloadWG         sync.WaitGroup
+	configReloadChan       string
+	configReloadPoll       time.Duration
+	configReloadOn         bool
+	nodeRole               string
+	subscribeReload        func(context.Context, string) (<-chan string, func() error, error)
+	reloadBackoffMin       time.Duration
+	reloadBackoffMax       time.Duration
+	store                  *store.DB
+	brandStore             analysis.BrandStore
+	enrichEnabled          bool
+	enrichTimeout          time.Duration
+	enrichQueue            chan enrichmentJob
+	enrichDone             chan struct{}
+	enrichWG               sync.WaitGroup
+	enrichMu               sync.Mutex
+	enrichInFlight         map[string]struct{}
+	enrichmentLookup       func(context.Context, string) enrichmentSignals
+	whoisCacheTTL          time.Duration
+	osint                  *osint.Service
 
 	// adblock owns the entire adblock subsystem: rule trie, sync metadata,
 	// per-source policies, shadow observation and content exceptions. All
@@ -377,7 +388,8 @@ type Assessment struct {
 	// Nil when the layer missed without a bypass (miss-vs-skip already
 	// lives in Evaluated/Skipped) or when the verdict came from cache.
 	// Observability only; never gates a verdict (PR-08b/M7 shadow).
-	Feed *FeedScope `json:"feed_scope,omitempty"`
+	Feed       *FeedScope `json:"feed_scope,omitempty"`
+	SnapshotID string     `json:"snapshot_id,omitempty"`
 }
 
 // FeedScope describes one threat-feed layer resolution. Depth counts
@@ -579,6 +591,9 @@ func NewService(options Options) *Service {
 			redisTimeout:  configDuration(options.RedisTimeout, defaultRedisTimeout),
 		},
 		feedRevisionKey:  feed.RevisionKey(threatFeedKey),
+		feedPreset:       options.FeedPreset,
+		feedSources:      append([]string(nil), options.FeedSources...),
+		feedStaleAfter:   options.FeedStaleAfter,
 		ai:               aiClient,
 		aiShared:         aiShared,
 		whitelist:        wl,

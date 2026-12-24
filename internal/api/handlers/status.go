@@ -42,6 +42,7 @@ type statusResponse struct {
 	// retry: the request was evaluated normally, so an operator-set block did
 	// not apply. The counter is the only signal for that condition.
 	DecisionPipeline *risk.DecisionPipelineStatus `json:"decision_pipeline,omitempty"`
+	DecisionSnapshot *risk.DecisionSnapshotStatus `json:"decision_snapshot,omitempty"`
 	Time             string                       `json:"time"`
 }
 
@@ -90,6 +91,7 @@ func (h *Handler) StatusHandler(w http.ResponseWriter, r *http.Request) {
 		// outbound_proxy_enabled and every timestamp while the full
 		// constructor reported them correctly.
 		DecisionPipeline: pipelineStatus(h.Risk),
+		DecisionSnapshot: decisionSnapshotStatus(h.Risk),
 		Endpoints: []string{
 			"/",
 			"/app/",
@@ -146,6 +148,14 @@ func (h *Handler) cachedStatusBlocks(ctx context.Context) (risk.CacheStatus, fee
 // hand-maintained literal again.
 func pipelineStatus(service *risk.Service) *risk.DecisionPipelineStatus {
 	status := service.DecisionPipelineStatus()
+	return &status
+}
+
+func decisionSnapshotStatus(service *risk.Service) *risk.DecisionSnapshotStatus {
+	if service == nil {
+		return nil
+	}
+	status := service.DecisionSnapshotStatus()
 	return &status
 }
 

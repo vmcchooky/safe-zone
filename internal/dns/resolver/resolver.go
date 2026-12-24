@@ -12,6 +12,7 @@ import (
 
 	"github.com/miekg/dns"
 
+	"safe-zone/internal/analysis"
 	"safe-zone/internal/correlation"
 	"safe-zone/internal/dns/doh"
 	"safe-zone/internal/logjson"
@@ -100,6 +101,9 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 	}
 	if r.inflight.Add(1) > int64(maxInflight) {
 		r.inflight.Add(-1)
+		if r.Metrics != nil {
+			r.Metrics.IncCounter("dns_inflight_rejected_total")
+		}
 		logjson.Warn("dns concurrency limit exceeded", correlation.Fields(ctx, map[string]any{
 			"service": "dns-resolver",
 			"limit":   maxInflight,
@@ -125,6 +129,7 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 
 	policy := r.Risk.Policy(ctx, questionDomain, riskClient)
 	if policy.Policy == "block" {
+		r.recordBlocked(policy)
 		return r.BlockedDNSMessage(query)
 	}
 
@@ -178,6 +183,9 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 			}))
 			return nil, err
 		}
+		if r.Metrics != nil && !staleServed {
+			r.Metrics.IncCounter("dns_upstream_success_total")
+		}
 	}
 
 	// CNAME uncloaking: the policy has to be applied to the final target of a
@@ -187,7 +195,7 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 	// follow, and restricting the walk to Answer meant such a chain was never
 	// policy-checked at all.
 	checked := 0
-	evaluated := map[string]bool{strings.ToLower(questionDomain): false}
+	evaluated := map[string]string{strings.ToLower(questionDomain): ""}
 	for _, section := range [][]dns.RR{responseMsg.Answer, responseMsg.Ns, responseMsg.Extra} {
 		for _, answer := range section {
 			cname, ok := answer.(*dns.CNAME)
@@ -205,16 +213,21 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 			}
 			target := strings.TrimSuffix(cname.Target, ".")
 			key := strings.ToLower(target)
-			if blocked, seen := evaluated[key]; seen {
-				if blocked {
+			if label, seen := evaluated[key]; seen {
+				if label != "" {
+					r.recordCNAMEBlockedLabel(label)
 					return r.BlockedDNSMessage(query)
 				}
 				continue
 			}
 			cnamePolicy := r.Risk.Policy(ctx, target, riskClient)
-			blocked := cnamePolicy.Policy == "block"
-			evaluated[key] = blocked
-			if blocked {
+			label := ""
+			if cnamePolicy.Policy == "block" {
+				label = blockReasonLabel(cnamePolicy)
+				r.recordCNAMEBlockedLabel(label)
+			}
+			evaluated[key] = label
+			if label != "" {
 				return r.BlockedDNSMessage(query)
 			}
 		}
@@ -224,7 +237,9 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 	// original lifetime with the 30-second stale TTL and cut the RFC 8767
 	// window short on the next outage.
 	if !cacheHit && !staleServed {
-		r.storeCache(query, responseMsg)
+		if clamped, stored := r.storeCacheClamped(query, responseMsg); stored && clamped != nil {
+			return clamped, nil
+		}
 	}
 	return responseMsg, nil
 }
@@ -340,6 +355,50 @@ func (r *Resolver) lookupStale(query *dns.Msg, domain string) *dns.Msg {
 		"domain":  domain,
 	}))
 	return stale
+}
+
+func blockReasonLabel(policy risk.Policy) string {
+	if policy.Decision != nil && policy.Decision.Action == "block" {
+		switch policy.Decision.Source {
+		case "adblock":
+			return "adblock"
+		case "override":
+			return "override"
+		}
+	}
+	if policy.Decision == nil && len(policy.Result.Reasons) == 1 && policy.Result.Reasons[0] == "adblock" {
+		return "adblock"
+	}
+	if policy.Assessment.Feed != nil && policy.Assessment.Feed.ExactMatch && !policy.Assessment.Feed.SharedApex {
+		return "feed"
+	}
+	if policy.Result.Verdict != analysis.VerdictMalicious && policy.Result.Verdict != analysis.VerdictInvalid {
+		return "group"
+	}
+	return "lexical"
+}
+
+func (r *Resolver) recordBlocked(policy risk.Policy) {
+	if r.Metrics != nil {
+		r.Metrics.IncCounter("dns_blocked_reason_" + blockReasonLabel(policy) + "_total")
+	}
+}
+
+func (r *Resolver) recordCNAMEBlockedLabel(label string) {
+	if r.Metrics != nil {
+		r.Metrics.IncCounter("dns_cname_blocked_reason_" + label + "_total")
+	}
+}
+
+func (r *Resolver) storeCacheClamped(query, response *dns.Msg) (*dns.Msg, bool) {
+	if r.Cache == nil {
+		return nil, false
+	}
+	clamped, stored, evicted := r.Cache.PutClamped(query, response)
+	if evicted && r.Metrics != nil {
+		r.Metrics.IncCounter("dns_cache_evictions_total")
+	}
+	return clamped, stored
 }
 
 func (r *Resolver) storeCache(query, response *dns.Msg) {

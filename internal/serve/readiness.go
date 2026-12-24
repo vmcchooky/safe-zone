@@ -145,7 +145,7 @@ func EvaluateReadiness(ctx context.Context, checks ...ReadinessCheck) ReadinessR
 		report.failures[check.Name] = readinessFailure{err: err, mandatory: check.Mandatory}
 		if check.Mandatory {
 			report.Status = "not_ready"
-			return report
+			continue
 		}
 		if report.Status == "ok" {
 			report.Status = "degraded"
