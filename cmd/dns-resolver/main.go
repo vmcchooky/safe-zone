@@ -21,16 +21,14 @@ import (
 
 	"github.com/miekg/dns"
 
-	"safe-zone/internal/api/httputil"
+	"safe-zone/internal/appbuild"
 	"safe-zone/internal/config"
 	"safe-zone/internal/dns/doh"
 	"safe-zone/internal/dns/resolver"
 	"safe-zone/internal/dns/server"
 	"safe-zone/internal/logjson"
 	"safe-zone/internal/netguard"
-	"safe-zone/internal/observability"
 	"safe-zone/internal/ratelimit"
-	"safe-zone/internal/risk"
 	"safe-zone/internal/serve"
 )
 
@@ -180,35 +178,16 @@ func run() int {
 		go upstreams.ProbeLoop(probeCtx, probeInterval)
 	}
 
-	riskService := risk.NewServiceFromEnvForRole("dns-resolver")
-	// The allow list is the primary safety valve: a whitelisted domain
-	// short-circuits the feed, lexical, ML, AI, OSINT and group enforcement
-	// layers. Starting with a failed allow list means the resolver blocks
-	// domains the operator explicitly allowed, so production refuses to
-	// start instead of degrading silently.
-	if loadErr := riskService.Whitelist().LoadError(); loadErr != nil {
-		logjson.Error("whitelist failed to load; refusing to start in production", map[string]any{
-			"service":     "dns-resolver",
-			"error":       loadErr.Error(),
-			"consequence": "whitelisted domains are scored by the decision pipeline and can be blocked",
-		})
-		if config.IsProduction() {
-			return 1
-		}
+	riskService := appbuild.NewRiskService("dns-resolver")
+	if appbuild.RefuseOnWhitelistError("dns-resolver", riskService) {
+		return 1
 	}
-	defer func() {
-		if err := riskService.Close(); err != nil {
-			logjson.Warn("risk service close failed", map[string]any{
-				"service": "dns-resolver",
-				"error":   err.Error(),
-			})
-		}
-	}()
+	defer appbuild.CloseRisk("dns-resolver", riskService)
 
-	metrics := observability.NewRegistry()
+	metrics := appbuild.NewMetrics()
 
 	// --- Rate limiting ---
-	rlEnabled := config.Bool("SAFE_ZONE_RATELIMIT_ENABLED", true)
+	rlEnabled := appbuild.RateLimitingEnabled()
 	var tiered *ratelimit.TieredMiddleware
 	var dotLimiter *ratelimit.Limiter
 	if rlEnabled {
@@ -247,18 +226,7 @@ func run() int {
 		handler = tiered.Wrap(mux)
 	}
 
-	recoveryHandler := serve.Recovery(handler, metrics)
-	requestIDHandler := serve.WithRequestID(httputil.LogRequests("dns-resolver", metrics)(recoveryHandler))
-
-	httpServer := &http.Server{
-		Addr:              addr,
-		Handler:           requestIDHandler,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    64 << 10,
-	}
+	httpServer := appbuild.HTTPServer(addr, appbuild.Wrap("dns-resolver", metrics, handler))
 
 	// --- DNS-over-TLS (DoT) Server ---
 	dotEnabled := config.Bool("SAFE_ZONE_DNS_DOT_ENABLED", true)

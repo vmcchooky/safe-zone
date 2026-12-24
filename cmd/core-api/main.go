@@ -12,15 +12,13 @@ import (
 	apiapp "safe-zone/internal/api/app"
 	apiassets "safe-zone/internal/api/assets"
 	"safe-zone/internal/api/handlers"
-	"safe-zone/internal/api/httputil"
 	"safe-zone/internal/api/server"
+	"safe-zone/internal/appbuild"
 	"safe-zone/internal/auth"
 	"safe-zone/internal/config"
 	"safe-zone/internal/feed"
 	"safe-zone/internal/logjson"
-	"safe-zone/internal/observability"
 	"safe-zone/internal/ratelimit"
-	"safe-zone/internal/risk"
 	"safe-zone/internal/serve"
 )
 
@@ -119,23 +117,11 @@ func run() int {
 		return 1
 	}
 
-	riskService := risk.NewServiceFromEnvForRole("core-api")
-	// The allow list is the primary safety valve: a whitelisted domain
-	// short-circuits the feed, lexical, ML, AI, OSINT and group enforcement
-	// layers. Starting with a failed allow list means the service runs with
-	// protection the operator did not configure, so production refuses to
-	// start instead of degrading silently.
-	if loadErr := riskService.Whitelist().LoadError(); loadErr != nil {
-		logjson.Error("whitelist failed to load; refusing to start in production", map[string]any{
-			"service":     "core-api",
-			"error":       loadErr.Error(),
-			"consequence": "whitelisted domains are scored by the decision pipeline and can be blocked",
-		})
-		if config.IsProduction() {
-			return 1
-		}
+	riskService := appbuild.NewRiskService("core-api")
+	if appbuild.RefuseOnWhitelistError("core-api", riskService) {
+		return 1
 	}
-	metrics := observability.NewRegistry()
+	metrics := appbuild.NewMetrics()
 	cfg := handlers.Config{
 
 		DeploymentTier:      config.String("SAFE_ZONE_DEPLOYMENT_TIER", "budget-vps"),
@@ -150,19 +136,12 @@ func run() int {
 		FeedSources:         feedSources,
 		FeedStaleAfter:      feedStaleAfter,
 	}
-	defer func() {
-		if err := riskService.Close(); err != nil {
-			logjson.Warn("risk service close failed", map[string]any{
-				"service": "core-api",
-				"error":   err.Error(),
-			})
-		}
-	}()
+	defer appbuild.CloseRisk("core-api", riskService)
 	/* logCacheStatus removed */
 	/* logAnalysisConfigReloadStatus removed */
 
 	// --- Rate limiting ---
-	rlEnabled := config.Bool("SAFE_ZONE_RATELIMIT_ENABLED", true)
+	rlEnabled := appbuild.RateLimitingEnabled()
 	var tiered *ratelimit.TieredMiddleware
 	var stopLimiters func()
 	if rlEnabled {
@@ -349,19 +328,7 @@ func run() int {
 		handler = tiered.Wrap(mux)
 	}
 
-	recoveryHandler := serve.Recovery(handler, metrics)
-	securityHeadersHandler := serve.SecurityHeaders(recoveryHandler)
-	requestIDHandler := serve.WithRequestID(httputil.LogRequests("core-api", metrics)(securityHeadersHandler))
-
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           requestIDHandler,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    64 << 10,
-	}
+	srv := appbuild.HTTPServer(addr, appbuild.Wrap("core-api", metrics, handler))
 
 	logjson.Info("service listening", map[string]any{
 		"service": "core-api",
