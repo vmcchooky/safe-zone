@@ -68,7 +68,7 @@ func TestAnalyzeWithShadowEnabledHasNoDiffs(t *testing.T) {
 
 	for _, domain := range []string{"example.com", "secure-login-wallet-example.com"} {
 		first := service.Analyze(context.Background(), domain, ClientInfo{})
-		if first.Result.Domain == "" {
+		if first.Domain == "" {
 			t.Fatalf("empty result for %s", domain)
 		}
 		second := service.Policy(context.Background(), domain, ClientInfo{})
