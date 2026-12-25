@@ -203,64 +203,12 @@ func (s *Service) AnalyzeWithOptions(ctx context.Context, domain string, client 
 		assess.Timings = preTimer.timings
 	} else {
 		group := s.resolveClientGroupMemo(ctx, client, &preTimer)
-
-		assess.Evaluated = append(assess.Evaluated, LayerIdentity, LayerOverride)
-		// 1. Check Overrides
-		if override := s.resolveOverride(ctx, group, normalized, &preTimer); override != nil {
-			result = override.result
-			cacheHit = override.cacheHit
-			decision = override.decision
-			assess.Skipped = append(assess.Skipped, LayerWhitelist, LayerAdblock)
-			assess.Skipped = append(assess.Skipped, engineSkippedLayers()...)
-		}
-
-		// 2. Check Whitelist
-		if result.Domain == "" {
-			if allow := s.resolveWhitelist(ctx, normalized, &preTimer); allow != nil {
-				result = allow.result
-				cacheHit = allow.cacheHit
-				decision = allow.decision
-				assess.Evaluated = append(assess.Evaluated, LayerWhitelist)
-				assess.Skipped = append(assess.Skipped, LayerAdblock)
-				assess.Skipped = append(assess.Skipped, engineSkippedLayers()...)
-			}
-		}
-
-		if result.Domain == "" {
-			// 2.5 Check Adblock Trie
-			adTrie := s.adblock.adblockTrie.Load()
-			assess.Evaluated = append(assess.Evaluated, LayerWhitelist, LayerAdblock)
-			if s.adblock.isAdblockEnabled() && adTrie != nil && adTrie.Match(normalized) {
-				if s.policySemantics == PolicySemanticsLegacy {
-					result = analysis.Result{
-						Domain:     normalized,
-						Verdict:    analysis.VerdictMalicious,
-						Confidence: 1.0,
-						Score:      100,
-						Reasons:    []string{"adblock"},
-						Category:   "adware",
-					}
-					cacheHit = false
-					decision = legacyPolicyDecision()
-					assess.Skipped = append(assess.Skipped, engineSkippedLayers()...)
-					assess.Skipped = append(assess.Skipped, skippedLayer("security_assessment", SkipLegacyFused))
-				}
-				// Separated semantics: an adblock match is content-policy
-				// evidence, not security evidence. The security pipeline below
-				// still runs so the verdict only reflects independent signals.
-			}
-		}
-
-		if result.Domain == "" {
-			// 3. Fallback to threat assessment
-			var engineAssess Assessment
-			result, cacheHit, evidence, engineAssess = s.analyze(ctx, normalized, osintLookupOnDemand, options.ForceOSINT)
-			assess.Evaluated = prependLayers(engineAssess.Evaluated,
-				[]string{LayerIdentity, LayerOverride, LayerWhitelist, LayerAdblock})
-			assess.Skipped = engineAssess.Skipped
-			assess.Timings = engineAssess.Timings
-			assess.Feed = engineAssess.Feed
-		}
+		outcome := s.evaluateAnalyzeCore(ctx, normalized, group, &preTimer, options.ForceOSINT)
+		result = outcome.result
+		cacheHit = outcome.cacheHit
+		evidence = outcome.evidence
+		decision = outcome.decision
+		assess = outcome.assessment
 	}
 
 	a := Analysis{
