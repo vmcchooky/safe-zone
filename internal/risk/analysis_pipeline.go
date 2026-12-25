@@ -249,70 +249,16 @@ func (s *Service) analyze(ctx context.Context, domain string, lookupMode osintLo
 		return s.analyzeLexical(domain), false, nil, newDomainAssessment()
 	}
 
-	// 1. Check Cache
 	var timer layerTimer
 	modelRevision := s.ml.currentMLPolicyRevision()
 	cacheKey := analysisCacheKey(normalized, modelRevision)
 	currentConfigRevision := s.currentConfigRevision()
-	var cached analysis.Result
-	var cachedEntry analysisCacheEntry
-	var currentRevision, currentBrandRevision string
-	timer.measure(LayerResultCache, func() {
-		fetched, fetchErr := s.fetchCacheAndRevisions(ctx, cacheKey)
-		err = fetchErr
-		currentRevision = fetched.feedRevision
-		currentBrandRevision = fetched.brandRevision
-		if fetchErr == nil {
-			s.rememberCacheRevisions(fetched.feedRevision, fetched.brandRevision, fetched.feedKnown && fetched.brandKnown)
-		}
-		epoch := cacheEpoch{
-			AnalysisRevision: analysisAlgorithmRevision,
-			ConfigRevision:   currentConfigRevision,
-			ModelRevision:    modelRevision,
-			FeedRevision:     fetched.feedRevision,
-			FeedKnown:        fetched.feedKnown,
-			BrandRevision:    fetched.brandRevision,
-			BrandKnown:       fetched.brandKnown,
-		}
-		if fetchErr == nil && fetched.found && entryMatchesRevision(fetched.entry, epoch) {
-			cached = fetched.entry.Result
-			cachedEntry = fetched.entry
-		}
-		// Miss/mismatch falls through to full evaluation; errors propagate for logging.
-	})
-	if err == nil && cached.Domain != "" {
-		assess := newDomainAssessment()
-		assess.Evaluated = append(assess.Evaluated, LayerResultCache)
-		assess.Skipped = append(assess.Skipped,
-			LayerThreatFeed, LayerLexical, LayerDomainML, LayerAIRefine)
-		if lookupMode == osintLookupOnDemand {
-			assess.Evaluated = append(assess.Evaluated, LayerOSINT)
-		} else {
-			assess.Skipped = append(assess.Skipped, skippedLayer(LayerOSINT, SkipCacheOnly))
-		}
-		var report osint.Report
-		var updated analysis.Result
-		timer.measure(LayerOSINT, func() {
-			report = s.lookupOSINT(ctx, normalized, cached, lookupMode, forceOSINT)
-			updated = s.applyOSINT(ctx, normalized, cached, report, currentRevision)
-		})
-		// Enqueue after the OSINT section so the worker snapshot is the
-		// latest evaluation, and after a cache entry is known to exist:
-		// the worker must never read an entry older than its own
-		// snapshot's prerequisites. QueuedAt ordering plus the in-flight
-		// guard gives exactly one lookup per episode.
-		if shouldEnqueueEnrichment(updated) && cachedEntryNeedsEnrichment(cachedEntry) {
-			s.enqueueEnrichment(ctx, enrichmentJob{
-				Domain:         normalized,
-				Result:         updated,
-				FeedRevision:   cachedEntry.FeedRevision,
-				BrandRevision:  cachedEntry.BrandRevision,
-				ConfigRevision: cachedEntry.ConfigRevision,
-				ModelRevision:  cachedEntry.ModelRevision,
-				QueuedAt:       time.Now().UTC().Format(time.RFC3339Nano),
-			})
-		}
-		assess.Timings = timer.timings
+	fetched, err := s.fetchCachedEntry(ctx, cacheKey, modelRevision, currentConfigRevision, &timer)
+	currentRevision := fetched.feedRevision
+	currentBrandRevision := fetched.brandRevision
+	if fetched.found {
+		updated, report, assess := s.finishCachedResult(ctx, normalized, fetched.entry, currentRevision, lookupMode, forceOSINT, &timer)
+		s.checkShadow(ctx, normalized, engineSignals{fromCache: true, cachedResult: fetched.entry.Result}, fetched.entry.Result)
 		return updated, true, report.Evidence, assess
 	}
 	if err != nil && !errors.Is(err, cache.ErrDisabled) {
@@ -323,94 +269,20 @@ func (s *Service) analyze(ctx context.Context, domain string, lookupMode osintLo
 		}))
 	}
 
-	// 2. Check Threat Feed
 	assess := newDomainAssessment()
-	assess.Evaluated = append(assess.Evaluated, LayerThreatFeed)
-	var result analysis.Result
-	var feedScope FeedScope
-	brands, suffixes := s.trustedBrandSnapshot(ctx)
-	timer.measure(LayerThreatFeed, func() {
-		result, feedScope = s.feed.feedResult(ctx, normalized, brands, suffixes)
-	})
-	// Shadow scope trace (PR-08b/M7): record hits and trust bypasses in
-	// telemetry. Misses stay nil (miss-vs-skip already in the layer lists).
-	if feedHit := result.Domain != ""; feedHit || feedScope.TrustBypassed {
-		assess.Feed = &feedScope
+	result, feedResult, lexicalResult := s.stageFeedAndLexical(ctx, normalized, &timer, &assess)
+	result, aiContributed, mlResult, mlRan, aiResult, aiRan := s.stageMLAndAI(ctx, result, &timer, &assess)
+	preOSINT := result
+	result, report := s.stageOSINT(ctx, normalized, result, lookupMode, forceOSINT, currentRevision, &timer, &assess)
+	sig := engineSignals{
+		feedResult:    feedResult,
+		lexicalResult: lexicalResult,
+		mlResult:      mlResult,
+		mlRan:         mlRan,
+		aiResult:      aiResult,
+		aiRan:         aiRan,
 	}
-	feedHit := result.Domain != ""
-	if !feedHit {
-		// 3. Lexical Analysis
-		timer.measure(LayerLexical, func() {
-			result = s.analyzeLexicalWithBrands(normalized, brands, suffixes)
-		})
-		assess.Evaluated = append(assess.Evaluated, LayerLexical)
-	} else {
-		assess.Skipped = append(assess.Skipped, LayerLexical)
-	}
-	// 4. ML refinement/promotion, followed by the existing AI refinement unless
-	// ML enforce mode already promoted this suspicious result.
-	aiContributed := false
-	mlPromoted := false
-	if result.Verdict == analysis.VerdictSuspicious {
-		assess.Evaluated = append(assess.Evaluated, LayerDomainML)
-		timer.measure(LayerDomainML, func() {
-			result, mlPromoted = s.ml.classifyML(ctx, result)
-		})
-		if !mlPromoted {
-			assess.Evaluated = append(assess.Evaluated, LayerAIRefine)
-			var refined analysis.Result
-			timer.measure(LayerAIRefine, func() {
-				refined = s.refineWithAI(ctx, result)
-			})
-			if refined.Verdict != result.Verdict || len(refined.Reasons) > len(result.Reasons) {
-				aiContributed = true
-			}
-			result = refined
-			if s.ml.mlMode != analysis.MLModeDisabled && s.ml.mlClassifier != nil && s.ml.mlClassifier.Enabled() {
-				s.ml.mlTelemetry.fallbacks.Add(1)
-			}
-		}
-	}
-	if !assessedLayer(assess.Evaluated, LayerDomainML) {
-		assess.Skipped = append(assess.Skipped, LayerDomainML, LayerAIRefine)
-	}
-	// 5. OSINT public-warning evidence. API/dashboard can fetch on demand;
-	// resolver policy uses cached evidence only via lookupMode.
-	if lookupMode == osintLookupOnDemand {
-		assess.Evaluated = append(assess.Evaluated, LayerOSINT)
-	} else {
-		assess.Skipped = append(assess.Skipped, skippedLayer(LayerOSINT, SkipCacheOnly))
-	}
-	var report osint.Report
-	timer.measure(LayerOSINT, func() {
-		report = s.lookupOSINT(ctx, normalized, result, lookupMode, forceOSINT)
-		result = s.applyOSINT(ctx, normalized, result, report, currentRevision)
-	})
-
-	// Cache the final result
-	err = nil
-	timer.measure(LayerResultCache, func() {
-		err = s.withRedis(ctx, func(redisCtx context.Context) error {
-			ttl := s.ttlFor(result.Verdict)
-			// Nếu AI không contribute (timeout/lỗi), dùng TTL ngắn để retry sớm
-			if !aiContributed && result.Verdict == analysis.VerdictSuspicious {
-				ttl = negativeCacheTTL
-			}
-			return s.redis.SetJSON(redisCtx, cacheKey, analysisCacheEntry{
-				Result:           result,
-				FeedRevision:     currentRevision,
-				BrandRevision:    currentBrandRevision,
-				AnalysisRevision: analysisAlgorithmRevision,
-				ConfigRevision:   currentConfigRevision,
-				ModelRevision:    modelRevision,
-				// NOTE: no AssessedAt here on purpose. The enrichment job for
-				// this evaluation is enqueued below with a later QueuedAt; a
-				// stamp here is unnecessary and would only confuse recency
-				// comparisons. AssessedAt is set by writers that add new
-				// evidence after the snapshot: worker enrichment and OSINT.
-			}, ttl)
-		})
-	})
+	err = s.stageStoreCache(ctx, cacheKey, result, aiContributed, currentRevision, currentBrandRevision, currentConfigRevision, modelRevision, &timer)
 	if err != nil && !errors.Is(err, cache.ErrDisabled) {
 		logjson.Warn("analysis cache write failed", correlation.Fields(ctx, map[string]any{
 			"service": "risk",
@@ -419,26 +291,9 @@ func (s *Service) analyze(ctx context.Context, domain string, lookupMode osintLo
 		}))
 	}
 
-	// Enqueue after the cache write (and after OSINT, whose output is now
-	// part of result): the worker must always find a cache entry, and its
-	// snapshot must include every synchronous signal, so a worker write
-	// can never clobber a same-request OSINT upgrade it never saw.
-	if shouldEnqueueEnrichment(result) {
-		assess.Skipped = append(assess.Skipped, skippedLayer(LayerEnrichment, SkipAsync))
-		s.enqueueEnrichment(ctx, enrichmentJob{
-			Domain:         normalized,
-			Result:         result,
-			FeedRevision:   currentRevision,
-			BrandRevision:  currentBrandRevision,
-			ConfigRevision: currentConfigRevision,
-			ModelRevision:  modelRevision,
-			QueuedAt:       time.Now().UTC().Format(time.RFC3339Nano),
-		})
-	} else {
-		assess.Skipped = append(assess.Skipped, skippedLayer(LayerEnrichment, SkipOutOfRange))
-	}
-
+	s.stageEnqueueEnrichment(ctx, normalized, result, currentRevision, currentBrandRevision, currentConfigRevision, modelRevision, &assess)
 	assess.Timings = timer.timings
+	s.checkShadow(ctx, normalized, sig, preOSINT)
 	return result, false, report.Evidence, assess
 }
 

@@ -90,6 +90,7 @@ type Options struct {
 	FeedPreset      string
 	FeedSources     []string
 	FeedStaleAfter  time.Duration
+	DecisionShadow  bool
 	AIClient        *ai.Client
 	AIProvider      string
 	GeminiBaseURL   string
@@ -193,6 +194,8 @@ type Service struct {
 	whitelist              *Whitelist
 	policySnapshot         atomic.Pointer[store.PolicySnapshot]
 	policySnapshotRevision atomic.Int64
+	decisionShadow         bool
+	decisionShadowDiffs    atomic.Int64
 	lastRevisionMu         sync.Mutex
 	lastFeedRevision       string
 	lastBrandRevision      string
@@ -594,6 +597,7 @@ func NewService(options Options) *Service {
 		feedPreset:       options.FeedPreset,
 		feedSources:      append([]string(nil), options.FeedSources...),
 		feedStaleAfter:   options.FeedStaleAfter,
+		decisionShadow:   options.DecisionShadow,
 		ai:               aiClient,
 		aiShared:         aiShared,
 		whitelist:        wl,

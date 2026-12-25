@@ -209,6 +209,7 @@ func NewServiceFromEnvForRoleE(nodeRole string) (*Service, error) {
 		FeedPreset:     feedPreset,
 		FeedSources:    feedSources,
 		FeedStaleAfter: config.DurationSeconds("SAFE_ZONE_AGENT_FEED_STALE_AFTER_SECONDS", 36*time.Hour),
+		DecisionShadow: config.Bool("SAFE_ZONE_DECISION_SHADOW_ENABLED", false),
 		AIClient:       aiClient,
 		AIProvider:     config.String("SAFE_ZONE_AI_PROVIDER", "gemini"),
 		GeminiBaseURL:  config.String("SAFE_ZONE_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"),

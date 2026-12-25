@@ -162,6 +162,7 @@ type DecisionPipelineStatus struct {
 	// alertable state.
 	PolicySnapshotRefreshFailures            int64  `json:"policy_snapshot_refresh_failures"`
 	PolicySnapshotConsecutiveRefreshFailures int64  `json:"policy_snapshot_consecutive_refresh_failures"`
+	DecisionShadowDiffs                      int64  `json:"decision_shadow_diffs"`
 	PolicySnapshotLastFailureAt              string `json:"policy_snapshot_last_failure_at,omitempty"`
 	PolicySnapshotLoadedAt                   string `json:"policy_snapshot_loaded_at,omitempty"`
 }
@@ -178,6 +179,7 @@ func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
 		OutboundProxyEnabled:                     netguard.OutboundProxyEnabled(),
 		FeedLookupFailures:                       s.FeedLookupFailures(),
 		FeedConsecutiveFailures:                  s.FeedConsecutiveLookupFailures(),
+		DecisionShadowDiffs:                      s.decisionShadowDiffs.Load(),
 		PolicySnapshotRefreshFailures:            s.policySnapshotRefreshFailures.Load(),
 		PolicySnapshotConsecutiveRefreshFailures: s.policySnapshotConsecutiveRefreshFailures.Load(),
 	}
