@@ -64,7 +64,7 @@ func TestDNSOutcomeNeverPromotesSecurityScore(t *testing.T) {
 				t.Run(baseName+"/"+outcomeName+"/"+mixName, func(t *testing.T) {
 					result := base
 					result.Reasons = append([]string(nil), base.Reasons...)
-					applyEnrichmentSignals(&result, enrichmentSignals{
+					result = enforceTestEnrichment(result, enrichmentSignals{
 						DNS: outcome, TLS: mix.tls, WHOIS: mix.whois,
 					})
 					wantScore := base.Score + mix.tls.Score + mix.whois.Score
@@ -140,6 +140,7 @@ func TestEnrichmentTimeoutOutcomePreservesCachedVerdict(t *testing.T) {
 		AnalysisConfig: config.DefaultAnalysisConfig(),
 		Redis:          cache.NewRedis(server.Addr(), "", 0),
 		RedisTimeout:   time.Second,
+		EnrichEnabled:  true,
 	})
 	defer func() { _ = svc.Close() }()
 

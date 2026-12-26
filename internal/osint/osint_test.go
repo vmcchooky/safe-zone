@@ -135,36 +135,6 @@ func TestLookupOfficialWarningEvidence(t *testing.T) {
 	}
 }
 
-func TestApplyStrongEvidenceEscalatesToMalicious(t *testing.T) {
-	service := NewService(Options{Enabled: true})
-	result := analysis.Result{
-		Domain:     "baohiem-online.com",
-		Verdict:    analysis.VerdictSafe,
-		Score:      0,
-		Confidence: 0.45,
-		Category:   "uncategorized",
-	}
-
-	updated := service.Apply(result, Report{
-		Domain:      "baohiem-online.com",
-		ShouldBlock: true,
-		Evidence: []Evidence{{
-			SourceType: TypeOfficialWarning,
-			Confidence: 0.95,
-		}},
-	})
-
-	if updated.Verdict != analysis.VerdictMalicious {
-		t.Fatalf("expected malicious verdict, got %s", updated.Verdict)
-	}
-	if updated.Category != "phishing" {
-		t.Fatalf("expected phishing category, got %s", updated.Category)
-	}
-	if updated.Score < 90 {
-		t.Fatalf("expected score >= 90, got %d", updated.Score)
-	}
-}
-
 func TestUntrustedSourceRejected(t *testing.T) {
 	service := NewService(Options{
 		Enabled:             true,

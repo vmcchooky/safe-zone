@@ -15,6 +15,11 @@ import (
 // FP-guard 2026-09 (M5): weak TLS metadata alone must not create a
 // MALICIOUS verdict. It can only add a small advisory bump below the
 // suspicious floor, or promote an already-suspicious host.
+func enforceTestEnrichment(result analysis.Result, signals enrichmentSignals) analysis.Result {
+	enforced, _ := newVerdictEnforcer(nil).EnforceEnrichment(signals, result)
+	return enforced
+}
+
 func TestTLSAdvisoryNeedsCorroboration(t *testing.T) {
 	weak := enrichmentSignals{
 		TLS: tlsinspect.Result{
@@ -25,7 +30,7 @@ func TestTLSAdvisoryNeedsCorroboration(t *testing.T) {
 	}
 
 	low := analysis.Result{Domain: "cdn-edge-example.net", Verdict: analysis.VerdictSafe, Score: 25, Confidence: 0.65}
-	applyEnrichmentSignals(&low, weak)
+	low = enforceTestEnrichment(low, weak)
 	if low.Score != 35 {
 		t.Errorf("low-base score = %d; want 35 (25 + capped advisory 10)", low.Score)
 	}
@@ -34,7 +39,7 @@ func TestTLSAdvisoryNeedsCorroboration(t *testing.T) {
 	}
 
 	high := analysis.Result{Domain: "shady-example.net", Verdict: analysis.VerdictSuspicious, Score: 55, Confidence: 0.9}
-	applyEnrichmentSignals(&high, weak)
+	high = enforceTestEnrichment(high, weak)
 	if high.Score != 100 {
 		t.Errorf("suspicious-base score = %d; want 100 (55 + full 45)", high.Score)
 	}
@@ -45,7 +50,7 @@ func TestTLSAdvisoryNeedsCorroboration(t *testing.T) {
 	// On CDN roots and trusted infrastructure, weak TLS remains capped at
 	// advisory weight even if pre-enrichment score is elevated (M5/CDN guard).
 	cdnWeak := analysis.Result{Domain: "customer-proxy.fastly.net", Verdict: analysis.VerdictSuspicious, Score: 55, Confidence: 0.9}
-	applyEnrichmentSignals(&cdnWeak, weak)
+	cdnWeak = enforceTestEnrichment(cdnWeak, weak)
 	if cdnWeak.Score != 65 {
 		t.Errorf("cdn-weak score = %d; want 65 (55 + capped advisory 10)", cdnWeak.Score)
 	}
@@ -57,7 +62,7 @@ func TestTLSAdvisoryNeedsCorroboration(t *testing.T) {
 	// metadata keeps full weight unless another independent signal supports
 	// the promotion.
 	selfService := analysis.Result{Domain: "paypal.workers.dev", Verdict: analysis.VerdictSuspicious, Score: 40, Confidence: 0.9}
-	applyEnrichmentSignals(&selfService, weak)
+	selfService = enforceTestEnrichment(selfService, weak)
 	if selfService.Score != 85 || selfService.Verdict != analysis.VerdictMalicious {
 		t.Errorf("self-service TLS = %s/%d; want MALICIOUS/85", selfService.Verdict, selfService.Score)
 	}
@@ -65,7 +70,7 @@ func TestTLSAdvisoryNeedsCorroboration(t *testing.T) {
 	// Fixtures produced without AdvisoryScore keep legacy full weight
 	// (backward compatible: unscored signals are treated as strong).
 	legacy := analysis.Result{Domain: "legacy-example.net", Verdict: analysis.VerdictSafe, Score: 25}
-	applyEnrichmentSignals(&legacy, enrichmentSignals{
+	legacy = enforceTestEnrichment(legacy, enrichmentSignals{
 		TLS:   tlsinspect.Result{Score: 30, Reasons: []string{"tls: certificate name does not match domain"}},
 		WHOIS: whois.Result{},
 	})

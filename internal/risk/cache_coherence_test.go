@@ -27,6 +27,7 @@ func TestEnrichmentWorkerSkipsNewerCachedEvaluation(t *testing.T) {
 		AnalysisConfig: config.DefaultAnalysisConfig(),
 		Redis:          cache.NewRedis(mr.Addr(), "", 0),
 		RedisTimeout:   time.Second,
+		EnrichEnabled:  true,
 	})
 	defer func() { _ = svc.Close() }()
 
@@ -86,6 +87,7 @@ func TestEnrichmentWorkerSkipsFreshRecompute(t *testing.T) {
 		AnalysisConfig: config.DefaultAnalysisConfig(),
 		Redis:          cache.NewRedis(mr.Addr(), "", 0),
 		RedisTimeout:   time.Second,
+		EnrichEnabled:  true,
 	})
 	defer func() { _ = svc.Close() }()
 

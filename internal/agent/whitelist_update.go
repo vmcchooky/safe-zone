@@ -52,6 +52,7 @@ const DefaultWhitelistDownloadBytes = 64 << 20
 // WhitelistUpdateTask implements the agent.Task interface to update the clean list.
 type WhitelistUpdateTask struct {
 	store     *store.DB
+	writer    WhitelistWriter
 	whitelist *risk.Whitelist
 	config    WhitelistUpdateConfig
 }
@@ -64,11 +65,15 @@ func NewWhitelistUpdateTask(db *store.DB, wl *risk.Whitelist, cfg WhitelistUpdat
 	if cfg.MaxDownloadBytes <= 0 {
 		cfg.MaxDownloadBytes = DefaultWhitelistDownloadBytes
 	}
-	return &WhitelistUpdateTask{
+	task := &WhitelistUpdateTask{
 		store:     db,
 		whitelist: wl,
 		config:    cfg,
 	}
+	if cfg.Enabled && db != nil && db.Enabled() {
+		task.writer = db
+	}
+	return task
 }
 
 // Name returns the unique task name.
@@ -81,7 +86,7 @@ func (t *WhitelistUpdateTask) Run(ctx context.Context) error {
 	if !t.config.Enabled {
 		return nil
 	}
-	if t.store == nil || !t.store.Enabled() {
+	if t.store == nil || !t.store.Enabled() || t.writer == nil {
 		return fmt.Errorf("sqlite store is disabled or nil, cannot run whitelist update task")
 	}
 	if t.config.SourceURL == "" {
@@ -130,7 +135,7 @@ func (t *WhitelistUpdateTask) Run(ctx context.Context) error {
 		return fmt.Errorf("snapshot allow list: %w", err)
 	}
 
-	if err := t.store.UpdateWhitelist(ctx, domains); err != nil {
+	if err := t.writer.UpdateWhitelist(ctx, domains); err != nil {
 		logjson.Error("agent whitelist update sqlite write failed", correlation.Fields(ctx, map[string]any{
 			"service": "core-api",
 			"task":    "whitelist_update",
@@ -210,7 +215,7 @@ func (t *WhitelistUpdateTask) verifyChecksum(body []byte) error {
 // before it is replaced.
 func (t *WhitelistUpdateTask) snapshotCurrentAllowList(ctx context.Context) (int64, error) {
 	var domains []string
-	if err := t.store.StreamWhitelist(ctx, func(domain string) error {
+	if err := t.writer.StreamWhitelist(ctx, func(domain string) error {
 		domains = append(domains, domain)
 		return nil
 	}); err != nil {
@@ -221,7 +226,7 @@ func (t *WhitelistUpdateTask) snapshotCurrentAllowList(ctx context.Context) (int
 		return 0, nil
 	}
 
-	id, err := t.store.SaveWhitelistSnapshot(ctx, t.config.SourceURL, domains)
+	id, err := t.writer.SaveWhitelistSnapshot(ctx, t.config.SourceURL, domains)
 	if err != nil {
 		return 0, fmt.Errorf("save whitelist snapshot: %w", err)
 	}
@@ -239,7 +244,7 @@ func (t *WhitelistUpdateTask) restoreSnapshot(ctx context.Context, id int64) {
 	if id == 0 {
 		return
 	}
-	if _, err := t.store.RestoreWhitelistSnapshot(ctx, id); err != nil {
+	if _, err := t.writer.RestoreWhitelistSnapshot(ctx, id); err != nil {
 		logjson.Error("agent whitelist update could not restore the rollback snapshot", correlation.Fields(ctx, map[string]any{
 			"service":  "core-api",
 			"task":     "whitelist_update",

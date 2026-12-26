@@ -32,15 +32,18 @@ type AnalysisConfigReloadStatus struct {
 	ReconcilerActive bool   `json:"reconciler_active"`
 }
 
+const signalSchemaVersion = 1
+
 type analysisCacheEntry struct {
-	Result           analysis.Result `json:"result"`
-	FeedRevision     string          `json:"feed_revision,omitempty"`
-	BrandRevision    string          `json:"brand_revision,omitempty"`
-	AnalysisRevision string          `json:"analysis_revision,omitempty"`
-	ConfigRevision   string          `json:"config_revision,omitempty"`
-	ModelRevision    string          `json:"model_revision,omitempty"`
-	OSINTCheckedAt   string          `json:"osint_checked_at,omitempty"`
-	EnrichedAt       string          `json:"enriched_at,omitempty"`
+	Result              analysis.Result `json:"result"`
+	FeedRevision        string          `json:"feed_revision,omitempty"`
+	BrandRevision       string          `json:"brand_revision,omitempty"`
+	AnalysisRevision    string          `json:"analysis_revision,omitempty"`
+	ConfigRevision      string          `json:"config_revision,omitempty"`
+	ModelRevision       string          `json:"model_revision,omitempty"`
+	OSINTCheckedAt      string          `json:"osint_checked_at,omitempty"`
+	EnrichedAt          string          `json:"enriched_at,omitempty"`
+	SignalSchemaVersion int             `json:"signal_schema_version,omitempty"`
 	// AssessedAt marks when this evaluation was materialized. Background
 	// writers compare it (with the markers above) against their snapshot
 	// time and stand down when the cache is newer (PR-05/M1).
@@ -71,6 +74,14 @@ type cacheEpoch struct {
 	FeedKnown        bool
 	BrandRevision    string
 	BrandKnown       bool
+}
+
+func (s *Service) observeSignalSchemaHit(version int) {
+	if version == signalSchemaVersion {
+		s.signalSchemaCurrentHits.Add(1)
+		return
+	}
+	s.signalSchemaLegacyHits.Add(1)
 }
 
 func entryMatchesRevision(entry analysisCacheEntry, current cacheEpoch) bool {

@@ -118,3 +118,53 @@ func TestStatusHandlerReportsFeedFailureCounters(t *testing.T) {
 		t.Fatal("feed_last_failure_at must be stamped after failures")
 	}
 }
+
+func TestStatusHandlerReportsSignalSchemaMetrics(t *testing.T) {
+	server, err := miniredis.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	riskService := risk.NewService(risk.Options{
+		AnalysisConfig:     config.DefaultAnalysisConfig(),
+		Redis:              cache.NewRedis(server.Addr(), "", 0),
+		DisableAdblockSync: true,
+		RedisTimeout:       2 * time.Second,
+		TTLAllowed:         time.Hour,
+		TTLSuspicious:      time.Hour,
+		TTLBlocked:         time.Hour,
+	})
+	t.Cleanup(func() {
+		_ = riskService.Close()
+		server.Close()
+	})
+	ctx := context.Background()
+	domain := "status-signal-schema-probe.test"
+	riskService.Analyze(ctx, domain, risk.ClientInfo{})
+	if hit := riskService.Analyze(ctx, domain, risk.ClientInfo{}); !hit.CacheHit {
+		t.Fatal("expected second evaluation to hit the cache")
+	}
+
+	handler := New(riskService, observability.NewRegistry(), Config{
+		DeploymentTier: "test",
+	})
+	req := httptest.NewRequest(http.MethodGet, "/v1/status", nil)
+	rec := httptest.NewRecorder()
+	handler.StatusHandler(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", rec.Code)
+	}
+	var payload statusResponse
+	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode status response: %v", err)
+	}
+	if payload.DecisionPipeline == nil {
+		t.Fatal("expected decision_pipeline block in payload")
+	}
+	pipeline := payload.DecisionPipeline
+	if pipeline.SignalSchemaVersion != 1 {
+		t.Fatalf("signal_schema_version = %d, want 1", pipeline.SignalSchemaVersion)
+	}
+	if pipeline.SignalSchemaCurrentHits != 1 || pipeline.SignalSchemaLegacyHits != 0 || pipeline.SignalSchemaHitRate != 1 {
+		t.Fatalf("unexpected signal schema metrics: %+v", pipeline)
+	}
+}

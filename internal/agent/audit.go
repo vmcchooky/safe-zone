@@ -81,10 +81,12 @@ func agentScore(tls tlsinspect.Result, whois whois.Result) int {
 // AuditTask scans the telemetry log for frequently-seen suspicious domains,
 // enriches them with TLS/WHOIS/AI, and auto-blocks high-confidence malicious ones.
 type AuditTask struct {
-	store  *store.DB
-	ai     *ai.Client
-	redis  *cache.Redis
-	config AuditConfig
+	store     *store.DB
+	proposals ProposalWriter
+	overrides OverrideWriter
+	ai        *ai.Client
+	redis     *cache.Redis
+	config    AuditConfig
 	// enrich runs TLS/WHOIS enrichment for one domain. It defaults to live
 	// parallel lookups; tests override it to avoid network access.
 	enrich func(ctx context.Context, domain string) (tlsinspect.Result, whois.Result)
@@ -144,6 +146,10 @@ func NewAuditTask(db *store.DB, aiClient *ai.Client, redis *cache.Redis, cfg Aud
 		return enrichDomainSignals(ctx, domain, task.config.EnrichTimeout, task.store)
 	}
 	if db != nil && db.Enabled() {
+		task.proposals = db
+		if cfg.AutoEnforce {
+			task.overrides = db
+		}
 		task.loadCursor(context.Background())
 	}
 	return task
@@ -437,11 +443,11 @@ func (t *AuditTask) auditDomain(ctx context.Context, domain string) (string, err
 	// becomes a reviewable proposal; only explicit opt-in writes a
 	// durable global override directly.
 	if verdict == analysis.VerdictMalicious && confidence >= t.config.ConfidenceThreshold {
-		if !t.config.AutoEnforce {
+		if t.overrides == nil {
 			return t.proposeBlock(ctx, domain, score, confidence, reasons, tlsResult, whoisResult, aiPromoted)
 		}
 		reason := fmt.Sprintf("agent: auto-block (enriched, score=%d, confidence=%.2f)", score, confidence)
-		if err := t.store.UpsertOverride(ctx, domain, "block", reason); err != nil {
+		if err := t.overrides.UpsertOverride(ctx, domain, "block", reason); err != nil {
 			return "", fmt.Errorf("upsert override: %w", err)
 		}
 		if t.onOverrideWritten != nil {
@@ -489,6 +495,9 @@ func (t *AuditTask) auditDomain(ctx context.Context, domain string) (string, err
 // durable override. The proposal carries its evidence, actor and scope so
 // a human reviewer can decide without re-running enrichment.
 func (t *AuditTask) proposeBlock(ctx context.Context, domain string, score int, confidence float64, reasons []string, tlsResult tlsinspect.Result, whoisResult whois.Result, aiPromoted bool) (string, error) {
+	if t.proposals == nil {
+		return "", fmt.Errorf("proposal writer unavailable")
+	}
 	evidence, err := json.Marshal(map[string]any{
 		"score":         score,
 		"confidence":    confidence,
@@ -516,7 +525,7 @@ func (t *AuditTask) proposeBlock(ctx context.Context, domain string, score int, 
 	if t.config.ProposalTTL > 0 {
 		proposal.ExpiresAt = time.Now().Add(t.config.ProposalTTL).UTC().Format(time.RFC3339Nano)
 	}
-	created, err := t.store.CreateAgentProposal(ctx, proposal)
+	created, err := t.proposals.CreateAgentProposal(ctx, proposal)
 	if err != nil {
 		return "", fmt.Errorf("create proposal: %w", err)
 	}

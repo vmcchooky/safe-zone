@@ -211,16 +211,17 @@ func (e *MLEngine) currentMLPolicyRevision() string {
 	return e.policyRevision
 }
 
-func (e *MLEngine) classifyML(ctx context.Context, current analysis.Result) (analysis.Result, bool) {
+// ObserveML returns classifier evidence without mutating the current result.
+func (e *MLEngine) ObserveML(ctx context.Context, current analysis.Result) MLObservation {
 	if e == nil || e.mlMode == analysis.MLModeDisabled || e.mlClassifier == nil || !e.mlClassifier.Enabled() {
 		if e != nil {
 			e.mlTelemetry.skips.Add(1)
 		}
-		return current, false
+		return MLObservation{}
 	}
 	if current.Verdict != analysis.VerdictSuspicious {
 		e.mlTelemetry.skips.Add(1)
-		return current, false
+		return MLObservation{}
 	}
 
 	e.mlTelemetry.predictionAttempts.Add(1)
@@ -229,7 +230,7 @@ func (e *MLEngine) classifyML(ctx context.Context, current analysis.Result) (ana
 	e.mlTelemetry.observeLatency(time.Since(started))
 	if err != nil {
 		e.mlTelemetry.errors.Add(1)
-		return current, false
+		return MLObservation{}
 	}
 	e.mlTelemetry.observeProbability(decision.Probability)
 	canaryConfigured := e.mlCanary.enabled()
@@ -241,6 +242,13 @@ func (e *MLEngine) classifyML(ctx context.Context, current analysis.Result) (ana
 			e.mlTelemetry.canaryExcluded.Add(1)
 		}
 	}
+	observation := MLObservation{
+		Mode:           e.mlMode,
+		Action:         decision.Action,
+		Probability:    decision.Probability,
+		ModelVersion:   decision.ModelVersion,
+		CanarySelected: canarySelected,
+	}
 	switch decision.Action {
 	case analysis.MLActionPromoteMalicious:
 		if canarySelected {
@@ -248,30 +256,12 @@ func (e *MLEngine) classifyML(ctx context.Context, current analysis.Result) (ana
 		}
 		if e.mlMode == analysis.MLModeShadow {
 			e.mlTelemetry.shadowWouldBlock.Add(1)
-			return current, false
+			return observation
 		}
 		if !canarySelected {
 			e.mlTelemetry.canarySuppressed.Add(1)
-			return current, false
 		}
-		e.mlTelemetry.enforcePromotions.Add(1)
-		current.Verdict = analysis.VerdictMalicious
-		current.Confidence = decision.Probability
-		current.Score = int(math.Round(decision.Probability * 100))
-		if current.Score < 70 {
-			current.Score = 70
-		}
-		if current.Score > 100 {
-			current.Score = 100
-		}
-		if current.Category != "phishing" && current.Category != "malware" {
-			current.Category = "malware"
-		}
-		current.Reasons = append(current.Reasons, mlClassifierReason)
-		if decision.ModelVersion != "" {
-			current.Reasons = append(current.Reasons, "ml_classifier_model_version:"+decision.ModelVersion)
-		}
-		return current, true
+		return observation
 	case analysis.MLActionAbstain:
 		if canarySelected {
 			e.mlTelemetry.canaryWouldPass.Add(1)
@@ -280,10 +270,10 @@ func (e *MLEngine) classifyML(ctx context.Context, current analysis.Result) (ana
 			e.mlTelemetry.shadowWouldPass.Add(1)
 		}
 		e.mlTelemetry.abstains.Add(1)
-		return current, false
+		return observation
 	default:
 		e.mlTelemetry.errors.Add(1)
-		return current, false
+		return MLObservation{}
 	}
 }
 

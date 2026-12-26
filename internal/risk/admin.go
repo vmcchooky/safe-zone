@@ -160,11 +160,15 @@ type DecisionPipelineStatus struct {
 	// failing, snapshot possibly stale" from a healthy pipeline: a
 	// non-zero consecutive count, or a LoadedAt far in the past, is the
 	// alertable state.
-	PolicySnapshotRefreshFailures            int64  `json:"policy_snapshot_refresh_failures"`
-	PolicySnapshotConsecutiveRefreshFailures int64  `json:"policy_snapshot_consecutive_refresh_failures"`
-	DecisionShadowDiffs                      int64  `json:"decision_shadow_diffs"`
-	PolicySnapshotLastFailureAt              string `json:"policy_snapshot_last_failure_at,omitempty"`
-	PolicySnapshotLoadedAt                   string `json:"policy_snapshot_loaded_at,omitempty"`
+	PolicySnapshotRefreshFailures            int64   `json:"policy_snapshot_refresh_failures"`
+	PolicySnapshotConsecutiveRefreshFailures int64   `json:"policy_snapshot_consecutive_refresh_failures"`
+	DecisionShadowDiffs                      int64   `json:"decision_shadow_diffs"`
+	SignalSchemaVersion                      int     `json:"signal_schema_version"`
+	SignalSchemaCurrentHits                  int64   `json:"signal_schema_current_hits"`
+	SignalSchemaLegacyHits                   int64   `json:"signal_schema_legacy_hits"`
+	SignalSchemaHitRate                      float64 `json:"signal_schema_hit_rate"`
+	PolicySnapshotLastFailureAt              string  `json:"policy_snapshot_last_failure_at,omitempty"`
+	PolicySnapshotLoadedAt                   string  `json:"policy_snapshot_loaded_at,omitempty"`
 }
 
 func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
@@ -180,8 +184,14 @@ func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
 		FeedLookupFailures:                       s.FeedLookupFailures(),
 		FeedConsecutiveFailures:                  s.FeedConsecutiveLookupFailures(),
 		DecisionShadowDiffs:                      s.decisionShadowDiffs.Load(),
+		SignalSchemaVersion:                      signalSchemaVersion,
+		SignalSchemaCurrentHits:                  s.signalSchemaCurrentHits.Load(),
+		SignalSchemaLegacyHits:                   s.signalSchemaLegacyHits.Load(),
 		PolicySnapshotRefreshFailures:            s.policySnapshotRefreshFailures.Load(),
 		PolicySnapshotConsecutiveRefreshFailures: s.policySnapshotConsecutiveRefreshFailures.Load(),
+	}
+	if total := status.SignalSchemaCurrentHits + status.SignalSchemaLegacyHits; total > 0 {
+		status.SignalSchemaHitRate = float64(status.SignalSchemaCurrentHits) / float64(total)
 	}
 	if unix := s.overrideLastFailureUnix.Load(); unix > 0 {
 		status.LastFailureAt = time.Unix(unix, 0).UTC().Format(time.RFC3339)
