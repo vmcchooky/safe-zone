@@ -92,6 +92,7 @@ func (s *Service) fetchCachedEntry(ctx context.Context, cacheKey, modelRevision,
 		if fetchErr == nil && fetched.found && entryMatchesRevision(fetched.entry, epoch) {
 			out.entry = fetched.entry
 			out.found = true
+			s.observeSignalSchemaHit(fetched.entry.SignalSchemaVersion)
 		}
 	})
 	return out, err
@@ -163,7 +164,10 @@ func (s *Service) stageMLAndAI(ctx context.Context, result analysis.Result, time
 		mlRan = true
 		assess.Evaluated = append(assess.Evaluated, LayerDomainML)
 		timer.measure(LayerDomainML, func() {
-			result, mlPromoted = s.ml.classifyML(ctx, result)
+			observation := s.ml.ObserveML(ctx, result)
+			if s.enforcer != nil {
+				result, mlPromoted = s.enforcer.EnforceML(observation, result)
+			}
 		})
 		mlResult = result
 		if !mlPromoted {
@@ -212,12 +216,13 @@ func (s *Service) stageStoreCache(ctx context.Context, cacheKey string, result a
 				ttl = negativeCacheTTL
 			}
 			return s.redis.SetJSON(redisCtx, cacheKey, analysisCacheEntry{
-				Result:           result,
-				FeedRevision:     feedRevision,
-				BrandRevision:    brandRevision,
-				AnalysisRevision: analysisAlgorithmRevision,
-				ConfigRevision:   configRevision,
-				ModelRevision:    modelRevision,
+				Result:              result,
+				FeedRevision:        feedRevision,
+				BrandRevision:       brandRevision,
+				AnalysisRevision:    analysisAlgorithmRevision,
+				ConfigRevision:      configRevision,
+				ModelRevision:       modelRevision,
+				SignalSchemaVersion: signalSchemaVersion,
 			}, ttl)
 		})
 	})

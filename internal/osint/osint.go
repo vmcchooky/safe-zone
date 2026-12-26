@@ -439,24 +439,6 @@ func (s *Service) Cached(ctx context.Context, domain string) (Report, bool) {
 	return report, true
 }
 
-func (s *Service) Apply(result analysis.Result, report Report) analysis.Result {
-	if !report.ShouldBlock {
-		return result
-	}
-	if result.Score < 90 {
-		result.Score = 90
-	}
-	result.Verdict = analysis.VerdictMalicious
-	if result.Confidence < 0.92 {
-		result.Confidence = 0.92
-	}
-	result.Category = "phishing"
-	if !containsReason(result.Reasons, "public warning evidence") {
-		result.Reasons = append(result.Reasons, "public warning evidence: official/trusted source reports phishing")
-	}
-	return result
-}
-
 func ShouldLookup(domain string, result analysis.Result) bool {
 	normalized, err := analysis.NormalizeDomain(domain)
 	if err != nil {
@@ -932,15 +914,6 @@ func isOfficialHost(host string) bool {
 // accepted and fetched, where netguard would have rejected the same address.
 func isBlockedIP(ip net.IP) bool {
 	return netguard.IsBlockedIP(ip)
-}
-
-func containsReason(reasons []string, needle string) bool {
-	for _, reason := range reasons {
-		if strings.Contains(reason, needle) {
-			return true
-		}
-	}
-	return false
 }
 
 func (r Report) MarshalJSON() ([]byte, error) {

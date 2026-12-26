@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"net"
 	"os"
 	"sync"
@@ -82,7 +81,10 @@ func (s *Service) enrichmentWorker() {
 }
 
 func (s *Service) processEnrichmentJob(job enrichmentJob) {
-	if s == nil || s.redis == nil || !s.redis.Enabled() {
+	if s == nil || !s.enrichEnabled || s.enforcer == nil || !s.enforcer.Enabled() {
+		return
+	}
+	if s.redis == nil || !s.redis.Enabled() {
 		return
 	}
 	if current, known := s.currentFeedRevision(s.lifecycleCtx); known && current != "" && job.FeedRevision != "" && current != job.FeedRevision {
@@ -102,8 +104,7 @@ func (s *Service) processEnrichmentJob(job enrichmentJob) {
 	defer cancel()
 
 	signals := s.enrichmentLookup(enrichCtx, job.Domain)
-	enriched := job.Result
-	applyEnrichmentSignals(&enriched, signals)
+	enriched, _ := s.enforcer.EnforceEnrichment(signals, job.Result)
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	cacheKey := analysisCacheKey(job.Domain, job.ModelRevision)
@@ -130,14 +131,15 @@ func (s *Service) processEnrichmentJob(job enrichmentJob) {
 				}
 				return true, nil
 			}, analysisCacheEntry{
-				Result:           enriched,
-				FeedRevision:     job.FeedRevision,
-				BrandRevision:    job.BrandRevision,
-				AnalysisRevision: analysisAlgorithmRevision,
-				ConfigRevision:   job.ConfigRevision,
-				ModelRevision:    job.ModelRevision,
-				EnrichedAt:       now,
-				AssessedAt:       now,
+				Result:              enriched,
+				FeedRevision:        job.FeedRevision,
+				BrandRevision:       job.BrandRevision,
+				AnalysisRevision:    analysisAlgorithmRevision,
+				ConfigRevision:      job.ConfigRevision,
+				ModelRevision:       job.ModelRevision,
+				EnrichedAt:          now,
+				AssessedAt:          now,
+				SignalSchemaVersion: signalSchemaVersion,
 			}, s.ttlFor(enriched.Verdict))
 		if err != nil {
 			if errors.Is(err, cache.ErrCASConflict) {
@@ -205,45 +207,6 @@ func (s *Service) defaultEnrichmentLookup(ctx context.Context, domain string) en
 		TLS:   tlsResult,
 		WHOIS: whoisResult,
 	}
-}
-
-func applyEnrichmentSignals(result *analysis.Result, signals enrichmentSignals) {
-	if result == nil {
-		return
-	}
-	// DNS outcomes are availability notes only. They never add to the
-	// security score: an unreachable, slow or failing resolver says
-	// nothing about malice (PR-01/H1).
-	if signals.DNS != DNSOutcomeOK {
-		result.Reasons = append(result.Reasons, signals.DNS.String())
-	}
-	tlsScore := signals.TLS.Score
-	registeredDomain := whois.RegisteredDomain(result.Domain)
-	isCDNOrTrustedInfra := analysis.IsCDNRoot(registeredDomain) || analysis.IsTrustedInfraSuffix(result.Domain)
-	if signals.TLS.AdvisoryScore > 0 && (result.Score < minScoreForFullTLSWeight || isCDNOrTrustedInfra) {
-		strong := tlsScore - signals.TLS.AdvisoryScore
-		if strong < 0 {
-			strong = 0
-		}
-		if tlsScore > strong+maxTLSAdvisoryPromotion {
-			tlsScore = strong + maxTLSAdvisoryPromotion
-		}
-	}
-	result.Score += tlsScore + signals.WHOIS.Score
-	result.Reasons = append(result.Reasons, signals.TLS.Reasons...)
-	result.Reasons = append(result.Reasons, signals.WHOIS.Reasons...)
-	if result.Score > 100 {
-		result.Score = 100
-	}
-	switch {
-	case result.Score >= 70:
-		result.Verdict = analysis.VerdictMalicious
-	case result.Score >= 40:
-		result.Verdict = analysis.VerdictSuspicious
-	default:
-		result.Verdict = analysis.VerdictSafe
-	}
-	result.Confidence = math.Min(1, 0.45+float64(result.Score)/120)
 }
 
 // maxTLSAdvisoryPromotion bounds how many weak-TLS points (SAN mismatch,

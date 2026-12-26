@@ -30,6 +30,7 @@ func TestWorkerStaleSnapshotNeverOverwritesFresherEntry(t *testing.T) {
 		TTLAllowed:     time.Hour,
 		TTLSuspicious:  time.Hour,
 		TTLBlocked:     time.Hour,
+		EnrichEnabled:  true,
 		EnrichTimeout:  time.Second,
 	})
 	defer func() { _ = svc.Close() }()

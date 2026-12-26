@@ -23,6 +23,7 @@ import (
 const DefaultOSINTPromotionTTL = 14 * 24 * time.Hour
 
 type OSINTConfig struct {
+	Enabled     bool
 	MaxPerCycle int
 	Lookback    time.Duration
 	ThreatKey   string
@@ -52,6 +53,7 @@ type OSINTTask struct {
 	store  *store.DB
 	osint  evidenceLookup
 	redis  *cache.Redis
+	feed   FeedWriter
 	config OSINTConfig
 	// invalidateCache deletes cached analysis entries for one promoted
 	// domain. Nil means the real invalidateAnalysisCache; tests substitute
@@ -79,13 +81,17 @@ func NewOSINTTask(db *store.DB, evidence *osint.Service, redis *cache.Redis, cfg
 	if cfg.TTL <= 0 {
 		cfg.TTL = DefaultOSINTPromotionTTL
 	}
-	return &OSINTTask{store: db, osint: evidence, redis: redis, config: cfg}
+	task := &OSINTTask{store: db, osint: evidence, redis: redis, config: cfg}
+	if cfg.Enabled && redis != nil && redis.Enabled() {
+		task.feed = redis
+	}
+	return task
 }
 
 func (t *OSINTTask) Name() string { return "osint-audit" }
 
 func (t *OSINTTask) Run(ctx context.Context) error {
-	if t.store == nil || !t.store.Enabled() || t.osint == nil || !t.osint.Enabled() {
+	if t.store == nil || !t.store.Enabled() || t.osint == nil || !t.osint.Enabled() || t.feed == nil {
 		return nil
 	}
 
@@ -169,13 +175,13 @@ func (t *OSINTTask) Run(ctx context.Context) error {
 // entries for their full TTL) and returns the final error so the engine
 // surfaces the cycle as failed instead of recording a clean completion.
 func (t *OSINTTask) bumpFeedRevision(ctx context.Context, feedWrites int) error {
-	if t.redis == nil || !t.redis.Enabled() {
+	if t.feed == nil {
 		return nil
 	}
 	var err error
 	for attempt := 0; attempt < 3; attempt++ {
 		var revision int64
-		revision, err = t.redis.Increment(ctx, feed.RevisionKey(t.config.ThreatKey))
+		revision, err = t.feed.Increment(ctx, feed.RevisionKey(t.config.ThreatKey))
 		if err == nil {
 			recordAgentEventBestEffort(ctx, t.store, "osint-audit", "threat_feed_revision_bump", "",
 				fmt.Sprintf(`{"promoted":%d,"revision":%d}`, feedWrites, revision))
@@ -205,7 +211,10 @@ func (t *OSINTTask) bumpFeedRevision(ctx context.Context, feedWrites int) error 
 // deleted automatically — recovery is a manual operator action described in
 // docs/runbooks/redis-outage.md.
 func (t *OSINTTask) preflightThreatKey(ctx context.Context) error {
-	keyType, err := t.redis.Type(ctx, t.config.ThreatKey)
+	if t.feed == nil {
+		return nil
+	}
+	keyType, err := t.feed.Type(ctx, t.config.ThreatKey)
 	if err != nil {
 		return fmt.Errorf("threat feed key type check failed: %w", err)
 	}
@@ -235,6 +244,9 @@ func (t *OSINTTask) preflightThreatKey(ctx context.Context) error {
 // feed revision once per cycle with feed writes, retiring stale child
 // entries via the normal cache epoch check.
 func (t *OSINTTask) promote(ctx context.Context, domain string, evidence int) (bool, bool) {
+	if t.feed == nil {
+		return false, false
+	}
 	normalized, err := analysis.NormalizeDomain(domain)
 	if err != nil {
 		t.logPromotionFailure(ctx, domain, "normalize", err)
@@ -252,7 +264,7 @@ func (t *OSINTTask) promote(ctx context.Context, domain string, evidence int) (b
 		return false, false
 	}
 	expiryScore := float64(time.Now().Add(feed.MemberTTL(normalized, t.config.TTL, t.config.ChurnTTL)).Unix())
-	if _, err := t.redis.ZAdd(ctx, t.config.ThreatKey, redis.Z{Score: expiryScore, Member: normalized}); err != nil {
+	if _, err := t.feed.ZAdd(ctx, t.config.ThreatKey, redis.Z{Score: expiryScore, Member: normalized}); err != nil {
 		t.logPromotionFailure(ctx, normalized, "zadd", err)
 		return false, false
 	}

@@ -35,6 +35,7 @@ func TestOSINTPromotionShortensExpiryForChurnProneTenant(t *testing.T) {
 		store:  db,
 		osint:  &fakeEvidence{enabled: false},
 		redis:  redisCache,
+		feed:   redisCache,
 		config: OSINTConfig{MaxPerCycle: 10, Lookback: 24 * time.Hour, ThreatKey: testThreatKey, TTL: base, ChurnTTL: churn},
 	}
 
@@ -63,6 +64,7 @@ func TestOSINTPromotionKeepsBaseTTLForAnOrdinaryDomain(t *testing.T) {
 		store:  db,
 		osint:  &fakeEvidence{enabled: false},
 		redis:  redisCache,
+		feed:   redisCache,
 		config: OSINTConfig{MaxPerCycle: 10, Lookback: 24 * time.Hour, ThreatKey: testThreatKey, TTL: base, ChurnTTL: churn},
 	}
 
@@ -92,6 +94,7 @@ func TestOSINTPromotionFallsBackToBaseTTLWhenChurnIsDisabled(t *testing.T) {
 		store:  db,
 		osint:  &fakeEvidence{enabled: false},
 		redis:  redisCache,
+		feed:   redisCache,
 		config: OSINTConfig{MaxPerCycle: 10, Lookback: 24 * time.Hour, ThreatKey: testThreatKey, TTL: base, ChurnTTL: 0},
 	}
 

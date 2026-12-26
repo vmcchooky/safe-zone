@@ -215,10 +215,10 @@ func (s *Service) lookupOSINT(ctx context.Context, domain string, result analysi
 }
 
 func (s *Service) applyOSINT(ctx context.Context, domain string, result analysis.Result, report osint.Report, feedRevision string) analysis.Result {
-	if s == nil || s.osint == nil || !report.ShouldBlock {
+	if s == nil || s.osint == nil || s.enforcer == nil || !report.ShouldBlock {
 		return result
 	}
-	updated := s.osint.Apply(result, report)
+	updated, _ := s.enforcer.EnforceOSINT(report, result)
 	if updated.Verdict == result.Verdict && updated.Score == result.Score {
 		return updated
 	}
@@ -228,14 +228,15 @@ func (s *Service) applyOSINT(ctx context.Context, domain string, result analysis
 	brandRevision, _ := s.currentBrandRevision(ctx)
 	err := s.withRedis(ctx, func(redisCtx context.Context) error {
 		return s.redis.SetJSON(redisCtx, cacheKey, analysisCacheEntry{
-			Result:           updated,
-			FeedRevision:     feedRevision,
-			BrandRevision:    brandRevision,
-			AnalysisRevision: analysisAlgorithmRevision,
-			ConfigRevision:   s.currentConfigRevision(),
-			ModelRevision:    modelRevision,
-			OSINTCheckedAt:   report.CheckedAt,
-			AssessedAt:       time.Now().UTC().Format(time.RFC3339Nano),
+			Result:              updated,
+			FeedRevision:        feedRevision,
+			BrandRevision:       brandRevision,
+			AnalysisRevision:    analysisAlgorithmRevision,
+			ConfigRevision:      s.currentConfigRevision(),
+			ModelRevision:       modelRevision,
+			OSINTCheckedAt:      report.CheckedAt,
+			AssessedAt:          time.Now().UTC().Format(time.RFC3339Nano),
+			SignalSchemaVersion: signalSchemaVersion,
 		}, s.ttlFor(updated.Verdict))
 	})
 	if err != nil && !errors.Is(err, cache.ErrDisabled) {

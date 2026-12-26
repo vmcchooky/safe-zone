@@ -234,11 +234,13 @@ func run() int {
 			feedChurnTTL = 0
 		}
 
+		osintEnabled := config.Bool("SAFE_ZONE_OSINT_ENABLED", false)
 		osintTask := agent.NewOSINTTask(
 			riskService.StoreDB(),
 			riskService.OSINT(),
 			riskService.RedisCache(),
 			agent.OSINTConfig{
+				Enabled:     osintEnabled,
 				MaxPerCycle: config.Int("SAFE_ZONE_AGENT_OSINT_MAX_PER_CYCLE", 50),
 				Lookback:    config.DurationSeconds("SAFE_ZONE_AGENT_OSINT_LOOKBACK_SECONDS", 24*time.Hour),
 				ThreatKey:   feedKey,
@@ -250,7 +252,7 @@ func run() int {
 			osintTask,
 			osintInterval,
 			config.DurationSeconds("SAFE_ZONE_AGENT_OSINT_TIMEOUT_SECONDS", 2*time.Minute),
-			config.Bool("SAFE_ZONE_OSINT_ENABLED", false),
+			osintEnabled,
 		)
 
 		// Alert Task
@@ -295,13 +297,14 @@ func run() int {
 		// bad download rewrites the allow list the operator curated. The
 		// canonical plan and the production checklist both ask for this to
 		// stay off until that drill has passed.
+		whitelistEnabled := config.Bool("SAFE_ZONE_AGENT_WHITELIST_ENABLED", false)
 		whitelistUpdateTask := agent.NewWhitelistUpdateTask(
 			riskService.StoreDB(),
 			riskService.Whitelist(),
 			agent.WhitelistUpdateConfig{
 				SourceURL: config.String("SAFE_ZONE_AGENT_WHITELIST_SOURCE_URL", "https://tranco-list.eu/download/L/1000000"),
 				Timeout:   config.DurationSeconds("SAFE_ZONE_AGENT_WHITELIST_TIMEOUT_SECONDS", 10*time.Minute),
-				Enabled:   config.Bool("SAFE_ZONE_AGENT_WHITELIST_ENABLED", false),
+				Enabled:   whitelistEnabled,
 				// The digest of the expected source file. Without it a
 				// truncated download or a tampered response reaches the
 				// import path and replaces the allow list.
@@ -312,7 +315,7 @@ func run() int {
 			whitelistUpdateTask,
 			config.DurationSeconds("SAFE_ZONE_AGENT_WHITELIST_INTERVAL_SECONDS", 7*24*time.Hour),
 			config.DurationSeconds("SAFE_ZONE_AGENT_WHITELIST_TIMEOUT_SECONDS", 10*time.Minute),
-			config.Bool("SAFE_ZONE_AGENT_WHITELIST_ENABLED", true),
+			whitelistEnabled,
 		)
 
 		agentEngine.Start()

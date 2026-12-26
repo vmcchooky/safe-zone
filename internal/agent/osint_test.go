@@ -68,6 +68,7 @@ func newOSINTTestTask(db *store.DB, redisCache *cache.Redis, lookup evidenceLook
 		store:  db,
 		osint:  lookup,
 		redis:  redisCache,
+		feed:   redisCache,
 		config: OSINTConfig{MaxPerCycle: 10, Lookback: 24 * time.Hour, ThreatKey: testThreatKey, TTL: ttl},
 	}
 }
