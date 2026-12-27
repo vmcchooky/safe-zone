@@ -129,4 +129,8 @@ go test ./internal/risk/ -run 'TestBrandReconcilerAppliesCrossProcessBrandWrites
 
 # Response-cache semantics (TTL cap, LRU bound, serve-stale):
 go test ./internal/dns/resolver/ -count=1
+
+# Cross-surface replay (core /v1/analyze vs resolver /v1/policy + DoH) and
+# snapshot-shape parity for /readyz, /v1/version, /v1/policy:
+go test ./internal/crossreplay/ ./internal/openapi/ -count=1
 ```

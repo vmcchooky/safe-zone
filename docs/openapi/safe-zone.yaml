@@ -85,16 +85,20 @@ paths:
       operationId: getReadyz
       security: []
       summary: Readiness check
-      description: Served by both services; returns 503 while the service cannot do its job (dependencies down, ML bundle required but missing).
+      description: Served by both services; returns 503 while the service cannot do its job (dependencies down, ML bundle required but missing). A degraded service (optional dependency down) still answers 200 with status=degraded — alert on the status field, not only the code.
       responses:
         "200":
-          description: Service is ready
-        "503":
-          description: Service is not ready
+          description: Service is ready (or degraded; see the status field)
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/ReadinessReport"
+        "503":
+          description: Service is not ready (status=not_ready)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessReport"
   /metrics:
     get:
       tags: [System]
@@ -171,11 +175,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  version: {type: string}
-                  git_commit: {type: string}
-                  build_time: {type: string}
+                $ref: "#/components/schemas/VersionInfo"
   /v1/cache/flush:
     post:
       tags: [Analysis]
@@ -1868,6 +1868,7 @@ components:
     PolicyResponse:
       type: object
       description: dns-resolver GET /v1/policy response (service + risk.Policy + meta).
+      required: [service, domain, policy, result, cache_hit, decision_id, assessment]
       properties:
         service:
           type: string
@@ -1878,6 +1879,7 @@ components:
           enum: [allow, block]
         result:
           type: object
+          required: [domain, verdict, confidence, score, reasons]
           properties:
             domain:
               type: string
@@ -1898,10 +1900,80 @@ components:
           $ref: "#/components/schemas/PolicyDecision"
         cache_hit:
           type: boolean
+        decision_id:
+          type: string
+        assessment:
+          $ref: "#/components/schemas/Assessment"
         meta:
           type: object
           additionalProperties:
             type: string
+    Assessment:
+      type: object
+      description: Evaluation coverage record mirrored from the security pipeline (risk.Assessment).
+      required: [coverage, evaluated_layers, skipped_layers]
+      properties:
+        coverage:
+          type: string
+        evaluated_layers:
+          type: array
+          items: {type: string}
+        skipped_layers:
+          type: array
+          items: {type: string}
+        timings_us:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        feed_scope:
+          $ref: "#/components/schemas/FeedScope"
+        snapshot_id:
+          type: string
+    FeedScope:
+      type: object
+      description: Threat-feed layer resolution (risk.FeedScope); observability only.
+      properties:
+        exact_match:
+          type: boolean
+        candidate:
+          type: string
+        depth:
+          type: integer
+        trust_bypassed:
+          type: boolean
+        shared_apex:
+          type: boolean
+    ReadinessReport:
+      type: object
+      description: GET /readyz payload served by both services (serve.ReadinessHandler).
+      required: [service, status, time]
+      properties:
+        service:
+          type: string
+        status:
+          type: string
+          enum: [ok, degraded, not_ready]
+        time:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          description: Per-dependency verdicts; values are only ok or unavailable (raw errors stay in the process log).
+          additionalProperties:
+            type: string
+    VersionInfo:
+      type: object
+      description: GET /v1/version payload (buildinfo.Metadata, served by both services).
+      required: [service, version, git_commit, build_time, image_tag, source_repo]
+      properties:
+        service: {type: string}
+        version: {type: string}
+        git_commit: {type: string}
+        build_time: {type: string}
+        image_tag: {type: string}
+        source_repo: {type: string}
+        deployment_tier: {type: string}
     OverrideRequest:
       type: object
       required: [domain, action]

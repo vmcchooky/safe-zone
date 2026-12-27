@@ -6,6 +6,23 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Cross-surface contract (Wave 9.1), no verdict or threshold changes: a new
+  replay suite (`internal/crossreplay`) runs one frozen corpus through the
+  real HTTP surfaces of both binaries — core-api `GET /v1/analyze`,
+  dns-resolver `GET /v1/policy` and `GET /dns-query` — over two services
+  sharing one SQLite file, and pins that the analyze verdict, the policy
+  verdict/action and the DoH wire answer (forwarded vs sinkholed) agree,
+  including after an operator block written through core-api's admin HTTP
+  surface. The OpenAPI parity test now also pins the snapshot shapes of
+  `/readyz`, `/v1/version` and `/v1/policy`: their responses reference
+  schemas (`ReadinessReport`, `VersionInfo`, `PolicyResponse` +
+  `Assessment`/`FeedScope`, including the nested policy `result`) whose
+  properties and required fields must equal the serialized structs' JSON
+  fields and `omitempty` tags, so a field added to a wire struct without
+  updating the spec fails CI. The `/readyz` 503 response now documents the readiness
+  payload it actually returns instead of the generic error envelope, and
+  `PolicyResponse` gained the `decision_id` and `assessment` fields the
+  resolver has always emitted.
 - Propagation correctness (Wave 5), no verdict or threshold changes: brand
   writes now bump a durable `brands_revision` inside the write transaction,
   the in-process snapshot and the Redis copy are tagged with it, a Redis
