@@ -15,11 +15,12 @@ are recorded at the bottom.
 
 | Mechanism | Where used | Worst-case staleness |
 |---|---|---|
-| Redis pub/sub (`safe-zone:config:analysis:updated`) | analysis config, whitelist, client mappings | immediate (bounded by the poll fallback below when Redis is down) |
-| Revision epoch, read live per request | analysis result cache (feed + brand revisions from Redis, config + model revisions in-process) | 0 (a write bumps the revision before the next read) |
+| Redis pub/sub (`safe-zone:config:analysis:updated`) | analysis config, whitelist, client mappings, policy snapshot | immediate (bounded by the poll fallback below when Redis is down) |
+| Revision epoch, read live per request | analysis result cache (feed + brand revisions from Redis, config + model revisions in-process); brand and policy revisions are durable SQLite sequences (`brands_revision`, `policy_revision`) mirrored into the epoch keys | 0 (a write bumps the revision before the next read) |
 | Poll fallback (30s reconciler tick) | analysis config, whitelist, client mappings — works with Redis disabled | ≤ 30s (`SAFE_ZONE_CONFIG_RELOAD_POLL_SECONDS`) |
+| Policy/brand snapshot poll (10s tick) | policy snapshot and brand list in non-writer processes — revision compare against the shared store, works with Redis disabled | ≤ 10s |
 | Adblock config poll (30s tick) | adblock enabled flag, match mode, per-source policies, content-exception file | ≤ 30s + trie rebuild duration |
-| TTL only | analysis cache entries, brand list in non-writer processes, OSINT evidence, WHOIS cache, recent list | the entry's TTL (table below) |
+| TTL only | analysis cache entries, brand list inside its verification window, OSINT evidence, WHOIS cache, recent list | the entry's TTL (table below) |
 | Restart only | ML bundle, ML mode/canary, URL-ML ops baseline | by design; cache entries stay coherent because the model revision participates in the epoch check |
 
 Pub/sub is an optimization, never a correctness requirement: every pub/sub
@@ -35,11 +36,11 @@ store alone. Tests pin this in `internal/risk/config_reload_test.go`
 |---|---|---|---|---|---|
 | 1 | DNS upstream response cache (`internal/dns/resolver/cache.go`) | in-process LRU, ≤4096 entries | every upstream answer | TTL (capped 300s) + LRU; serve-stale extends to TTL+1h at TTL 30s during upstream outage; policy/overrides/whitelist are re-evaluated on **every** hit, so a hit never bypasses a policy change | ≤300s fresh; ≤1h stale under outage |
 | 2 | DoH upstream health pool (`internal/dns/doh/upstream.go`) | in-process | traffic + probe loop | active probe every 30s | ≤30s |
-| 3 | Analysis result cache (`internal/risk/analysis_pipeline.go`) | Redis JSON per domain | `analyze()`, enrichment worker (CAS), OSINT rewrite | revision epoch checked on every read: `analysis_revision` (algorithm, const), `config_revision` (in-process), `model_revision` (in-process), `feed_revision` + `brand_revision` (read live from Redis, fail-closed on read error); agent promotions additionally delete the entry | ≤ entry TTL (3h/1h/6h by verdict) after a revision bump; immediate for agent promote/override |
+| 3 | Analysis result cache (`internal/risk/analysis_pipeline.go`) | Redis JSON per domain | `analyze()`, enrichment worker (CAS), OSINT rewrite | revision epoch checked on every read: `analysis_revision` (algorithm, const), `config_revision` (in-process), `model_revision` (in-process), `feed_revision` + `brand_revision` (read live from Redis, fail-closed on read error; `brand_revision` carries the durable `brands_revision` sequence); agent promotions additionally delete the entry | ≤ entry TTL (3h/1h/6h by verdict) after a revision bump; immediate for agent promote/override |
 | 4 | Analysis config (`internal/risk/config_reload.go`) | SQLite `system_config:analysis_config` + in-process | `PUT /v1/config/analysis` (core-api) | pub/sub + revision compare + 30s poll | ≤30s (restart-only if poll=0 **and** Redis down at write time — keep poll enabled) |
-| 5 | Whitelist RAM index (`internal/risk/whitelist.go`) | SQLite `whitelist_domains` + `whitelist_revision`; RAM Bloom+exact index | API restore (publishes), agent auto-update task (poll-only), file import at startup | pub/sub + revision compare + 30s poll; failed rebuild keeps the old index and retries next tick | ≤30s |
-| 6 | Client-mappings CIDR index (`internal/store/groups.go`) | SQLite `client_mappings` + `client_mappings_revision`; per-handle RAM cache | mapping/group CRUD (core-api) | pub/sub + revision compare + 30s poll (per store handle) | ≤30s |
-| 7 | Brand list (`internal/store/brand.go`) | in-process snapshot + Redis copy | brand CRUD (core-api) | writer invalidates locally + Redis; other processes: TTL only; analysis-cache entries stay coherent via `brand_revision` epoch | ≤ `SAFE_ZONE_BRAND_CACHE_TTL_SECONDS` (300s) in non-writer processes |
+| 5 | Whitelist RAM index (`internal/risk/whitelist.go`) | SQLite `whitelist_domains` + `whitelist_revision`; RAM Bloom+exact index | API restore (publishes), agent auto-update task (poll-only), file import at startup | pub/sub + revision compare + 30s poll; the revision, rows and row digest are read in one read transaction, so a load that races a replace retries next tick; failed rebuild keeps the old index and retries next tick | ≤30s |
+| 6 | Client-mappings CIDR index (`internal/store/groups.go`) | SQLite `client_mappings` + `client_mappings_revision`; per-handle RAM cache | mapping/group CRUD (core-api) | pub/sub + revision compare + 30s poll (per store handle); revision, rows and digest read in one read transaction | ≤30s |
+| 7 | Brand list (`internal/store/brand.go`) | SQLite `trusted_brands` + `brands_revision`; in-process snapshot + Redis copy tagged with the revision | brand CRUD (core-api) | writer commits the `brands_revision` bump in the write transaction, then invalidates locally + Redis; non-writers compare the durable revision on a 10s tick and reload on change (Redis copies are only served when their revision matches); analysis-cache entries stay coherent via the `brand_revision` epoch | ≤10s in non-writer processes (was TTL-only 300s); immediate in the writer |
 | 8 | Threat feed ZSET (`internal/risk/feed_engine.go`) | Redis ZSET | feed-syncd daemon / `feed-sync` / agent tasks | read live per query (no snapshot); `feed_revision` epoch invalidates analysis-cache entries | 0 for coherence; feed data freshness = sync interval (24h default) |
 | 9 | OSINT evidence cache (`internal/osint/osint.go`) | Redis + SQLite mirror | lookup on demand | TTL, keyspace scoped by source-config fingerprint | ≤6h |
 | 10 | WHOIS cache (`internal/whois/lookup.go`) | SQLite table | lookup on demand | TTL only | ≤7 days |
@@ -49,7 +50,8 @@ store alone. Tests pin this in `internal/risk/config_reload_test.go`
 | 17 | ML bundle + URL-ML baseline (`internal/analysis/ml_classifier.go`) | in-process, loaded once | deployment (bundle swap + restart) | restart-only by design; `model_revision` participates in the analysis-cache epoch | n/a |
 | 18 | URL-ML feedback store (`internal/risk/url_feedback_durable.go`) | SQLite or memory | feedback API | retention prune every 10min | n/a (operational data) |
 | 19-20 | Enrichment queue, rate-limit buckets | in-process | internal / traffic | drained at shutdown / idle-key eviction | n/a (process-local) |
-| 21 | Overrides, group overrides, client groups, guest access, other `system_config` | SQLite | API writes | **no cache** — read through on every request | 0 |
+| 21 | Overrides, group overrides, client groups, guest access, other `system_config` | SQLite | API writes | read through on every request (DB path) | 0 |
+| 22 | Policy snapshot (`internal/risk/policy_snapshot.go`) | SQLite groups/mappings/overrides + `policy_revision`; in-process snapshot via `atomic.Pointer` | group/mapping/override CRUD, proposal review, false-positive review (core-api) — every policy write commits the revision bump in its own transaction | writer refreshes + publishes; peers refresh on the pub/sub event and on the 10s tick; revision, rows and digest are read in one read transaction; `/v1/status` publishes the revision + checksum so a split state is visible | ≤10s in non-writer processes; immediate in the writer |
 
 ## Audit findings (2026-10-29)
 
@@ -71,10 +73,6 @@ store alone. Tests pin this in `internal/risk/config_reload_test.go`
   publishing a reload event
   (`internal/agent/whitelist_update.go`). Bounded at 30s; a publish would be
   a nice-to-have, not a correctness fix.
-- **Brand list in the non-writer process is TTL-only (300s).** Decision
-  correctness is immediate (the `brand_revision` epoch invalidates analysis
-  cache entries), but lexical brand evidence used during re-analysis can be
-  up to 300s old. Bounded and short.
 - **`SAFE_ZONE_CONFIG_RELOAD_POLL_SECONDS=0` with Redis down at write time**
   makes analysis config, whitelist and client-mapping changes restart-only.
   The default (30s) is safe; operators who disable polling accept the
@@ -82,6 +80,30 @@ store alone. Tests pin this in `internal/risk/config_reload_test.go`
 - **Whitelist reload with SQLite disabled is restart-only** (the startup
   file-loaded index never refreshes). SQLite is a deployment requirement for
   multi-process staleness bounds; single-process deployments are unaffected.
+
+**Changed by Wave 5 (2026-12, propagation correctness):**
+
+- **Brand list in the non-writer process was TTL-only (300s).** Brand writes
+  now bump a durable `brands_revision` inside the write transaction, the
+  snapshot is tagged with it, Redis copies are only served on a revision
+  match, and the 10s policy-snapshot tick reconciles the brand list too —
+  the non-writer bound drops from 300s to one tick. The analysis-cache
+  `brand_revision` epoch now carries that sequence instead of a wall-clock
+  timestamp. (`TestBrandSnapshotConvergesAcrossHandlesOnReconcile`,
+  `TestBrandReconcilerAppliesCrossProcessBrandWrites` pin the contract.)
+- **Policy, whitelist and CIDR snapshots were assembled from separate reads.**
+  A write committing between the reads could pair new rows with an old
+  revision, or an old snapshot with a new revision, and the poll would then
+  suppress the reload. Each loader now reads the revision and the rows in
+  one read transaction and records a row digest; the policy reload event
+  carries the durable sequence instead of a fabricated `UnixNano` value,
+  and `/v1/status` publishes policy-snapshot revision + checksum and the
+  whitelist checksum so a split state between core-api and dns-resolver is
+  observable.
+- **Schema safety.** The store stamps `PRAGMA user_version` and refuses to
+  open a database written by a newer binary before running migrations
+  (`ErrSchemaNewer`); the default-group seed is a single atomic
+  `INSERT … ON CONFLICT DO NOTHING`.
 
 **Follow-ups (tracked, not yet fixed):**
 
@@ -100,6 +122,10 @@ store alone. Tests pin this in `internal/risk/config_reload_test.go`
 ```sh
 # Poll-fallback convergence, pub/sub delivery + dedupe, match-mode rescope:
 go test ./internal/risk/ -run 'TestReconcilerConvergesWithoutRedis|TestPubSubReloadEventsApplyAndDeduplicate|TestMatchModePollTriggersResync' -count=1
+
+# Cross-process brand convergence, durable policy/whitelist revisions:
+go test ./internal/store/ -run 'TestBrandSnapshotConvergesAcrossHandlesOnReconcile|TestPolicyRevisionBumpsOnEveryPolicyWrite|TestLoadWhitelistStatePairsRevisionRowsAndChecksum' -count=1
+go test ./internal/risk/ -run 'TestBrandReconcilerAppliesCrossProcessBrandWrites|TestPolicySnapshotRevisionTracksDurableSequence' -count=1
 
 # Response-cache semantics (TTL cap, LRU bound, serve-stale):
 go test ./internal/dns/resolver/ -count=1

@@ -103,22 +103,29 @@ func (d *DB) listOverrides(ctx context.Context, action string, limit, offset int
 	return overrides, total, rows.Err()
 }
 
-// overrideExecer is the subset of *sql.DB and *sql.Tx needed to write an
-// override. Keeping the write in a helper lets proposal approval apply the
-// override in the same transaction that transitions the proposal.
-type overrideExecer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
 // UpsertOverride creates or updates an override for a domain.
 func (d *DB) UpsertOverride(ctx context.Context, domain, action, reason string) error {
 	if !d.Enabled() {
 		return ErrDisabled
 	}
-	return upsertOverride(ctx, d.db, domain, action, reason)
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin override transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := upsertOverride(ctx, tx, domain, action, reason); err != nil {
+		return err
+	}
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit override transaction: %w", err)
+	}
+	return nil
 }
 
-func upsertOverride(ctx context.Context, exec overrideExecer, domain, action, reason string) error {
+func upsertOverride(ctx context.Context, tx *sql.Tx, domain, action, reason string) error {
 	if action != "allow" && action != "block" {
 		return fmt.Errorf("invalid action %q: must be 'allow' or 'block'", action)
 	}
@@ -133,7 +140,7 @@ func upsertOverride(ctx context.Context, exec overrideExecer, domain, action, re
 	if !analysis.IsRegistrableDomain(domain) {
 		return fmt.Errorf("override domain %q is a public suffix or has no registrable label; use a domain you control such as example.com", domain)
 	}
-	_, err := exec.ExecContext(ctx, `
+	_, err := tx.ExecContext(ctx, `
 		INSERT INTO local_overrides (domain, action, reason, updated_at)
 		VALUES (?, ?, ?, datetime('now'))
 		ON CONFLICT(domain) DO UPDATE SET
@@ -152,12 +159,23 @@ func (d *DB) DeleteOverride(ctx context.Context, domain string) error {
 	if !d.Enabled() {
 		return ErrDisabled
 	}
-	result, err := d.db.ExecContext(ctx, `DELETE FROM local_overrides WHERE domain = ?`, domain)
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin override delete transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `DELETE FROM local_overrides WHERE domain = ?`, domain)
 	if err != nil {
 		return fmt.Errorf("delete override %s: %w", domain, err)
 	}
 	if n, _ := result.RowsAffected(); n == 0 {
 		return fmt.Errorf("override not found: %s", domain)
+	}
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit override delete transaction: %w", err)
 	}
 	return nil
 }

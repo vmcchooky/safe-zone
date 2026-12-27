@@ -321,6 +321,9 @@ func (d *DB) ApproveFalsePositive(
 			updated_at = datetime('now')`, domain, overrideReason); err != nil {
 		return 0, fmt.Errorf("upsert false-positive allow override: %w", err)
 	}
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+		return 0, err
+	}
 
 	var result sql.Result
 	if reportID > 0 {

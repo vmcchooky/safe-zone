@@ -25,7 +25,17 @@ type brandSnapshot struct {
 	brands    []analysis.Brand
 	detection []analysis.Brand
 	suffixes  map[string]struct{}
-	expiresAt time.Time
+	revision  int64
+}
+
+type brandCacheEntry struct {
+	Revision int64            `json:"revision"`
+	Brands   []analysis.Brand `json:"brands"`
+}
+
+type BrandsState struct {
+	Revision int64
+	Brands   []analysis.Brand
 }
 
 // BrandStore wraps SQLite with process memory and Redis caching for hot-path analysis reads.
@@ -37,6 +47,10 @@ type BrandStore struct {
 	cacheTTL     time.Duration
 
 	snapshot atomic.Pointer[brandSnapshot]
+	// checkedAt is when the durable revision last agreed with the
+	// published snapshot. Reads before cacheTTL elapses serve the RAM
+	// snapshot with no I/O; the reconciler re-verifies after that.
+	checkedAt atomic.Int64
 }
 
 func NewBrandStore(db *DB, redis *cache.Redis, redisTimeout, cacheTTL time.Duration) *BrandStore {
@@ -55,34 +69,142 @@ func NewBrandStore(db *DB, redis *cache.Redis, redisTimeout, cacheTTL time.Durat
 	}
 }
 
+func newBrandSnapshot(brands []analysis.Brand, revision int64) *brandSnapshot {
+	cloned := cloneAnalysisBrands(brands)
+	detection := analysis.DetectionBrands(cloned)
+	return &brandSnapshot{
+		brands:    cloned,
+		detection: detection,
+		suffixes:  analysis.TrustedSuffixSet(detection),
+		revision:  revision,
+	}
+}
+
 func (s *BrandStore) ListBrands(ctx context.Context) ([]analysis.Brand, error) {
-	if s == nil {
-		return analysis.DefaultTrustedBrands(), nil
-	}
-	if brands, ok := s.memoryBrands(); ok {
-		return brands, nil
-	}
-	if brands, ok := s.redisBrands(ctx); ok {
-		s.setMemoryBrands(brands)
-		return brands, nil
-	}
-	if s.db == nil || !s.db.Enabled() {
-		brands := analysis.DefaultTrustedBrands()
-		s.setMemoryBrands(brands)
-		return brands, nil
-	}
-	brands, err := s.db.ListBrands(ctx)
+	snap, err := s.loadSnapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return snap.brands, nil
+}
+
+func (s *BrandStore) markChecked() {
+	s.checkedAt.Store(time.Now().UnixNano())
+}
+
+func (s *BrandStore) snapshotFresh() bool {
+	last := s.checkedAt.Load()
+	if last == 0 {
+		return false
+	}
+	return time.Since(time.Unix(0, last)) < s.cacheTTL
+}
+
+func (s *BrandStore) loadSnapshot(ctx context.Context) (*brandSnapshot, error) {
+	if s == nil {
+		return newBrandSnapshot(analysis.DefaultTrustedBrands(), 0), nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if s.db != nil && s.db.Enabled() {
+		return s.loadSnapshotFromStore(ctx)
+	}
+	if snap := s.snapshot.Load(); snap != nil && len(snap.brands) > 0 && s.snapshotFresh() {
+		return snap, nil
+	}
+	if snap, ok := s.redisBrands(ctx, 0, false); ok {
+		s.snapshot.Store(snap)
+		s.markChecked()
+		return snap, nil
+	}
+	if snap := s.snapshot.Load(); snap != nil && len(snap.brands) > 0 {
+		s.markChecked()
+		return snap, nil
+	}
+	snap := newBrandSnapshot(analysis.DefaultTrustedBrands(), 0)
+	s.snapshot.Store(snap)
+	s.markChecked()
+	return snap, nil
+}
+
+// loadSnapshotFromStore serves the RAM snapshot without I/O inside the
+// verification window, then re-checks the durable revision and reloads
+// only when it moved. The revision and the rows are read in one
+// transaction, so a snapshot can never carry a revision it was not built
+// from. A failed read serves the last snapshot rather than dropping to
+// package defaults: defaults would silently remove every operator brand.
+func (s *BrandStore) loadSnapshotFromStore(ctx context.Context) (*brandSnapshot, error) {
+	if snap := s.snapshot.Load(); snap != nil && len(snap.brands) > 0 && s.snapshotFresh() {
+		return snap, nil
+	}
+	revision, err := s.db.GetBrandsRevision(ctx)
+	if err != nil {
+		if snap := s.snapshot.Load(); snap != nil && len(snap.brands) > 0 {
+			return snap, nil
+		}
+		return nil, fmt.Errorf("read brands revision: %w", err)
+	}
+	if snap := s.snapshot.Load(); snap != nil && len(snap.brands) > 0 && snap.revision == revision {
+		s.markChecked()
+		return snap, nil
+	}
+	snap, err := s.reloadFromStore(ctx, revision)
+	if err != nil {
+		if prev := s.snapshot.Load(); prev != nil && len(prev.brands) > 0 {
+			return prev, nil
+		}
+		return nil, err
+	}
+	s.snapshot.Store(snap)
+	s.markChecked()
+	s.setRedisBrands(ctx, snap.brands, snap.revision)
+	return snap, nil
+}
+
+func (s *BrandStore) reloadFromStore(ctx context.Context, revision int64) (*brandSnapshot, error) {
+	if snap, ok := s.redisBrands(ctx, revision, true); ok {
+		return snap, nil
+	}
+	state, err := s.db.LoadBrandsState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	brands := state.Brands
 	if len(brands) == 0 {
 		brands = analysis.DefaultTrustedBrands()
 	}
-	s.setMemoryBrands(brands)
-	s.setRedisBrands(ctx, brands)
-	// Freshly built above (DB rows or package defaults): exclusively owned,
-	// safe to share without clone. setMemoryBrands cloned for storage.
-	return brands, nil
+	return newBrandSnapshot(brands, state.Revision), nil
+}
+
+// ReconcileBrands re-checks the durable brands revision and reloads the
+// snapshot when it moved. core-api and dns-resolver share the SQLite file
+// but not the RAM snapshot, so this is the path that applies a brand
+// write made by the other process without a restart. Returns whether the
+// snapshot was reloaded.
+func (s *BrandStore) ReconcileBrands(ctx context.Context) (bool, error) {
+	if s == nil || s.db == nil || !s.db.Enabled() {
+		return false, nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	revision, err := s.db.GetBrandsRevision(ctx)
+	if err != nil {
+		return false, err
+	}
+	if snap := s.snapshot.Load(); snap != nil && len(snap.brands) > 0 && snap.revision == revision {
+		s.markChecked()
+		return false, nil
+	}
+	snap, err := s.reloadFromStore(ctx, revision)
+	if err != nil {
+		return false, err
+	}
+	s.snapshot.Store(snap)
+	s.markChecked()
+	s.setRedisBrands(ctx, snap.brands, snap.revision)
+	return true, nil
 }
 
 // ListBrandsPage windows the cached brand list; the slice is read-only and
@@ -145,61 +267,45 @@ func (s *BrandStore) DeleteBrand(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *BrandStore) memoryBrands() ([]analysis.Brand, bool) {
-	snap := s.snapshot.Load()
-	if snap == nil || len(snap.brands) == 0 || time.Now().After(snap.expiresAt) {
-		return nil, false
-	}
-	return snap.brands, true
-}
-
-func (s *BrandStore) setMemoryBrands(brands []analysis.Brand) {
-	cloned := cloneAnalysisBrands(brands)
-	detection := analysis.DetectionBrands(cloned)
-	s.snapshot.Store(&brandSnapshot{
-		brands:    cloned,
-		detection: detection,
-		suffixes:  analysis.TrustedSuffixSet(detection),
-		expiresAt: time.Now().Add(s.cacheTTL),
-	})
-}
-
 // DetectionSnapshot returns the precomputed detection brands and suffix
 // set for the current snapshot, atomically paired. Nil when no valid
 // snapshot is cached (callers fall back to ListBrands).
 func (s *BrandStore) DetectionSnapshot() ([]analysis.Brand, map[string]struct{}) {
-	if s == nil {
-		return nil, nil
-	}
-	snap := s.snapshot.Load()
-	if snap == nil || len(snap.detection) == 0 || time.Now().After(snap.expiresAt) {
+	return s.DetectionSnapshotContext(context.Background())
+}
+
+func (s *BrandStore) DetectionSnapshotContext(ctx context.Context) ([]analysis.Brand, map[string]struct{}) {
+	snap, err := s.loadSnapshot(ctx)
+	if err != nil || snap == nil || len(snap.detection) == 0 {
 		return nil, nil
 	}
 	return snap.detection, snap.suffixes
 }
 
-func (s *BrandStore) redisBrands(parent context.Context) ([]analysis.Brand, bool) {
+func (s *BrandStore) redisBrands(parent context.Context, revision int64, verifyRevision bool) (*brandSnapshot, bool) {
 	if s.redis == nil || !s.redis.Enabled() {
 		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(parent, s.redisTimeout)
 	defer cancel()
-	var brands []analysis.Brand
-	found, err := s.redis.GetJSON(ctx, s.cacheKey, &brands)
-	if err != nil || !found || len(brands) == 0 {
+	var entry brandCacheEntry
+	found, err := s.redis.GetJSON(ctx, s.cacheKey, &entry)
+	if err != nil || !found || len(entry.Brands) == 0 {
 		return nil, false
 	}
-	// Freshly unmarshalled: exclusively owned, safe to share without clone.
-	return brands, true
+	if verifyRevision && entry.Revision != revision {
+		return nil, false
+	}
+	return newBrandSnapshot(entry.Brands, entry.Revision), true
 }
 
-func (s *BrandStore) setRedisBrands(parent context.Context, brands []analysis.Brand) {
+func (s *BrandStore) setRedisBrands(parent context.Context, brands []analysis.Brand, revision int64) {
 	if s.redis == nil || !s.redis.Enabled() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(parent, s.redisTimeout)
 	defer cancel()
-	_ = s.redis.SetJSON(ctx, s.cacheKey, brands, s.cacheTTL)
+	_ = s.redis.SetJSON(ctx, s.cacheKey, brandCacheEntry{Revision: revision, Brands: brands}, s.cacheTTL)
 }
 
 func (s *BrandStore) invalidate(parent context.Context) {
@@ -212,6 +318,49 @@ func (s *BrandStore) invalidate(parent context.Context) {
 	_ = s.redis.Delete(ctx, s.cacheKey)
 }
 
+func (d *DB) LoadBrandsState(ctx context.Context) (BrandsState, error) {
+	if !d.Enabled() {
+		return BrandsState{}, ErrDisabled
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return BrandsState{}, fmt.Errorf("begin brands snapshot read: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	revision, err := readRevision(ctx, tx, brandsRevisionKey)
+	if err != nil {
+		return BrandsState{}, err
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id, name, official_domain, COALESCE(alt_domains, '[]'), created_at, updated_at
+		FROM trusted_brands ORDER BY name ASC`)
+	if err != nil {
+		return BrandsState{}, fmt.Errorf("list brands: %w", err)
+	}
+	var brands []analysis.Brand
+	for rows.Next() {
+		brand, err := scanBrand(rows)
+		if err != nil {
+			_ = rows.Close()
+			return BrandsState{}, err
+		}
+		brands = append(brands, brand)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return BrandsState{}, fmt.Errorf("list brands: %w", err)
+	}
+	_ = rows.Close()
+	if err := tx.Commit(); err != nil {
+		return BrandsState{}, fmt.Errorf("commit brands snapshot read: %w", err)
+	}
+	return BrandsState{Revision: revision, Brands: brands}, nil
+}
+
 func (d *DB) SeedDefaultBrands(ctx context.Context) error {
 	if !d.Enabled() {
 		return ErrDisabled
@@ -219,10 +368,16 @@ func (d *DB) SeedDefaultBrands(ctx context.Context) error {
 	// PR-08a/M2: insert-only. The seed runs on every DB open, so DO UPDATE
 	// would clobber operator edits to default brands on each restart.
 	// Missing names (fresh DBs, newly added defaults) are still inserted.
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin seed brands transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	inserted := 0
 	for _, brand := range analysis.DefaultTrustedBrands() {
 		brand = normalizeBrandForStore(brand)
 		altJSON, _ := json.Marshal(brand.AltDomains)
-		_, err := d.db.ExecContext(ctx, `
+		res, err := tx.ExecContext(ctx, `
 			INSERT INTO trusted_brands (name, official_domain, alt_domains, updated_at)
 			VALUES (?, ?, ?, datetime('now'))
 			ON CONFLICT(name) DO NOTHING`,
@@ -230,6 +385,17 @@ func (d *DB) SeedDefaultBrands(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("seed brand %q: %w", brand.Name, err)
 		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			inserted++
+		}
+	}
+	if inserted > 0 {
+		if _, err := bumpBrandsRevision(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit seed brands transaction: %w", err)
 	}
 	return nil
 }
@@ -285,7 +451,12 @@ func (d *DB) CreateBrand(ctx context.Context, brand analysis.Brand) (analysis.Br
 	}
 	brand = normalizeBrandForStore(brand)
 	altJSON, _ := json.Marshal(brand.AltDomains)
-	res, err := d.db.ExecContext(ctx, `
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return analysis.Brand{}, fmt.Errorf("begin create brand transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO trusted_brands (name, official_domain, alt_domains, updated_at)
 		VALUES (?, ?, ?, datetime('now'))`,
 		brand.Name, brand.OfficialDomain, string(altJSON))
@@ -295,6 +466,12 @@ func (d *DB) CreateBrand(ctx context.Context, brand analysis.Brand) (analysis.Br
 	id, err := res.LastInsertId()
 	if err != nil {
 		return analysis.Brand{}, err
+	}
+	if _, err := bumpBrandsRevision(ctx, tx); err != nil {
+		return analysis.Brand{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return analysis.Brand{}, fmt.Errorf("commit create brand transaction: %w", err)
 	}
 	return d.GetBrand(ctx, id)
 }
@@ -308,7 +485,12 @@ func (d *DB) UpdateBrand(ctx context.Context, id int64, brand analysis.Brand) (a
 	}
 	brand = normalizeBrandForStore(brand)
 	altJSON, _ := json.Marshal(brand.AltDomains)
-	res, err := d.db.ExecContext(ctx, `
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return analysis.Brand{}, fmt.Errorf("begin update brand transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `
 		UPDATE trusted_brands
 		SET name = ?, official_domain = ?, alt_domains = ?, updated_at = datetime('now')
 		WHERE id = ?`,
@@ -319,6 +501,12 @@ func (d *DB) UpdateBrand(ctx context.Context, id int64, brand analysis.Brand) (a
 	if n, _ := res.RowsAffected(); n == 0 {
 		return analysis.Brand{}, fmt.Errorf("%w: id %d", ErrBrandNotFound, id)
 	}
+	if _, err := bumpBrandsRevision(ctx, tx); err != nil {
+		return analysis.Brand{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return analysis.Brand{}, fmt.Errorf("commit update brand transaction: %w", err)
+	}
 	return d.GetBrand(ctx, id)
 }
 
@@ -326,12 +514,23 @@ func (d *DB) DeleteBrand(ctx context.Context, id int64) error {
 	if !d.Enabled() {
 		return ErrDisabled
 	}
-	res, err := d.db.ExecContext(ctx, "DELETE FROM trusted_brands WHERE id = ?", id)
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin delete brand transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, "DELETE FROM trusted_brands WHERE id = ?", id)
 	if err != nil {
 		return fmt.Errorf("delete brand id %d: %w", id, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("%w: id %d", ErrBrandNotFound, id)
+	}
+	if _, err := bumpBrandsRevision(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delete brand transaction: %w", err)
 	}
 	return nil
 }

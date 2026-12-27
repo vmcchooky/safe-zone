@@ -2,9 +2,14 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"sort"
+	"strconv"
 	"strings"
 
 	"safe-zone/internal/analysis"
@@ -22,35 +27,77 @@ type PolicySnapshot struct {
 	cidr            []cidrMapping
 	groupOverrides  map[int64]map[string]*Override
 	globalOverrides map[string]*Override
+	// Revision is the durable policy_revision this snapshot was read
+	// from, and Checksum digests the loaded rows. Publishing both lets
+	// an operator compare core-api and dns-resolver and see a split
+	// policy state without reading the database.
+	Revision int64
+	Checksum string
 }
 
-// LoadPolicySnapshot reads the full group/mapping/override tables once.
-// The tables are operator-scale, so a rebuild is a handful of small
-// queries rather than per-request lookups.
+// LoadPolicySnapshot reads the full group/mapping/override tables once,
+// inside one read transaction that also reads the revision, so the rows
+// and the revision that labels them can never come from different points
+// in time. The tables are operator-scale, so a rebuild is a handful of
+// small queries rather than per-request lookups.
 func (d *DB) LoadPolicySnapshot(ctx context.Context) (*PolicySnapshot, error) {
 	if !d.Enabled() {
 		return nil, ErrDisabled
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin policy snapshot read: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 
-	groups, err := d.ListGroups(ctx)
+	revision, err := readRevision(ctx, tx, policyRevisionKey)
 	if err != nil {
 		return nil, err
 	}
+	digest := sha256.New()
 	snap := &PolicySnapshot{
-		groupsByID:      make(map[int64]*ClientGroup, len(groups)),
-		groupsByName:    make(map[string]*ClientGroup, len(groups)),
+		groupsByID:      make(map[int64]*ClientGroup),
+		groupsByName:    make(map[string]*ClientGroup),
 		byClientID:      make(map[string]int64),
 		byIP:            make(map[string]int64),
 		groupOverrides:  make(map[int64]map[string]*Override),
 		globalOverrides: make(map[string]*Override),
+		Revision:        revision,
 	}
-	for i := range groups {
-		g := groups[i]
+
+	groupRows, err := tx.QueryContext(ctx, `
+		SELECT id, name, description, block_categories, strict_phishing, strict_malware, created_at, updated_at
+		FROM client_groups ORDER BY id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("load policy snapshot groups: %w", err)
+	}
+	for groupRows.Next() {
+		var g ClientGroup
+		var blockCatsJSON string
+		var sp, sm int
+		if err := groupRows.Scan(&g.ID, &g.Name, &g.Description, &blockCatsJSON, &sp, &sm, &g.CreatedAt, &g.UpdatedAt); err != nil {
+			_ = groupRows.Close()
+			return nil, fmt.Errorf("scan policy snapshot group: %w", err)
+		}
+		_ = json.Unmarshal([]byte(blockCatsJSON), &g.BlockCategories)
+		g.StrictPhishing = sp != 0
+		g.StrictMalware = sm != 0
+		hashSnapshotFields(digest,
+			strconv.FormatInt(g.ID, 10), g.Name, g.Description, blockCatsJSON,
+			strconv.Itoa(sp), strconv.Itoa(sm))
 		snap.groupsByID[g.ID] = &g
 		snap.groupsByName[g.Name] = &g
 	}
+	if err := groupRows.Err(); err != nil {
+		_ = groupRows.Close()
+		return nil, fmt.Errorf("load policy snapshot groups: %w", err)
+	}
+	_ = groupRows.Close()
 
-	rows, err := d.db.QueryContext(ctx, "SELECT mapping_type, value, group_id FROM client_mappings")
+	rows, err := tx.QueryContext(ctx, "SELECT mapping_type, value, group_id FROM client_mappings ORDER BY id ASC")
 	if err != nil {
 		return nil, fmt.Errorf("load policy snapshot mappings: %w", err)
 	}
@@ -61,6 +108,7 @@ func (d *DB) LoadPolicySnapshot(ctx context.Context) (*PolicySnapshot, error) {
 			_ = rows.Close()
 			return nil, fmt.Errorf("scan policy snapshot mapping: %w", err)
 		}
+		hashSnapshotFields(digest, mappingType, value, strconv.FormatInt(groupID, 10))
 		switch mappingType {
 		case "client_id":
 			snap.byClientID[value] = groupID
@@ -78,7 +126,7 @@ func (d *DB) LoadPolicySnapshot(ctx context.Context) (*PolicySnapshot, error) {
 	}
 	_ = rows.Close()
 
-	// Mirror reloadCIDRCache: address-family bits first, then longest
+	// Mirror loadCIDRCache: address-family bits first, then longest
 	// prefix. GroupForClient returns the first containing CIDR, so this
 	// ordering is the precedence rule for overlapping mappings.
 	sort.Slice(snap.cidr, func(i, j int) bool {
@@ -90,18 +138,20 @@ func (d *DB) LoadPolicySnapshot(ctx context.Context) (*PolicySnapshot, error) {
 		return oi > oj
 	})
 
-	groupRows, err := d.db.QueryContext(ctx, `
-		SELECT id, group_id, domain, action, reason, created_at, updated_at FROM group_overrides`)
+	groupOverrideRows, err := tx.QueryContext(ctx, `
+		SELECT id, group_id, domain, action, reason, created_at, updated_at
+		FROM group_overrides ORDER BY group_id ASC, domain ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("load policy snapshot group overrides: %w", err)
 	}
-	defer func() { _ = groupRows.Close() }()
-	for groupRows.Next() {
+	for groupOverrideRows.Next() {
 		o := &Override{}
 		var groupID int64
-		if err := groupRows.Scan(&o.ID, &groupID, &o.Domain, &o.Action, &o.Reason, &o.CreatedAt, &o.UpdatedAt); err != nil {
+		if err := groupOverrideRows.Scan(&o.ID, &groupID, &o.Domain, &o.Action, &o.Reason, &o.CreatedAt, &o.UpdatedAt); err != nil {
+			_ = groupOverrideRows.Close()
 			return nil, fmt.Errorf("scan policy snapshot group override: %w", err)
 		}
+		hashSnapshotFields(digest, strconv.FormatInt(groupID, 10), o.Domain, o.Action, o.Reason)
 		byDomain := snap.groupOverrides[groupID]
 		if byDomain == nil {
 			byDomain = make(map[string]*Override)
@@ -109,27 +159,37 @@ func (d *DB) LoadPolicySnapshot(ctx context.Context) (*PolicySnapshot, error) {
 		}
 		byDomain[o.Domain] = o
 	}
-	if err := groupRows.Err(); err != nil {
+	if err := groupOverrideRows.Err(); err != nil {
+		_ = groupOverrideRows.Close()
 		return nil, fmt.Errorf("load policy snapshot group overrides: %w", err)
 	}
+	_ = groupOverrideRows.Close()
 
-	globalRows, err := d.db.QueryContext(ctx, `
-		SELECT id, domain, action, reason, created_at, updated_at FROM local_overrides`)
+	globalOverrideRows, err := tx.QueryContext(ctx, `
+		SELECT id, domain, action, reason, created_at, updated_at
+		FROM local_overrides ORDER BY domain ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("load policy snapshot global overrides: %w", err)
 	}
-	defer func() { _ = globalRows.Close() }()
-	for globalRows.Next() {
+	for globalOverrideRows.Next() {
 		o := &Override{}
-		if err := globalRows.Scan(&o.ID, &o.Domain, &o.Action, &o.Reason, &o.CreatedAt, &o.UpdatedAt); err != nil {
+		if err := globalOverrideRows.Scan(&o.ID, &o.Domain, &o.Action, &o.Reason, &o.CreatedAt, &o.UpdatedAt); err != nil {
+			_ = globalOverrideRows.Close()
 			return nil, fmt.Errorf("scan policy snapshot global override: %w", err)
 		}
+		hashSnapshotFields(digest, o.Domain, o.Action, o.Reason)
 		snap.globalOverrides[o.Domain] = o
 	}
-	if err := globalRows.Err(); err != nil {
+	if err := globalOverrideRows.Err(); err != nil {
+		_ = globalOverrideRows.Close()
 		return nil, fmt.Errorf("load policy snapshot global overrides: %w", err)
 	}
+	_ = globalOverrideRows.Close()
 
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit policy snapshot read: %w", err)
+	}
+	snap.Checksum = hex.EncodeToString(digest.Sum(nil))
 	return snap, nil
 }
 

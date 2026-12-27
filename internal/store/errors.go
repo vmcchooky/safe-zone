@@ -14,6 +14,10 @@ var (
 	// opened, or already closed.
 	ErrDisabled = errors.New("sqlite store disabled")
 
+	// ErrSchemaNewer reports a database written by a newer binary. Refusing
+	// before migrations prevents an older build from corrupting newer data.
+	ErrSchemaNewer = errors.New("database schema is newer than this binary")
+
 	// ErrBrandNotFound reports that no trusted brand has the requested id. It is
 	// distinct from ErrDisabled so a caller can tell a missing row from an
 	// unreachable database.

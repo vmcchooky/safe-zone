@@ -160,15 +160,21 @@ type DecisionPipelineStatus struct {
 	// failing, snapshot possibly stale" from a healthy pipeline: a
 	// non-zero consecutive count, or a LoadedAt far in the past, is the
 	// alertable state.
-	PolicySnapshotRefreshFailures            int64   `json:"policy_snapshot_refresh_failures"`
-	PolicySnapshotConsecutiveRefreshFailures int64   `json:"policy_snapshot_consecutive_refresh_failures"`
-	DecisionShadowDiffs                      int64   `json:"decision_shadow_diffs"`
-	SignalSchemaVersion                      int     `json:"signal_schema_version"`
-	SignalSchemaCurrentHits                  int64   `json:"signal_schema_current_hits"`
-	SignalSchemaLegacyHits                   int64   `json:"signal_schema_legacy_hits"`
-	SignalSchemaHitRate                      float64 `json:"signal_schema_hit_rate"`
-	PolicySnapshotLastFailureAt              string  `json:"policy_snapshot_last_failure_at,omitempty"`
-	PolicySnapshotLoadedAt                   string  `json:"policy_snapshot_loaded_at,omitempty"`
+	PolicySnapshotRefreshFailures            int64 `json:"policy_snapshot_refresh_failures"`
+	PolicySnapshotConsecutiveRefreshFailures int64 `json:"policy_snapshot_consecutive_refresh_failures"`
+	// PolicySnapshotRevision and PolicySnapshotChecksum identify the
+	// durable state the served snapshot was built from. Two processes
+	// publishing the same pair are converged; a split pair is a stale
+	// window made visible without reading the database.
+	PolicySnapshotRevision      int64   `json:"policy_snapshot_revision"`
+	PolicySnapshotChecksum      string  `json:"policy_snapshot_checksum,omitempty"`
+	DecisionShadowDiffs         int64   `json:"decision_shadow_diffs"`
+	SignalSchemaVersion         int     `json:"signal_schema_version"`
+	SignalSchemaCurrentHits     int64   `json:"signal_schema_current_hits"`
+	SignalSchemaLegacyHits      int64   `json:"signal_schema_legacy_hits"`
+	SignalSchemaHitRate         float64 `json:"signal_schema_hit_rate"`
+	PolicySnapshotLastFailureAt string  `json:"policy_snapshot_last_failure_at,omitempty"`
+	PolicySnapshotLoadedAt      string  `json:"policy_snapshot_loaded_at,omitempty"`
 }
 
 func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
@@ -189,6 +195,10 @@ func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
 		SignalSchemaLegacyHits:                   s.signalSchemaLegacyHits.Load(),
 		PolicySnapshotRefreshFailures:            s.policySnapshotRefreshFailures.Load(),
 		PolicySnapshotConsecutiveRefreshFailures: s.policySnapshotConsecutiveRefreshFailures.Load(),
+	}
+	if snap := s.policySnapshot.Load(); snap != nil {
+		status.PolicySnapshotRevision = snap.Revision
+		status.PolicySnapshotChecksum = snap.Checksum
 	}
 	if total := status.SignalSchemaCurrentHits + status.SignalSchemaLegacyHits; total > 0 {
 		status.SignalSchemaHitRate = float64(status.SignalSchemaCurrentHits) / float64(total)

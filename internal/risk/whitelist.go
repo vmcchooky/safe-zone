@@ -53,10 +53,13 @@ type Whitelist struct {
 	// error used to be discarded at the call site, so the service ran with
 	// a stale or empty allow list and nothing said so.
 	loadErr error
-	// revision is the durable revision this index was built from. The
-	// reconciler compares it with system_config so a second process
-	// (dns-resolver) notices a rollback or import without a restart.
+	// revision is the durable revision this index was built from, and
+	// checksum digests the rows it was built from. The reconciler compares
+	// the revision with system_config so a second process (dns-resolver)
+	// notices a rollback or import without a restart; publishing both lets
+	// an operator verify the two processes serve the same set.
 	revision int64
+	checksum string
 }
 
 // NewWhitelist creates an empty Whitelist.
@@ -98,14 +101,16 @@ func (w *Whitelist) publish(bf *BloomFilter, exact []string) {
 	w.mu.Unlock()
 }
 
-// publishWithRevision replaces the index and records which durable revision it
-// came from in one lock, so the reconciler never sees the new set paired with
-// the old revision (which would suppress the next reload).
-func (w *Whitelist) publishWithRevision(bf *BloomFilter, exact []string, revision int64) {
+// publishWithRevision replaces the index and records which durable revision
+// and row digest it came from in one lock, so the reconciler never sees the
+// new set paired with the old revision (which would suppress the next
+// reload).
+func (w *Whitelist) publishWithRevision(bf *BloomFilter, exact []string, revision int64, checksum string) {
 	w.mu.Lock()
 	w.bloom = bf
 	w.exact = exact
 	w.revision = revision
+	w.checksum = checksum
 	w.mu.Unlock()
 }
 
@@ -157,22 +162,15 @@ func (w *Whitelist) loadFromDB() error {
 		return nil
 	}
 
-	// Read the revision before streaming the rows. If a replace commits while
-	// this load is in flight, the local revision is older than the set it
-	// eventually publishes, so the next reconcile sees a mismatch and loads
-	// again. Reading it after the rows could pair a new revision with the old
-	// set and never converge.
-	revision, err := w.db.GetWhitelistRevision(context.Background())
+	// The revision, the count and the rows come from one read transaction,
+	// so a replace that commits while this load is in flight can only pair
+	// this index with its own revision; the next reconcile then reloads.
+	state, err := w.db.LoadWhitelistState(context.Background())
 	if err != nil {
-		return fmt.Errorf("read whitelist revision from db: %w", err)
+		return fmt.Errorf("read whitelist state from db: %w", err)
 	}
 
-	count, err := w.db.GetWhitelistCount(context.Background())
-	if err != nil {
-		return fmt.Errorf("count whitelist from db: %w", err)
-	}
-
-	if count == 0 {
+	if len(state.Domains) == 0 {
 		// Refuse to replace a populated index with an empty one. The poison
 		// floor in store.UpdateWhitelist already rejects the two ways this
 		// state is reachable today, so this is the last line of defence — but
@@ -187,27 +185,20 @@ func (w *Whitelist) loadFromDB() error {
 			})
 			return nil
 		}
-		w.publishWithRevision(nil, nil, revision)
+		w.publishWithRevision(nil, nil, state.Revision, state.Checksum)
 		return nil
 	}
 
-	domains := make([]string, 0, count)
-	if err := w.db.StreamWhitelist(context.Background(), func(domain string) error {
-		domains = append(domains, domain)
-		return nil
-	}); err != nil {
-		return fmt.Errorf("stream whitelist from db: %w", err)
-	}
-
-	bf, exact := buildIndex(domains)
-	w.publishWithRevision(bf, exact, revision)
+	bf, exact := buildIndex(state.Domains)
+	w.publishWithRevision(bf, exact, state.Revision, state.Checksum)
 
 	logjson.Info("whitelist index loaded from database", map[string]any{
 		"service":   "risk",
 		"storage":   "sqlite",
 		"strategy":  "bloom+exact",
 		"domains":   len(exact),
-		"revision":  revision,
+		"revision":  state.Revision,
+		"checksum":  state.Checksum,
 		"filter_kb": float64(bf.m) / 8.0 / 1024.0,
 		"hashes":    bf.k,
 	})
@@ -432,6 +423,9 @@ type WhitelistLoadStatus struct {
 	// Both core-api and dns-resolver publish it so a split allow list is
 	// visible without reading logs or restarting a service.
 	Revision int64 `json:"revision"`
+	// Checksum digests the rows the index was built from; equal values
+	// across processes prove the served sets are identical.
+	Checksum string `json:"checksum,omitempty"`
 }
 
 // LoadStatus reports the outcome of the most recent load attempt.
@@ -440,6 +434,9 @@ func (w *Whitelist) LoadStatus() WhitelistLoadStatus {
 		return WhitelistLoadStatus{Loaded: true}
 	}
 	status := WhitelistLoadStatus{Loaded: true, Revision: w.Revision()}
+	w.mu.RLock()
+	status.Checksum = w.checksum
+	w.mu.RUnlock()
 	if err := w.LoadError(); err != nil {
 		status.Loaded = false
 		status.Error = err.Error()

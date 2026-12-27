@@ -141,3 +141,54 @@ func TestReconcileCIDRMappingsAppliesCrossProcessChanges(t *testing.T) {
 		t.Fatal("reader kept a CIDR entry for a deleted group")
 	}
 }
+
+// The CIDR index publishes the revision and the row digest it was built
+// from, read in one transaction: the revision counts writes, the digest
+// identifies content, and both move together with the rows.
+func TestCIDRSnapshotCarriesRevisionAndChecksum(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cidr-checksum.db")
+	db, err := New(path, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := context.Background()
+
+	groupID, err := db.CreateGroup(ctx, "digest", "", nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mappingID, err := db.AddMappingInt(ctx, "cidr", "198.18.0.0/15", groupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	revision, err := db.GetClientMappingsRevision(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db.CIDRMappingRevision() != revision {
+		t.Fatalf("cidr snapshot revision = %d, want the durable %d", db.CIDRMappingRevision(), revision)
+	}
+	checksum := db.CIDRMappingChecksum()
+	if len(checksum) != 64 {
+		t.Fatalf("cidr snapshot checksum must be a sha256 hex digest, got %q", checksum)
+	}
+
+	if err := db.DeleteMapping(ctx, mappingID); err != nil {
+		t.Fatal(err)
+	}
+	next, err := db.GetClientMappingsRevision(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next <= revision {
+		t.Fatalf("deleting a mapping must advance the revision: %d -> %d", revision, next)
+	}
+	if db.CIDRMappingRevision() != next {
+		t.Fatalf("cidr snapshot revision after reload = %d, want %d", db.CIDRMappingRevision(), next)
+	}
+	if db.CIDRMappingChecksum() == checksum {
+		t.Fatal("a mapping change must move the cidr snapshot checksum")
+	}
+}
