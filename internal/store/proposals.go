@@ -313,6 +313,9 @@ func (d *DB) ReviewAgentProposal(ctx context.Context, id int64, approve bool, re
 		if err := upsertOverride(ctx, tx, p.Domain, p.Action, overrideReason); err != nil {
 			return AgentProposal{}, err
 		}
+		if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+			return AgentProposal{}, err
+		}
 	}
 
 	result, err := tx.ExecContext(ctx, `

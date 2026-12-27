@@ -29,7 +29,7 @@ func (s *Service) RefreshPolicySnapshot(ctx context.Context) error {
 		return err
 	}
 	s.policySnapshot.Store(snap)
-	s.policySnapshotRevision.Add(1)
+	s.policySnapshotRevision.Store(snap.Revision)
 	s.policySnapshotConsecutiveRefreshFailures.Store(0)
 	s.policySnapshotLastSuccessUnix.Store(time.Now().Unix())
 	return nil
@@ -52,6 +52,7 @@ func (s *Service) runPolicySnapshotReconciler() {
 					"error":   err.Error(),
 				})
 			}
+			s.reconcileBrands(s.lifecycleCtx)
 		}
 	}
 }
@@ -66,6 +67,19 @@ func (s *Service) handlePolicySnapshotReloadEvent(event analysisConfigReloadEven
 			"error":          err.Error(),
 		})
 	}
+}
+
+// currentPolicySnapshotRevision reports the durable policy_revision the
+// published snapshot was loaded from. Callers refresh before publishing,
+// so the event normally carries the sequence the write bumped.
+func (s *Service) currentPolicySnapshotRevision() int64 {
+	if s == nil {
+		return 0
+	}
+	if snap := s.policySnapshot.Load(); snap != nil {
+		return snap.Revision
+	}
+	return s.policySnapshotRevision.Load()
 }
 
 // PublishPolicySnapshotReload tells peer processes to rebuild their policy
@@ -88,7 +102,7 @@ func (s *Service) PublishPolicySnapshotReload(ctx context.Context) (bool, error)
 	}
 	event := analysisConfigReloadEvent{
 		Type:      policySnapshotReloadEventType,
-		Revision:  strconv.FormatInt(time.Now().UnixNano(), 10),
+		Revision:  strconv.FormatInt(s.currentPolicySnapshotRevision(), 10),
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		Source:    eventSource,
 	}

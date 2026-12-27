@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,6 +67,12 @@ type cidrMapping struct {
 	ipNet   *net.IPNet
 }
 
+type cidrSnapshot struct {
+	mappings []cidrMapping
+	revision int64
+	checksum string
+}
+
 // --- Multi-Tenant CRUD and Dynamic Mapping Methods ---
 
 // CreateDefaultGroups auto-initializes the core 'default' policy group.
@@ -73,14 +81,25 @@ func (d *DB) CreateDefaultGroups(ctx context.Context) error {
 		return ErrDisabled
 	}
 
-	var exists int
-	err := d.db.QueryRowContext(ctx, "SELECT 1 FROM client_groups WHERE name = 'default'").Scan(&exists)
-	if err == sql.ErrNoRows {
-		_, err = d.db.ExecContext(ctx, `
-			INSERT INTO client_groups (name, description, block_categories, strict_phishing, strict_malware)
-			VALUES ('default', 'Default policy group', '[]', 0, 1)`)
-		if err != nil {
-			return fmt.Errorf("insert default group: %w", err)
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin default group transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO client_groups (name, description, block_categories, strict_phishing, strict_malware)
+		VALUES ('default', 'Default policy group', '[]', 0, 1)
+		ON CONFLICT(name) DO NOTHING`)
+	if err != nil {
+		return fmt.Errorf("insert default group: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit default group transaction: %w", err)
 		}
 		logjson.Info("sqlite store initialized default policy group", map[string]any{
 			"service": "store",
@@ -88,7 +107,7 @@ func (d *DB) CreateDefaultGroups(ctx context.Context) error {
 		})
 		return nil
 	}
-	return err
+	return tx.Commit()
 }
 
 // CreateGroup creates a new client policy group.
@@ -119,15 +138,29 @@ func (d *DB) CreateGroup(ctx context.Context, name, description string, blockCat
 		sm = 1
 	}
 
-	res, err := d.db.ExecContext(ctx, `
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin group create transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO client_groups (name, description, block_categories, strict_phishing, strict_malware)
 		VALUES (?, ?, ?, ?, ?)`,
 		name, description, string(blockCatsJSON), sp, sm)
 	if err != nil {
 		return 0, fmt.Errorf("insert group %q: %w", name, err)
 	}
-
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit group create transaction: %w", err)
+	}
+	return id, nil
 }
 
 // UpdateGroup updates an existing client policy group.
@@ -155,7 +188,12 @@ func (d *DB) UpdateGroup(ctx context.Context, id int64, name, description string
 		sm = 1
 	}
 
-	_, err = d.db.ExecContext(ctx, `
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin group update transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `
 		UPDATE client_groups
 		SET name = ?, description = ?, block_categories = ?, strict_phishing = ?, strict_malware = ?, updated_at = datetime('now')
 		WHERE id = ?`,
@@ -163,7 +201,14 @@ func (d *DB) UpdateGroup(ctx context.Context, id int64, name, description string
 	if err != nil {
 		return fmt.Errorf("update group id %d: %w", id, err)
 	}
-
+	if n, _ := res.RowsAffected(); n > 0 {
+		if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit group update transaction: %w", err)
+	}
 	return nil
 }
 
@@ -194,6 +239,9 @@ func (d *DB) DeleteGroup(ctx context.Context, id int64) error {
 	}
 
 	if _, err := bumpClientMappingsRevision(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -378,6 +426,9 @@ func (d *DB) AddMappingInt(ctx context.Context, mappingType, value string, group
 	if _, err := bumpClientMappingsRevision(ctx, tx); err != nil {
 		return 0, err
 	}
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+		return 0, err
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit mapping transaction: %w", err)
 	}
@@ -432,6 +483,9 @@ func (d *DB) DeleteMapping(ctx context.Context, id int64) error {
 	}
 
 	if _, err := bumpClientMappingsRevision(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -511,18 +565,27 @@ func (d *DB) UpsertGroupOverride(ctx context.Context, groupID int64, domain, act
 		return fmt.Errorf("override domain %q is a public suffix or has no registrable label; use a domain you control such as example.com", domain)
 	}
 
-	_, err := d.db.ExecContext(ctx, `
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin group override transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO group_overrides (group_id, domain, action, reason, updated_at)
 		VALUES (?, ?, ?, ?, datetime('now'))
 		ON CONFLICT(group_id, domain) DO UPDATE SET
 			action = excluded.action,
 			reason = excluded.reason,
 			updated_at = datetime('now')`,
-		groupID, domain, action, reason)
-	if err != nil {
+		groupID, domain, action, reason); err != nil {
 		return fmt.Errorf("upsert group override (group %d, %s): %w", groupID, domain, err)
 	}
-
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit group override transaction: %w", err)
+	}
 	return nil
 }
 
@@ -531,18 +594,25 @@ func (d *DB) DeleteGroupOverride(ctx context.Context, groupID int64, domain stri
 	if !d.Enabled() {
 		return ErrDisabled
 	}
-
 	domain = strings.TrimSpace(strings.ToLower(domain))
-	res, err := d.db.ExecContext(ctx, "DELETE FROM group_overrides WHERE group_id = ? AND domain = ?", groupID, domain)
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin group override delete transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, "DELETE FROM group_overrides WHERE group_id = ? AND domain = ?", groupID, domain)
 	if err != nil {
 		return fmt.Errorf("delete group override (group %d, %s): %w", groupID, domain, err)
 	}
-
-	n, _ := res.RowsAffected()
-	if n == 0 {
+	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("group override not found for group %d, domain %s", groupID, domain)
 	}
-
+	if _, err := bumpPolicyRevision(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit group override delete transaction: %w", err)
+	}
 	return nil
 }
 
@@ -625,17 +695,15 @@ func (d *DB) GetGroupForClient(ctx context.Context, clientIP, clientID string, c
 	if clientIP != "" {
 		ip := net.ParseIP(clientIP)
 		if ip != nil {
-			d.cidrMu.RLock()
-			cache := d.cidrCache
 			var matchedGroupID int64
-			for _, entry := range cache {
-				if entry.ipNet.Contains(ip) {
-					matchedGroupID = entry.groupID
-					break
+			if snap := d.cidr.Load(); snap != nil {
+				for _, entry := range snap.mappings {
+					if entry.ipNet.Contains(ip) {
+						matchedGroupID = entry.groupID
+						break
+					}
 				}
 			}
-			d.cidrMu.RUnlock()
-
 			if matchedGroupID > 0 {
 				return d.GetGroup(ctx, matchedGroupID)
 			}
@@ -737,30 +805,7 @@ func (d *DB) GetEffectiveOverride(ctx context.Context, groupID int64, domain str
 // bumpClientMappingsRevision increments the durable client_mappings revision
 // inside the caller's transaction and returns the new value.
 func bumpClientMappingsRevision(ctx context.Context, tx *sql.Tx) (int64, error) {
-	var raw string
-	err := tx.QueryRowContext(ctx, `SELECT value FROM system_config WHERE key = ?`, clientMappingsRevisionKey).Scan(&raw)
-	var current int64
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		// First change: start at 1 so zero always means "never changed".
-	case err != nil:
-		return 0, fmt.Errorf("read client mappings revision: %w", err)
-	default:
-		current, err = strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-		if err != nil || current < 0 {
-			return 0, fmt.Errorf("parse stored client mappings revision %q", raw)
-		}
-	}
-
-	next := current + 1
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO system_config (key, value, updated_at)
-		VALUES (?, ?, CURRENT_TIMESTAMP)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
-	`, clientMappingsRevisionKey, strconv.FormatInt(next, 10)); err != nil {
-		return 0, fmt.Errorf("bump client mappings revision: %w", err)
-	}
-	return next, nil
+	return bumpRevision(ctx, tx, clientMappingsRevisionKey)
 }
 
 // GetClientMappingsRevision returns the durable client_mappings revision. A
@@ -769,19 +814,7 @@ func (d *DB) GetClientMappingsRevision(ctx context.Context) (int64, error) {
 	if !d.Enabled() {
 		return 0, ErrDisabled
 	}
-	raw, err := d.GetSystemConfig(ctx, clientMappingsRevisionKey)
-	if err != nil {
-		return 0, err
-	}
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return 0, nil
-	}
-	revision, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || revision < 0 {
-		return 0, fmt.Errorf("parse client mappings revision %q", raw)
-	}
-	return revision, nil
+	return readRevision(ctx, d.db, clientMappingsRevisionKey)
 }
 
 // CIDRMappingRevision returns the client_mappings revision the in-process
@@ -790,9 +823,20 @@ func (d *DB) CIDRMappingRevision() int64 {
 	if d == nil {
 		return 0
 	}
-	d.cidrMu.RLock()
-	defer d.cidrMu.RUnlock()
-	return d.cidrRevision
+	if snap := d.cidr.Load(); snap != nil {
+		return snap.revision
+	}
+	return 0
+}
+
+func (d *DB) CIDRMappingChecksum() string {
+	if d == nil {
+		return ""
+	}
+	if snap := d.cidr.Load(); snap != nil {
+		return snap.checksum
+	}
+	return ""
 }
 
 // ReconcileCIDRMappings rebuilds the in-memory CIDR index when the durable
@@ -808,13 +852,11 @@ func (d *DB) ReconcileCIDRMappings(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	d.cidrMu.RLock()
-	current := d.cidrRevision
-	d.cidrMu.RUnlock()
-	if revision == current {
+	current := d.CIDRMappingRevision()
+	if revision == current && d.cidr.Load() != nil {
 		return false, nil
 	}
-	if err := d.loadCIDRCache(); err != nil {
+	if err := d.loadCIDRCache(ctx); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -839,54 +881,68 @@ func (d *DB) reloadCIDRCache(operation string) {
 	}
 }
 
-func (d *DB) loadCIDRCache() error {
+func (d *DB) loadCIDRCache(ctx context.Context) error {
 	if !d.Enabled() {
 		return ErrDisabled
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("begin cidr snapshot read: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 
-	// Read the revision before the rows. A mutation committed between the two
-	// queries makes the rows newer than the revision, so the next reconcile
-	// reloads; recording a newer revision against an older snapshot would hide
-	// the change until the following mutation.
-	revision, err := d.GetClientMappingsRevision(context.Background())
+	revision, err := readRevision(ctx, tx, clientMappingsRevisionKey)
 	if err != nil {
 		return err
 	}
-
-	rows, err := d.db.QueryContext(context.Background(), "SELECT group_id, value FROM client_mappings WHERE mapping_type = 'cidr'")
+	rows, err := tx.QueryContext(ctx, `
+		SELECT group_id, value FROM client_mappings
+		WHERE mapping_type = 'cidr'
+		ORDER BY group_id ASC, value ASC`)
 	if err != nil {
-		return err
+		return fmt.Errorf("query cidr mappings: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
 	var cache []cidrMapping
+	digest := sha256.New()
 	for rows.Next() {
 		var groupID int64
 		var cidrVal string
-		if err := rows.Scan(&groupID, &cidrVal); err == nil {
-			_, ipNet, err := net.ParseCIDR(cidrVal)
-			if err == nil {
-				// A persisted match-all (typically a v4-mapped typo stored
-				// before ingest normalization existed) shadows every client
-				// in its family. It is kept — an explicit allow-all may be
-				// intentional — but it must be loud, or the shadowing that
-				// motivated the sort fix stays invisible.
-				if ones, bits := ipNet.Mask.Size(); ones == 0 && (bits == 32 || bits == 128) {
-					logjson.Warn("client CIDR mapping covers the entire address space; every client in that family resolves to one group", map[string]any{
-						"service":  "store",
-						"group_id": groupID,
-						"value":    cidrVal,
-					})
-				}
-				cache = append(cache, cidrMapping{
-					groupID: groupID,
-					ipNet:   ipNet,
-				})
-			}
+		if err := rows.Scan(&groupID, &cidrVal); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan cidr mapping: %w", err)
 		}
+		hashSnapshotFields(digest, strconv.FormatInt(groupID, 10), cidrVal)
+		_, ipNet, err := net.ParseCIDR(cidrVal)
+		if err != nil {
+			continue
+		}
+		// A persisted match-all (typically a v4-mapped typo stored
+		// before ingest normalization existed) shadows every client
+		// in its family. It is kept — an explicit allow-all may be
+		// intentional — but it must be loud, or the shadowing that
+		// motivated the sort fix stays invisible.
+		if ones, bits := ipNet.Mask.Size(); ones == 0 && (bits == 32 || bits == 128) {
+			logjson.Warn("client CIDR mapping covers the entire address space; every client in that family resolves to one group", map[string]any{
+				"service":  "store",
+				"group_id": groupID,
+				"value":    cidrVal,
+			})
+		}
+		cache = append(cache, cidrMapping{
+			groupID: groupID,
+			ipNet:   ipNet,
+		})
 	}
 	if err := rows.Err(); err != nil {
+		_ = rows.Close()
 		return err
+	}
+	_ = rows.Close()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit cidr snapshot read: %w", err)
 	}
 
 	sort.Slice(cache, func(i, j int) bool {
@@ -902,9 +958,10 @@ func (d *DB) loadCIDRCache() error {
 		return oi > oj
 	})
 
-	d.cidrMu.Lock()
-	d.cidrCache = cache
-	d.cidrRevision = revision
-	d.cidrMu.Unlock()
+	d.cidr.Store(&cidrSnapshot{
+		mappings: cache,
+		revision: revision,
+		checksum: hex.EncodeToString(digest.Sum(nil)),
+	})
 	return nil
 }

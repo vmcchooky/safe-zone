@@ -6,6 +6,28 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Propagation correctness (Wave 5), no verdict or threshold changes: brand
+  writes now bump a durable `brands_revision` inside the write transaction,
+  the in-process snapshot and the Redis copy are tagged with it, a Redis
+  copy is only served on a revision match, and the 10s snapshot tick
+  reconciles the brand list in non-writer processes — the stale window for
+  brand data drops from the 300s TTL to one tick, and the analysis-cache
+  `brand_revision` epoch carries the sequence instead of a wall-clock
+  timestamp. The policy, whitelist and CIDR snapshot loaders read the
+  revision and the rows in one read transaction and record a row digest, so
+  a load can no longer pair rows with a foreign revision and then suppress
+  the next reload; the policy-snapshot reload event carries the durable
+  sequence instead of a fabricated `UnixNano` value; `/v1/status` publishes
+  the policy-snapshot revision + checksum and the whitelist checksum so a
+  split state between core-api and dns-resolver is observable. Every policy
+  writer (groups, mappings, overrides, proposal review, false-positive
+  review) commits its revision bump in its own transaction. Verdicts are
+  unchanged; this closes the window where a decision could briefly run on
+  the pre-write policy state.
+- The store stamps `PRAGMA user_version` and refuses to open a database
+  written by a newer binary before running any migration (`ErrSchemaNewer`),
+  and the default-policy-group seed is a single atomic
+  `INSERT … ON CONFLICT DO NOTHING` instead of a check-then-insert.
 - The toolchain used by CI now matches the one release images already used:
   Go 1.27.4 (`mise.toml`, `go.mod`, `Dockerfile`) and Node 26 (`mise.toml`,
   `security.yml`, `Dockerfile`). CI had been running Go 1.26.11 and Node 24

@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -242,6 +244,65 @@ func bumpWhitelistRevision(ctx context.Context, tx *sql.Tx) (int64, error) {
 		return 0, fmt.Errorf("bump whitelist revision: %w", err)
 	}
 	return next, nil
+}
+
+// WhitelistState is one consistent read of the allow list and its durable
+// revision, taken inside a single read transaction.
+type WhitelistState struct {
+	Revision int64
+	Checksum string
+	Domains  []string
+}
+
+func (d *DB) LoadWhitelistState(ctx context.Context) (WhitelistState, error) {
+	if !d.Enabled() {
+		return WhitelistState{}, ErrDisabled
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return WhitelistState{}, fmt.Errorf("begin whitelist snapshot read: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	revision, err := readRevision(ctx, tx, whitelistRevisionKey)
+	if err != nil {
+		return WhitelistState{}, err
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM whitelist_domains").Scan(&count); err != nil {
+		return WhitelistState{}, fmt.Errorf("count whitelist domains: %w", err)
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT domain FROM whitelist_domains ORDER BY domain ASC")
+	if err != nil {
+		return WhitelistState{}, fmt.Errorf("query whitelist domains: %w", err)
+	}
+	domains := make([]string, 0, count)
+	digest := sha256.New()
+	for rows.Next() {
+		var domain string
+		if err := rows.Scan(&domain); err != nil {
+			_ = rows.Close()
+			return WhitelistState{}, fmt.Errorf("scan whitelist domain: %w", err)
+		}
+		hashSnapshotFields(digest, domain)
+		domains = append(domains, domain)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return WhitelistState{}, fmt.Errorf("read whitelist domains: %w", err)
+	}
+	_ = rows.Close()
+	if err := tx.Commit(); err != nil {
+		return WhitelistState{}, fmt.Errorf("commit whitelist snapshot read: %w", err)
+	}
+	return WhitelistState{
+		Revision: revision,
+		Checksum: hex.EncodeToString(digest.Sum(nil)),
+		Domains:  domains,
+	}, nil
 }
 
 // GetWhitelistRevision returns the durable allow-list revision. A store that

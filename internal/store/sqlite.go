@@ -182,12 +182,10 @@ type DB struct {
 	closed       atomic.Bool
 	wg           sync.WaitGroup
 
-	// CIDR Cache. cidrRevision records the durable client_mappings revision
-	// the cache was built from, so a second process sharing the same SQLite
-	// file can detect that its snapshot is stale and reload it.
-	cidrMu       sync.RWMutex
-	cidrCache    []cidrMapping
-	cidrRevision int64
+	// CIDR cache. The atomic publication carries the durable revision and
+	// checksum it was built from, so a second process sharing the SQLite file
+	// detects a stale snapshot and reloads it without locking readers.
+	cidr atomic.Pointer[cidrSnapshot]
 }
 
 const schema = `
@@ -399,6 +397,7 @@ CREATE INDEX IF NOT EXISTS idx_url_ml_feedback_labeled ON url_ml_feedback(labele
 const telemetryBufferSize = 1000
 const cleanupInterval = 1 * time.Hour
 const whitelistInsertChunkSize = 500
+const schemaVersion = 1
 
 // SQLite result codes that mean "another connection holds a lock". The
 // modernc.org/sqlite driver exposes them through Code() on its error type.
@@ -529,8 +528,20 @@ func New(path string, retentionDays int) (*DB, error) {
 	// startup, before the busy handler runs. execPragma retries that PRAGMA for
 	// up to five seconds so the loser waits for the winner instead of losing
 	// persistence for the process lifetime.
+	if err := execPragma(sqlDB, "PRAGMA busy_timeout=5000"); err != nil {
+		_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
+		return nil, fmt.Errorf("exec PRAGMA busy_timeout=5000: %w", err)
+	}
+	var dbSchemaVersion int
+	if err := sqlDB.QueryRow("PRAGMA user_version").Scan(&dbSchemaVersion); err != nil {
+		_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
+		return nil, fmt.Errorf("read sqlite schema version: %w", err)
+	}
+	if dbSchemaVersion > schemaVersion {
+		_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
+		return nil, fmt.Errorf("%w: database user_version %d, supported %d", ErrSchemaNewer, dbSchemaVersion, schemaVersion)
+	}
 	pragmas := []string{
-		"PRAGMA busy_timeout=5000",
 		"PRAGMA journal_mode=WAL",
 		"PRAGMA synchronous=NORMAL",
 		"PRAGMA cache_size=-8000",
@@ -663,6 +674,12 @@ func New(path string, retentionDays int) (*DB, error) {
 			return nil, fmt.Errorf("migrate block_reports column %s: %w", migration.name, err)
 		}
 	}
+	if dbSchemaVersion < schemaVersion {
+		if _, err := sqlDB.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+			_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
+			return nil, fmt.Errorf("set sqlite schema version: %w", err)
+		}
+	}
 
 	// Load custom retentionDays if stored in database. Clamped for the same
 	// reason as the constructor argument: a database that already holds an
@@ -716,7 +733,7 @@ func New(path string, retentionDays int) (*DB, error) {
 	}
 
 	// Load CIDR mappings cache into memory for fast DNS querying
-	if err := d.loadCIDRCache(); err != nil {
+	if err := d.loadCIDRCache(context.Background()); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("load cidr cache: %w", err)
 	}
@@ -736,6 +753,7 @@ func New(path string, retentionDays int) (*DB, error) {
 	logjson.Info("sqlite store opened", map[string]any{
 		"service":                 "store",
 		"path":                    path,
+		"schema_version":          schemaVersion,
 		"retention_days":          retentionDays,
 		"proposal_retention_days": proposalRetentionDays,
 		"audit_retention_days":    auditRetentionDays,

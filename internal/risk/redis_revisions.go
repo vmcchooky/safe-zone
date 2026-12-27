@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -135,11 +136,22 @@ func (s *Service) currentBrandRevision(ctx context.Context) (string, bool) {
 	return revision, true
 }
 
+// bumpBrandRevision rotates the analysis-cache brand epoch. The epoch now
+// carries the durable brands sequence the write just committed, so a
+// cached entry can only be served while the brand state it was evaluated
+// against is still current. The wall-clock value remains the fallback
+// for a store that cannot be read back: an epoch no entry was tagged with
+// invalidates every entry, which is the safe direction.
 func (s *Service) bumpBrandRevision(ctx context.Context) {
 	if s == nil {
 		return
 	}
 	revision := time.Now().UTC().Format(time.RFC3339Nano)
+	if s.store != nil && s.store.Enabled() {
+		if seq, err := s.store.GetBrandsRevision(ctx); err == nil && seq > 0 {
+			revision = strconv.FormatInt(seq, 10)
+		}
+	}
 	err := s.withRedis(ctx, func(redisCtx context.Context) error {
 		return s.redis.SetString(redisCtx, brandRevisionKey, revision, 0)
 	})

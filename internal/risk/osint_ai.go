@@ -168,6 +168,13 @@ func (s *Service) trustedBrandSnapshot(ctx context.Context) ([]analysis.Brand, m
 		ctx = context.Background()
 	}
 	if provider, ok := s.brandStore.(interface {
+		DetectionSnapshotContext(context.Context) ([]analysis.Brand, map[string]struct{})
+	}); ok {
+		if brands, suffixes := provider.DetectionSnapshotContext(ctx); len(brands) > 0 {
+			return brands, suffixes
+		}
+	}
+	if provider, ok := s.brandStore.(interface {
 		DetectionSnapshot() ([]analysis.Brand, map[string]struct{})
 	}); ok {
 		if brands, suffixes := provider.DetectionSnapshot(); len(brands) > 0 {
@@ -180,6 +187,35 @@ func (s *Service) trustedBrandSnapshot(ctx context.Context) ([]analysis.Brand, m
 		return seed, analysis.TrustedSuffixSet(seed)
 	}
 	return analysis.DetectionBrands(brands), nil
+}
+
+// reconcileBrands applies brand writes made by the other process. The
+// store-side snapshot serves from RAM inside its verification window, so
+// this reconciler tick is what bounds a non-writer process's staleness.
+func (s *Service) reconcileBrands(ctx context.Context) {
+	if s == nil {
+		return
+	}
+	provider, ok := s.brandStore.(interface {
+		ReconcileBrands(context.Context) (bool, error)
+	})
+	if !ok {
+		return
+	}
+	changed, err := provider.ReconcileBrands(ctx)
+	if err != nil {
+		logjson.Warn("brand snapshot reconciliation failed; keeping previous snapshot", map[string]any{
+			"service": "risk",
+			"error":   err.Error(),
+		})
+		return
+	}
+	if changed {
+		logjson.Info("brand snapshot reconciled", map[string]any{
+			"service": "risk",
+			"source":  "reconciler",
+		})
+	}
 }
 
 func (s *Service) lookupOSINT(ctx context.Context, domain string, result analysis.Result, mode osintLookupMode, force bool) osint.Report {
