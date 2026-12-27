@@ -172,6 +172,12 @@ func TestReadinessHandlerStatusCodes(t *testing.T) {
 			if payload["service"] != "core-api" {
 				t.Fatalf("service = %v, want core-api", payload["service"])
 			}
+			// Exact key set: one check per case means checks is present, and
+			// no other key may appear — the OpenAPI ReadinessReport schema
+			// pins this same set, so a new wire key must update both.
+			if len(payload) != 4 || payload["checks"] == nil || payload["time"] == nil {
+				t.Fatalf("payload keys = %v, want exactly service/status/time/checks", payload)
+			}
 		})
 	}
 }

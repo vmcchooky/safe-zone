@@ -7,14 +7,18 @@ package openapi
 
 import (
 	"os"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 
+	"safe-zone/internal/analysis"
 	apiser "safe-zone/internal/api/server"
+	"safe-zone/internal/buildinfo"
 	dnser "safe-zone/internal/dns/server"
+	"safe-zone/internal/risk"
 )
 
 const specPath = "../../docs/openapi/safe-zone.yaml"
@@ -175,6 +179,209 @@ func TestOpenAPIMatchesRegisteredRoutes(t *testing.T) {
 			t.Errorf("spec documents %s but no router registers it", path)
 		}
 	}
+}
+
+// The snapshot endpoints (/readyz, /v1/version, /v1/policy) are the public
+// contract operators and the block page code against, so their specs pin
+// the exact wire shape, not just the path: each operation's 200 response
+// must reference the schema whose properties equal the serialized struct's
+// JSON fields. A field added to the struct without updating the spec (or
+// dropped from the spec) fails here instead of drifting silently.
+func TestEndpointSnapshotSchemasMatchWireStructs(t *testing.T) {
+	schemas := specSchemaNodes(t)
+
+	assertSet := func(label string, got, want map[string]bool) {
+		t.Helper()
+		for field := range want {
+			if !got[field] {
+				t.Errorf("%s is missing wire field %q", label, field)
+			}
+		}
+		for field := range got {
+			if !want[field] {
+				t.Errorf("%s declares %q but the wire struct never emits it", label, field)
+			}
+		}
+	}
+	assertSchemaSets := func(name string, wantAll, wantRequired map[string]bool) {
+		t.Helper()
+		node, ok := schemas[name]
+		if !ok {
+			t.Fatalf("spec declares no component schema %s", name)
+		}
+		assertSet(name+" properties", schemaProperties(node), wantAll)
+		assertSet(name+" required", schemaRequired(node), wantRequired)
+	}
+	assertSchema := func(name string, instance any) {
+		t.Helper()
+		wantAll, wantRequired := structJSONFieldSets(instance)
+		assertSchemaSets(name, wantAll, wantRequired)
+	}
+
+	assertSchema("VersionInfo", buildinfo.Metadata{})
+
+	policyAll, policyRequired := structJSONFieldSets(risk.Policy{})
+	policyAll["service"] = true // resolver wrapper field, not part of risk.Policy
+	policyAll["meta"] = true    // resolver wrapper field, not part of risk.Policy
+	policyRequired["service"] = true
+	assertSchemaSets("PolicyResponse", policyAll, policyRequired)
+
+	assertSchema("Assessment", risk.Assessment{})
+	assertSchema("FeedScope", risk.FeedScope{})
+
+	// The nested result object must track analysis.Result the same way.
+	policyNode := schemas["PolicyResponse"]
+	resultNode := nodeMapGet(t, nodeMapGet(t, policyNode, "properties"), "result")
+	resultAll, resultRequired := structJSONFieldSets(analysis.Result{})
+	assertSet("PolicyResponse.result properties", schemaProperties(resultNode), resultAll)
+	assertSet("PolicyResponse.result required", schemaRequired(resultNode), resultRequired)
+
+	// serve.ReadinessHandler builds the payload as a map (service, status,
+	// time, optional checks) rather than marshaling ReadinessReport, whose
+	// unexported failures never reach the wire — so the expected sets are
+	// the handler's key sets, pinned literally (checks is present only when
+	// at least one dependency check is registered, hence not required).
+	assertSchemaSets("ReadinessReport",
+		map[string]bool{"service": true, "status": true, "time": true, "checks": true},
+		map[string]bool{"service": true, "status": true, "time": true})
+
+	// Cross-references must keep pointing at the schemas they claim to.
+	assertPropRef(t, "PolicyResponse", "assessment", "#/components/schemas/Assessment")
+	assertPropRef(t, "Assessment", "feed_scope", "#/components/schemas/FeedScope")
+
+	assertResponseRef(t, "/readyz", "200", "#/components/schemas/ReadinessReport")
+	assertResponseRef(t, "/readyz", "503", "#/components/schemas/ReadinessReport")
+	assertResponseRef(t, "/v1/version", "200", "#/components/schemas/VersionInfo")
+	assertResponseRef(t, "/v1/policy", "200", "#/components/schemas/PolicyResponse")
+}
+
+func assertPropRef(t *testing.T, schema, property, wantRef string) {
+	t.Helper()
+	root := loadSpecDocument(t)
+	schemas := nodeMapGet(t, nodeMapGet(t, root, "components"), "schemas")
+	node := nodeMapGet(t, schemas, schema)
+	prop := nodeMapGet(t, nodeMapGet(t, node, "properties"), property)
+	if ref := nodeMapGet(t, prop, "$ref").Value; ref != wantRef {
+		t.Errorf("schema %s property %s $ref = %q, want %q", schema, property, ref, wantRef)
+	}
+}
+
+// structJSONFieldSets returns the JSON field names a struct emits and the
+// subset that is always present (tag without omitempty). Untagged fields
+// fall back to the Go field name, matching encoding/json.
+func structJSONFieldSets(instance any) (all, required map[string]bool) {
+	all = map[string]bool{}
+	required = map[string]bool{}
+	rt := reflect.TypeOf(instance)
+	for i := 0; i < rt.NumField(); i++ {
+		field := rt.Field(i)
+		if field.PkgPath != "" {
+			continue
+		}
+		tag := field.Tag.Get("json")
+		name, opts, _ := strings.Cut(tag, ",")
+		if name == "-" {
+			continue
+		}
+		if name == "" {
+			name = field.Name
+		}
+		all[name] = true
+		if !strings.Contains(opts, "omitempty") {
+			required[name] = true
+		}
+	}
+	return all, required
+}
+
+func specSchemaNodes(t *testing.T) map[string]*yaml.Node {
+	t.Helper()
+	root := loadSpecDocument(t)
+	schemas := nodeMapGet(t, nodeMapGet(t, root, "components"), "schemas")
+	out := map[string]*yaml.Node{}
+	for i := 0; i+1 < len(schemas.Content); i += 2 {
+		out[schemas.Content[i].Value] = schemas.Content[i+1]
+	}
+	return out
+}
+
+func schemaProperties(node *yaml.Node) map[string]bool {
+	set := map[string]bool{}
+	props := nodeMapPeek(node, "properties")
+	if props == nil {
+		return set
+	}
+	for j := 0; j+1 < len(props.Content); j += 2 {
+		set[props.Content[j].Value] = true
+	}
+	return set
+}
+
+func schemaRequired(node *yaml.Node) map[string]bool {
+	set := map[string]bool{}
+	req := nodeMapPeek(node, "required")
+	if req == nil {
+		return set
+	}
+	for _, item := range req.Content {
+		set[item.Value] = true
+	}
+	return set
+}
+
+func nodeMapPeek(node *yaml.Node, key string) *yaml.Node {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return node.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func assertResponseRef(t *testing.T, path, code, wantRef string) {
+	t.Helper()
+	root := loadSpecDocument(t)
+	op := nodeMapGet(t, nodeMapGet(t, root, "paths"), path)
+	getOp := nodeMapGet(t, op, "get")
+	response := nodeMapGet(t, nodeMapGet(t, getOp, "responses"), code)
+	schema := nodeMapGet(t, nodeMapGet(t, nodeMapGet(t, response, "content"), "application/json"), "schema")
+	ref := nodeMapGet(t, schema, "$ref").Value
+	if ref != wantRef {
+		t.Errorf("%s %s response schema = %q, want %q", path, code, ref, wantRef)
+	}
+}
+
+func loadSpecDocument(t *testing.T) *yaml.Node {
+	t.Helper()
+	data, err := os.ReadFile(specPath)
+	if err != nil {
+		t.Fatalf("read spec: %v", err)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("parse spec: %v", err)
+	}
+	if len(doc.Content) == 0 {
+		t.Fatalf("spec at %s is empty", specPath)
+	}
+	return doc.Content[0]
+}
+
+func nodeMapGet(t *testing.T, node *yaml.Node, key string) *yaml.Node {
+	t.Helper()
+	if node == nil || node.Kind != yaml.MappingNode {
+		t.Fatalf("expected a mapping while looking up %q", key)
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return node.Content[i+1]
+		}
+	}
+	t.Fatalf("spec node has no key %q", key)
+	return nil
 }
 
 func sortedAuthPaths(authByPath map[string][]string) []string {
