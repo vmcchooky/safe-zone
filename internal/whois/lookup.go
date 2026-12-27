@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"safe-zone/internal/analysis"
+	"safe-zone/internal/netguard"
 	"safe-zone/internal/store"
 )
 
@@ -46,9 +48,25 @@ var whoisServers = map[string]string{
 	"vn":     "whois.dot.vn",
 }
 
-var whoisDialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+var whoisDialContext = guardedWhoisDial
+
+// guardedWhoisDial refuses WHOIS servers that resolve into non-routable
+// address space. The server hostnames are a fixed registry list, but DNS
+// rebinding can point any of them at loopback or link-local addresses, and
+// the plain dialer would have connected to a service on port 43 of an
+// internal host. The check mirrors netguard's guarded HTTP transport:
+// resolve first, reject blocked answers, then dial the validated address.
+func guardedWhoisDial(ctx context.Context, network, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, fmt.Errorf("split host port %q: %w", address, err)
+	}
+	ips, err := netguard.ResolveAllowedIPs(ctx, host, false)
+	if err != nil {
+		return nil, err
+	}
 	var d net.Dialer
-	return d.DialContext(ctx, network, address)
+	return d.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
 }
 
 const defaultQueryTimeout = 5 * time.Second
@@ -85,7 +103,16 @@ func Lookup(ctx context.Context, domain string) Result {
 
 // LookupWithCache queries WHOIS with an optional SQLite cache.
 func LookupWithCache(ctx context.Context, domain string, db *store.DB, ttl time.Duration) Result {
-	registered := RegisteredDomain(domain)
+	// Canonicalize at the boundary: the query line, the cache key and the
+	// TLD lookup all need the same identity, and internationalized names go
+	// out as A-labels — raw Unicode bytes over the WHOIS wire match nothing
+	// on the server. Invalid input (control characters included) fails open
+	// with a zero result instead of reaching the wire.
+	normalized, err := analysis.NormalizeDomain(domain)
+	if err != nil {
+		return Result{Reasons: []string{}}
+	}
+	registered := RegisteredDomain(normalized)
 	if registered == "" {
 		return Result{Reasons: []string{}}
 	}
@@ -146,6 +173,14 @@ func query(ctx context.Context, server, domain string) (string, error) {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, defaultQueryTimeout)
 		defer cancel()
+	}
+
+	// The query is one line on a line-oriented protocol: a CR or LF in the
+	// domain would smuggle a second query into the same connection. The
+	// public entry already rejects these via normalization; this guards the
+	// write site itself.
+	if strings.ContainsAny(domain, "\r\n") {
+		return "", fmt.Errorf("whois query domain contains CR/LF")
 	}
 
 	conn, err := whoisDialContext(ctx, "tcp", net.JoinHostPort(server, "43"))

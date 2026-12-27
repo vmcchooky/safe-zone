@@ -6,6 +6,25 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- WHOIS lookup hardening (Wave 7B security slice), verdicts unchanged on the
+  eval corpora: WHOIS TCP dials now go through netguard's address check
+  (resolve, refuse loopback/private/link-local/CGNAT/reserved answers, then
+  dial the validated IP) instead of a plain dialer, so a registry hostname
+  rebound to an internal address can no longer reach port 43 of an internal
+  host. The looked-up domain is canonicalized with `NormalizeDomain` at the
+  boundary — internationalized names are queried as A-labels instead of raw
+  Unicode bytes that match nothing server-side — and a query containing
+  CR/LF is rejected before dialing, closing a second-query smuggling hole
+  on the line-oriented WHOIS protocol. Behaviour diffs, all fail-open:
+  domains whose WHOIS server now resolves into blocked space lose the WHOIS
+  contribution (same zero result as a network error today); IDN domains on
+  supported TLDs may now return real WHOIS data (age/privacy score
+  contributions can appear in enrichment evaluations); IDN cache keys move
+  to the A-label form. The 12-suffix registered-domain heuristic is
+  unchanged (PSL replacement remains a separate sub-wave). The agent audit
+  path is also WHOIS-sensitive (`agentScore` counts the WHOIS score at full
+  weight): a blocked WHOIS server can only lower that score (a missed
+  proposal, the safe direction; auto-enforce remains opt-in).
 - Cross-surface contract (Wave 9.1), no verdict or threshold changes: a new
   replay suite (`internal/crossreplay`) runs one frozen corpus through the
   real HTTP surfaces of both binaries — core-api `GET /v1/analyze`,
