@@ -263,7 +263,7 @@ func (s *Service) applyOSINT(ctx context.Context, domain string, result analysis
 	cacheKey := analysisCacheKey(domain, modelRevision)
 	brandRevision, _ := s.currentBrandRevision(ctx)
 	err := s.withRedis(ctx, func(redisCtx context.Context) error {
-		return s.redis.SetJSON(redisCtx, cacheKey, analysisCacheEntry{
+		entry := analysisCacheEntry{
 			Result:              updated,
 			FeedRevision:        feedRevision,
 			BrandRevision:       brandRevision,
@@ -273,7 +273,17 @@ func (s *Service) applyOSINT(ctx context.Context, domain string, result analysis
 			OSINTCheckedAt:      report.CheckedAt,
 			AssessedAt:          time.Now().UTC().Format(time.RFC3339Nano),
 			SignalSchemaVersion: signalSchemaVersion,
-		}, s.ttlFor(updated.Verdict))
+		}
+		// A promotion rewrites an existing entry: keep the enrichment
+		// markers (and the re-enrichment base) the entry already carried.
+		var current analysisCacheEntry
+		if found, err := s.redis.GetJSON(redisCtx, cacheKey, &current); err == nil && found && current.Result.Domain != "" {
+			entry.EnrichedAt = current.EnrichedAt
+			entry.EnrichmentCompleteness = current.EnrichmentCompleteness
+			entry.EnrichmentBase = current.EnrichmentBase
+			entry.EnrichmentAttempts = current.EnrichmentAttempts
+		}
+		return s.redis.SetJSON(redisCtx, cacheKey, entry, s.ttlFor(updated.Verdict))
 	})
 	if err != nil && !errors.Is(err, cache.ErrDisabled) {
 		logjson.Warn("analysis cache osint write failed", correlation.Fields(ctx, map[string]any{

@@ -237,6 +237,7 @@ func NewServiceFromEnvForRoleE(nodeRole string) (*Service, error) {
 		EnrichTimeout:             config.DurationMillis("SAFE_ZONE_ENRICH_TIMEOUT_MS", 3*time.Second),
 		EnrichQueueSize:           config.Int("SAFE_ZONE_ENRICH_QUEUE_SIZE", 256),
 		EnrichWorkers:             config.Int("SAFE_ZONE_ENRICH_WORKERS", 2),
+		EnrichRetryIncomplete:     config.Bool("SAFE_ZONE_ENRICH_RETRY_INCOMPLETE", false),
 		WhoisCacheTTL:             time.Duration(whoisCacheDays) * 24 * time.Hour,
 		OSINT:                     osintService,
 		MLClassifier:              mlClassifier,

@@ -175,6 +175,21 @@ type DecisionPipelineStatus struct {
 	SignalSchemaHitRate         float64 `json:"signal_schema_hit_rate"`
 	PolicySnapshotLastFailureAt string  `json:"policy_snapshot_last_failure_at,omitempty"`
 	PolicySnapshotLoadedAt      string  `json:"policy_snapshot_loaded_at,omitempty"`
+	// Enrichment shadow counters: how many enrichment runs completed with
+	// definitive signals, how many missed at least one (tri-state timeout or
+	// unavailable), and how many of those would be re-checked on the next
+	// cache hit if SAFE_ZONE_ENRICH_RETRY_INCOMPLETE were enabled.
+	EnrichmentRunsTotal              int64   `json:"enrichment_runs_total"`
+	EnrichmentCompleteTotal          int64   `json:"enrichment_complete_total"`
+	EnrichmentIncompleteTotal        int64   `json:"enrichment_incomplete_total"`
+	EnrichmentIncompleteRate         float64 `json:"enrichment_incomplete_rate"`
+	EnrichmentWouldRetryTotal        int64   `json:"enrichment_would_retry_total"`
+	EnrichmentDNSIncompleteTotal     int64   `json:"enrichment_dns_incomplete_total"`
+	EnrichmentTLSTimeoutTotal        int64   `json:"enrichment_tls_timeout_total"`
+	EnrichmentTLSUnavailableTotal    int64   `json:"enrichment_tls_unavailable_total"`
+	EnrichmentWHOISTimeoutTotal      int64   `json:"enrichment_whois_timeout_total"`
+	EnrichmentWHOISUnavailableTotal  int64   `json:"enrichment_whois_unavailable_total"`
+	EnrichmentRetryIncompleteEnabled bool    `json:"enrichment_retry_incomplete_enabled"`
 }
 
 func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
@@ -195,6 +210,16 @@ func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
 		SignalSchemaLegacyHits:                   s.signalSchemaLegacyHits.Load(),
 		PolicySnapshotRefreshFailures:            s.policySnapshotRefreshFailures.Load(),
 		PolicySnapshotConsecutiveRefreshFailures: s.policySnapshotConsecutiveRefreshFailures.Load(),
+		EnrichmentRunsTotal:                      s.enrichmentRunsTotal.Load(),
+		EnrichmentCompleteTotal:                  s.enrichmentCompleteTotal.Load(),
+		EnrichmentIncompleteTotal:                s.enrichmentIncompleteTotal.Load(),
+		EnrichmentWouldRetryTotal:                s.enrichmentWouldRetryTotal.Load(),
+		EnrichmentDNSIncompleteTotal:             s.enrichmentDNSIncompleteTotal.Load(),
+		EnrichmentTLSTimeoutTotal:                s.enrichmentTLSTimeoutTotal.Load(),
+		EnrichmentTLSUnavailableTotal:            s.enrichmentTLSUnavailableTotal.Load(),
+		EnrichmentWHOISTimeoutTotal:              s.enrichmentWHOISTimeoutTotal.Load(),
+		EnrichmentWHOISUnavailableTotal:          s.enrichmentWHOISUnavailableTotal.Load(),
+		EnrichmentRetryIncompleteEnabled:         s.enrichRetryIncomplete,
 	}
 	if snap := s.policySnapshot.Load(); snap != nil {
 		status.PolicySnapshotRevision = snap.Revision
@@ -202,6 +227,9 @@ func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
 	}
 	if total := status.SignalSchemaCurrentHits + status.SignalSchemaLegacyHits; total > 0 {
 		status.SignalSchemaHitRate = float64(status.SignalSchemaCurrentHits) / float64(total)
+	}
+	if status.EnrichmentRunsTotal > 0 {
+		status.EnrichmentIncompleteRate = float64(status.EnrichmentIncompleteTotal) / float64(status.EnrichmentRunsTotal)
 	}
 	if unix := s.overrideLastFailureUnix.Load(); unix > 0 {
 		status.LastFailureAt = time.Unix(unix, 0).UTC().Format(time.RFC3339)

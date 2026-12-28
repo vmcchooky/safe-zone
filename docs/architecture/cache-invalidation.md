@@ -105,6 +105,23 @@ store alone. Tests pin this in `internal/risk/config_reload_test.go`
   (`ErrSchemaNewer`); the default-group seed is a single atomic
   `INSERT … ON CONFLICT DO NOTHING`.
 
+**Changed by Wave 7A (shadow phase, 2026-12):**
+
+- **Enrichment failures were indistinguishable from zero-score answers.**
+  TLS and WHOIS probes now report a tri-state status (`ok`/`timeout`/
+  `unavailable`), each enriched entry records the `enrichment_completeness`
+  bitmask of signals that answered definitively, and `/v1/status`
+  `decision_pipeline` counts incomplete runs, per-signal timeouts/
+  unavailability and `enrichment_would_retry_total` (incomplete entries that
+  would be re-checked on the next cache hit). The re-check itself is opt-in
+  (`SAFE_ZONE_ENRICH_RETRY_INCOMPLETE`, default false): when enabled, an
+  incomplete run leaves `enriched_at` unstamped, so a cache hit sees
+  `cachedEntryNeedsEnrichment` and re-enqueues the job from the stored
+  pre-enrichment base (`enrichment_base`) instead of waiting for the entry
+  TTL; the retry stops after `maxEnrichmentAttempts` (3) so a permanently
+  unavailable signal cannot re-trigger probes on every hit. The counters are
+  the evidence gate for turning that on.
+
 **Follow-ups (tracked, not yet fixed):**
 
 - A failed per-domain analysis-cache delete during an agent promotion leaves

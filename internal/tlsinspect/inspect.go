@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"safe-zone/internal/netguard"
+	"safe-zone/internal/probe"
 )
 
 // Result contains the outcome of inspecting a domain's TLS certificate.
@@ -31,8 +32,9 @@ type Result struct {
 	// alone promote a host: they need independent lexical/feed
 	// corroboration (FP-guard 2026-09, M5). Strong signals (expired,
 	// self-signed) keep full weight.
-	AdvisoryScore int      `json:"advisory_score"`
-	Reasons       []string `json:"reasons"`
+	AdvisoryScore int          `json:"advisory_score"`
+	Reasons       []string     `json:"reasons"`
+	Status        probe.Status `json:"status,omitempty"`
 }
 
 // Package-level resolver function supporting test mock injection
@@ -45,8 +47,11 @@ var lookupIPAddr = func(ctx context.Context, host string) ([]net.IPAddr, error) 
 func Inspect(ctx context.Context, domain string) Result {
 	// 1. Resolve IP addresses first to prevent SSRF using lookupIPAddr (supports test mocks)
 	ips, err := lookupIPAddr(ctx, domain)
-	if err != nil || len(ips) == 0 {
-		return Result{HasTLS: false, Reasons: []string{}}
+	if err != nil {
+		return Result{HasTLS: false, Reasons: []string{}, Status: probe.Classify(err)}
+	}
+	if len(ips) == 0 {
+		return Result{HasTLS: false, Reasons: []string{}, Status: probe.StatusUnavailable}
 	}
 
 	// Filter for the first valid public IP
@@ -62,6 +67,7 @@ func Inspect(ctx context.Context, domain string) Result {
 		return Result{
 			HasTLS:  false,
 			Reasons: []string{"tls: blocked connection to private ip"},
+			Status:  probe.StatusUnavailable,
 		}
 	}
 
@@ -80,18 +86,18 @@ func Inspect(ctx context.Context, domain string) Result {
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(publicIP.String(), "443"))
 	if err != nil {
 		// No TLS or unreachable — minor signal only (don't penalise)
-		return Result{HasTLS: false, Reasons: []string{}}
+		return Result{HasTLS: false, Reasons: []string{}, Status: probe.Classify(err)}
 	}
 	defer func() { _ = conn.Close() }()
 
 	tlsConn, ok := conn.(*tls.Conn)
 	if !ok {
-		return Result{HasTLS: false, Reasons: []string{}}
+		return Result{HasTLS: false, Reasons: []string{}, Status: probe.StatusUnavailable}
 	}
 
 	state := tlsConn.ConnectionState()
 	if len(state.PeerCertificates) == 0 {
-		return Result{HasTLS: true, Reasons: []string{}}
+		return Result{HasTLS: true, Reasons: []string{}, Status: probe.StatusUnavailable}
 	}
 
 	cert := state.PeerCertificates[0]

@@ -6,6 +6,30 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Enrichment probe tri-state + shadow measurement (Wave 7A, shadow phase) —
+  no default verdict change: TLS and WHOIS probes now carry a tri-state
+  `status` (omitted for an `ok` definitive answer — data found or not —
+  `timeout`, or `unavailable`) instead of collapsing every failure into a
+  zero score, and every enriched cache entry records
+  `enrichment_completeness`, a bitmask of the signals that produced
+  definitive answers (DNS/TLS/WHOIS; NXDOMAIN and NODATA count as definitive
+  for DNS). `/v1/status` `decision_pipeline` publishes shadow counters:
+  `enrichment_runs_total`, `enrichment_complete_total`,
+  `enrichment_incomplete_total` (+ rate), per-signal timeout/unavailable
+  counts, and `enrichment_would_retry_total` — incomplete runs whose
+  enriched verdict is still inside the enrichment band, i.e. the entries
+  that would be re-checked on the next cache hit. The behaviour change is
+  opt-in: `SAFE_ZONE_ENRICH_RETRY_INCOMPLETE=true` withholds `enriched_at`
+  when a probe timed out or was unavailable so the next cache hit
+  re-enqueues enrichment (fault-injection test pins the re-check). A retry
+  starts from the stored pre-enrichment base (`enrichment_base`), so partial
+  enrichment is never applied twice; it stops after three attempts
+  (`enrichment_attempts`) so a permanently unavailable signal cannot
+  re-trigger probes until the entry TTL. The default stays false, so
+  production keeps stamping `enriched_at` while the counters measure how
+  large the affected share is before enforcement is approved.
+  `signal_schema_version` bumps 1 → 2 so the schema-hit metric shows v1
+  entries draining.
 - WHOIS lookup hardening (Wave 7B security slice), verdicts unchanged on the
   eval corpora: WHOIS TCP dials now go through netguard's address check
   (resolve, refuse loopback/private/link-local/CGNAT/reserved answers, then

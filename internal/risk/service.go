@@ -122,6 +122,11 @@ type Options struct {
 	EnrichTimeout   time.Duration
 	EnrichQueueSize int
 	WhoisCacheTTL   time.Duration
+	// EnrichRetryIncomplete withholds EnrichedAt when a probe timed out or
+	// was unavailable, so the next cache hit retries instead of waiting for
+	// the entry TTL. Default false: the status counters measure how often
+	// that would happen before enforcement is enabled.
+	EnrichRetryIncomplete bool
 	// OSINT evidence lookup for API/dashboard paths.
 	OSINT *osint.Service
 	// Enrichment worker pool size. Defaults to 1 if not set.
@@ -189,47 +194,57 @@ type Service struct {
 	lastGeminiKeySync time.Time
 	// aiRefineFlights coalesces concurrent refinements of the same
 	// domain+verdict+score into one provider call (singleflight).
-	aiRefineMu              sync.Mutex
-	aiRefineFlights         map[string]*aiRefineCall
-	whitelist               *Whitelist
-	policySnapshot          atomic.Pointer[store.PolicySnapshot]
-	policySnapshotRevision  atomic.Int64
-	decisionShadow          bool
-	decisionShadowDiffs     atomic.Int64
-	signalSchemaCurrentHits atomic.Int64
-	signalSchemaLegacyHits  atomic.Int64
-	enforcer                VerdictEnforcer
-	lastRevisionMu          sync.Mutex
-	lastFeedRevision        string
-	lastBrandRevision       string
-	lastRevisionsKnown      bool
-	analyzer                *analysis.Analyzer
-	analyzerMu              sync.RWMutex
-	analysisConfig          config.AnalysisConfig
-	configRevision          string
-	lastAnalysisConfigRaw   string
-	lastReloadSource        string
-	lastReloadTime          time.Time
-	configReloadWG          sync.WaitGroup
-	configReloadChan        string
-	configReloadPoll        time.Duration
-	configReloadOn          bool
-	nodeRole                string
-	subscribeReload         func(context.Context, string) (<-chan string, func() error, error)
-	reloadBackoffMin        time.Duration
-	reloadBackoffMax        time.Duration
-	store                   *store.DB
-	brandStore              analysis.BrandStore
-	enrichEnabled           bool
-	enrichTimeout           time.Duration
-	enrichQueue             chan enrichmentJob
-	enrichDone              chan struct{}
-	enrichWG                sync.WaitGroup
-	enrichMu                sync.Mutex
-	enrichInFlight          map[string]struct{}
-	enrichmentLookup        func(context.Context, string) enrichmentSignals
-	whoisCacheTTL           time.Duration
-	osint                   *osint.Service
+	aiRefineMu                      sync.Mutex
+	aiRefineFlights                 map[string]*aiRefineCall
+	whitelist                       *Whitelist
+	policySnapshot                  atomic.Pointer[store.PolicySnapshot]
+	policySnapshotRevision          atomic.Int64
+	decisionShadow                  bool
+	decisionShadowDiffs             atomic.Int64
+	signalSchemaCurrentHits         atomic.Int64
+	signalSchemaLegacyHits          atomic.Int64
+	enforcer                        VerdictEnforcer
+	lastRevisionMu                  sync.Mutex
+	lastFeedRevision                string
+	lastBrandRevision               string
+	lastRevisionsKnown              bool
+	analyzer                        *analysis.Analyzer
+	analyzerMu                      sync.RWMutex
+	analysisConfig                  config.AnalysisConfig
+	configRevision                  string
+	lastAnalysisConfigRaw           string
+	lastReloadSource                string
+	lastReloadTime                  time.Time
+	configReloadWG                  sync.WaitGroup
+	configReloadChan                string
+	configReloadPoll                time.Duration
+	configReloadOn                  bool
+	nodeRole                        string
+	subscribeReload                 func(context.Context, string) (<-chan string, func() error, error)
+	reloadBackoffMin                time.Duration
+	reloadBackoffMax                time.Duration
+	store                           *store.DB
+	brandStore                      analysis.BrandStore
+	enrichEnabled                   bool
+	enrichTimeout                   time.Duration
+	enrichRetryIncomplete           bool
+	enrichQueue                     chan enrichmentJob
+	enrichDone                      chan struct{}
+	enrichWG                        sync.WaitGroup
+	enrichMu                        sync.Mutex
+	enrichInFlight                  map[string]struct{}
+	enrichmentLookup                func(context.Context, string) enrichmentSignals
+	enrichmentRunsTotal             atomic.Int64
+	enrichmentCompleteTotal         atomic.Int64
+	enrichmentIncompleteTotal       atomic.Int64
+	enrichmentWouldRetryTotal       atomic.Int64
+	enrichmentDNSIncompleteTotal    atomic.Int64
+	enrichmentTLSTimeoutTotal       atomic.Int64
+	enrichmentTLSUnavailableTotal   atomic.Int64
+	enrichmentWHOISTimeoutTotal     atomic.Int64
+	enrichmentWHOISUnavailableTotal atomic.Int64
+	whoisCacheTTL                   time.Duration
+	osint                           *osint.Service
 
 	// adblock owns the entire adblock subsystem: rule trie, sync metadata,
 	// per-source policies, shadow observation and content exceptions. All
@@ -596,28 +611,29 @@ func NewService(options Options) *Service {
 			redis:         options.Redis,
 			redisTimeout:  configDuration(options.RedisTimeout, defaultRedisTimeout),
 		},
-		feedRevisionKey:  feed.RevisionKey(threatFeedKey),
-		feedPreset:       options.FeedPreset,
-		feedSources:      append([]string(nil), options.FeedSources...),
-		feedStaleAfter:   options.FeedStaleAfter,
-		decisionShadow:   options.DecisionShadow,
-		ai:               aiClient,
-		aiShared:         aiShared,
-		whitelist:        wl,
-		store:            options.Store,
-		brandStore:       brandStore,
-		configReloadChan: configReloadChannel,
-		configReloadPoll: configDuration(options.ConfigReloadPollInterval, defaultAnalysisConfigReloadPollInterval),
-		configReloadOn:   options.ConfigReloadEnabled,
-		nodeRole:         strings.TrimSpace(options.NodeRole),
-		reloadBackoffMin: analysisConfigReloadBackoffFloor,
-		reloadBackoffMax: analysisConfigReloadBackoffCap,
-		enrichEnabled:    options.EnrichEnabled,
-		enrichTimeout:    options.EnrichTimeout,
-		enrichDone:       make(chan struct{}),
-		enrichInFlight:   make(map[string]struct{}),
-		whoisCacheTTL:    configDuration(options.WhoisCacheTTL, 7*24*time.Hour),
-		osint:            options.OSINT,
+		feedRevisionKey:       feed.RevisionKey(threatFeedKey),
+		feedPreset:            options.FeedPreset,
+		feedSources:           append([]string(nil), options.FeedSources...),
+		feedStaleAfter:        options.FeedStaleAfter,
+		decisionShadow:        options.DecisionShadow,
+		ai:                    aiClient,
+		aiShared:              aiShared,
+		whitelist:             wl,
+		store:                 options.Store,
+		brandStore:            brandStore,
+		configReloadChan:      configReloadChannel,
+		configReloadPoll:      configDuration(options.ConfigReloadPollInterval, defaultAnalysisConfigReloadPollInterval),
+		configReloadOn:        options.ConfigReloadEnabled,
+		nodeRole:              strings.TrimSpace(options.NodeRole),
+		reloadBackoffMin:      analysisConfigReloadBackoffFloor,
+		reloadBackoffMax:      analysisConfigReloadBackoffCap,
+		enrichEnabled:         options.EnrichEnabled,
+		enrichTimeout:         options.EnrichTimeout,
+		enrichRetryIncomplete: options.EnrichRetryIncomplete,
+		enrichDone:            make(chan struct{}),
+		enrichInFlight:        make(map[string]struct{}),
+		whoisCacheTTL:         configDuration(options.WhoisCacheTTL, 7*24*time.Hour),
+		osint:                 options.OSINT,
 		adblock: &AdblockEngine{
 			adblockDataRoot:   adblockDataRoot,
 			adblockHTTPClient: options.AdblockHTTPClient,
