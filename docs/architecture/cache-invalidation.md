@@ -42,7 +42,7 @@ store alone. Tests pin this in `internal/risk/config_reload_test.go`
 | 6 | Client-mappings CIDR index (`internal/store/groups.go`) | SQLite `client_mappings` + `client_mappings_revision`; per-handle RAM cache | mapping/group CRUD (core-api) | pub/sub + revision compare + 30s poll (per store handle); revision, rows and digest read in one read transaction | ≤30s |
 | 7 | Brand list (`internal/store/brand.go`) | SQLite `trusted_brands` + `brands_revision`; in-process snapshot + Redis copy tagged with the revision | brand CRUD (core-api) | writer commits the `brands_revision` bump in the write transaction, then invalidates locally + Redis; non-writers compare the durable revision on a 10s tick and reload on change (Redis copies are only served when their revision matches); analysis-cache entries stay coherent via the `brand_revision` epoch | ≤10s in non-writer processes (was TTL-only 300s); immediate in the writer |
 | 8 | Threat feed ZSET (`internal/risk/feed_engine.go`) | Redis ZSET | feed-syncd daemon / `feed-sync` / agent tasks | read live per query (no snapshot); `feed_revision` epoch invalidates analysis-cache entries | 0 for coherence; feed data freshness = sync interval (24h default) |
-| 9 | OSINT evidence cache (`internal/osint/osint.go`) | Redis + SQLite mirror | lookup on demand | TTL, keyspace scoped by source-config fingerprint | ≤6h |
+| 9 | OSINT evidence cache (`internal/osint/osint.go`) | Redis + SQLite mirror (`osint_evidence` + `osint_reports` meta) | lookup on demand | TTL, keyspace scoped by source-config fingerprint (revision v4 after the partial-label/publication-date fields); report carries `partial`/`sources_*` labels and evidence carries shadow-only `published_at`, both preserved through the SQLite fallback; `/v1/status` `osint` publishes shadow counters | ≤6h |
 | 10 | WHOIS cache (`internal/whois/lookup.go`) | SQLite table | lookup on demand | TTL only; the query domain is canonicalized (`NormalizeDomain`, cache key in A-label form) and the TCP dial is netguard-checked, so a server hostname resolving into non-routable space fails open uncached | ≤7 days |
 | 11 | Adblock rule trie (`internal/risk/adblock_engine.go`) | in-process RAM trie + warm-start files under `data/` | source sync (12h ticker), operator actions | 12h rebuild ticker; resync request on operator changes; **match-mode changes in another process now rescope within 30s** (see findings) | ≤12h for source content; ≤30s for operator switches |
 | 12-15 | Adblock enabled flag / match mode value / per-source policies / content exceptions | in-process atomics; source of truth in `system_config` or the exceptions file | operator writes; out-of-band file edit | 30s config poll (`runAdblockConfigSync`); policies additionally fingerprint-compared and resynced on change | ≤30s each |
@@ -121,6 +121,22 @@ store alone. Tests pin this in `internal/risk/config_reload_test.go`
   TTL; the retry stops after `maxEnrichmentAttempts` (3) so a permanently
   unavailable signal cannot re-trigger probes on every hit. The counters are
   the evidence gate for turning that on.
+
+**Changed by Wave 7C (OSINT shadow phase, 2026-12):**
+
+- **Partial OSINT reports had no label.** A source fetch failure was only
+  logged and the report was cached/labelled like a complete check whenever at
+  least one source succeeded. `Report` now carries `partial`,
+  `sources_total` and `sources_failed`; the SQLite fallback keeps them in
+  `osint_reports`, and `/v1/status` `osint` counts partial reports and failed
+  sources. Caching and blocking behaviour are unchanged.
+- **Publication dates were not recorded.** A shadow-only parser
+  (`internal/osint/published.go`) extracts a publication date from JSON-LD /
+  meta / `<time>` metadata into `Evidence.published_at` (persisted in
+  `osint_evidence.published_at`) without affecting confidence or blocking.
+  Shadow counters (`published_at_parsed_total`, `published_at_missing_total`,
+  age buckets) are the evidence gate before any enforcement is approved.
+  `schemaVersion` is now 2 and `cacheRevision` v4.
 
 **Follow-ups (tracked, not yet fixed):**
 

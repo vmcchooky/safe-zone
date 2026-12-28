@@ -7,6 +7,7 @@ import (
 	"safe-zone/internal/ai"
 	"safe-zone/internal/analysis"
 	"safe-zone/internal/cache"
+	"safe-zone/internal/logjson"
 	"safe-zone/internal/osint"
 	"safe-zone/internal/store"
 )
@@ -110,8 +111,16 @@ func (s *Service) storedOSINTEvidence(domain string) (osint.Report, bool) {
 	if err != nil {
 		return osint.Report{}, false
 	}
-	items, err := s.store.ListOSINTEvidence(context.Background(), normalized, time.Now())
-	if err != nil || len(items) == 0 {
+	meta, hasMeta, items, err := s.store.ListOSINTReport(context.Background(), normalized, time.Now())
+	if err != nil {
+		logjson.Warn("osint evidence fallback read failed", map[string]any{
+			"service": "risk",
+			"domain":  normalized,
+			"error":   err.Error(),
+		})
+		return osint.Report{}, false
+	}
+	if len(items) == 0 {
 		return osint.Report{}, false
 	}
 	evidence := make([]osint.Evidence, 0, len(items))
@@ -124,23 +133,32 @@ func (s *Service) storedOSINTEvidence(domain string) (osint.Report, bool) {
 			Confidence:   item.Confidence,
 			MatchedTerms: item.MatchedTerms,
 			RetrievedAt:  item.RetrievedAt,
+			PublishedAt:  item.PublishedAt,
 		})
 	}
-	return osint.Report{
+	checkedAt := evidence[0].RetrievedAt
+	if hasMeta && meta.CheckedAt != "" {
+		checkedAt = meta.CheckedAt
+	}
+	report := osint.Report{
 		Domain:      normalized,
 		Enabled:     true,
 		CacheHit:    true,
 		ShouldBlock: osint.HasStrongWarning(evidence),
 		Evidence:    evidence,
-		CheckedAt:   evidence[0].RetrievedAt,
+		CheckedAt:   checkedAt,
 		ExpiresAt:   items[0].ExpiresAt,
-		VerdictImpact: func() string {
-			if osint.HasStrongWarning(evidence) {
-				return "escalate_malicious"
-			}
-			return ""
-		}(),
-	}, true
+	}
+	if hasMeta {
+		report.Partial = meta.Partial
+		report.SourcesTotal = meta.SourcesTotal
+		report.SourcesChecked = meta.SourcesChecked
+		report.SourcesFailed = meta.SourcesFailed
+	}
+	if report.ShouldBlock {
+		report.VerdictImpact = "escalate_malicious"
+	}
+	return report, true
 }
 
 // Whitelist returns the whitelist client.

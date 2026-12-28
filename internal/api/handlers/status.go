@@ -17,10 +17,21 @@ type RateLimitingStatus struct {
 }
 
 // OSINTStatus reports the OSINT runtime contract: whether evidence lookups
-// are enabled and which mode governs API on-demand vs background agent use.
+// are enabled and which mode governs API on-demand vs background agent use,
+// plus per-process shadow counters (partial source coverage and the
+// publication-date parser prototype).
 type OSINTStatus struct {
-	Enabled bool   `json:"enabled"`
-	Mode    string `json:"mode"`
+	Enabled                  bool   `json:"enabled"`
+	Mode                     string `json:"mode"`
+	LookupsTotal             int64  `json:"lookups_total"`
+	PartialReportsTotal      int64  `json:"partial_reports_total"`
+	SourcesFailedTotal       int64  `json:"sources_failed_total"`
+	EvidenceTotal            int64  `json:"evidence_total"`
+	PublishedAtParsedTotal   int64  `json:"published_at_parsed_total"`
+	PublishedAtMissingTotal  int64  `json:"published_at_missing_total"`
+	PublishedAtOlderThan30d  int64  `json:"published_at_older_30d_total"`
+	PublishedAtOlderThan90d  int64  `json:"published_at_older_90d_total"`
+	PublishedAtOlderThan365d int64  `json:"published_at_older_365d_total"`
 }
 
 type statusResponse struct {
@@ -69,9 +80,19 @@ func (h *Handler) StatusHandler(w http.ResponseWriter, r *http.Request) {
 	cacheStatus, feedStatus, mlStatus, cacheAsOf := h.cachedStatusBlocks(r.Context())
 	analysisConfigStatus := h.Risk.AnalysisConfigReloadStatus()
 	adblockStatus := h.Risk.Adblock().AdblockStatus()
+	osintStats := h.Risk.OSINT().Stats()
 	osintStatus := &OSINTStatus{
-		Enabled: h.Risk.OSINT().Enabled(),
-		Mode:    h.Risk.OSINT().Mode(),
+		Enabled:                  h.Risk.OSINT().Enabled(),
+		Mode:                     h.Risk.OSINT().Mode(),
+		LookupsTotal:             osintStats.LookupsTotal,
+		PartialReportsTotal:      osintStats.PartialReportsTotal,
+		SourcesFailedTotal:       osintStats.SourcesFailedTotal,
+		EvidenceTotal:            osintStats.EvidenceTotal,
+		PublishedAtParsedTotal:   osintStats.PublishedAtParsedTotal,
+		PublishedAtMissingTotal:  osintStats.PublishedAtMissingTotal,
+		PublishedAtOlderThan30d:  osintStats.PublishedAtOlderThan30d,
+		PublishedAtOlderThan90d:  osintStats.PublishedAtOlderThan90d,
+		PublishedAtOlderThan365d: osintStats.PublishedAtOlderThan365d,
 	}
 	whitelistStatus := h.Risk.Whitelist().LoadStatus()
 	httputil.WriteJSONConditional(w, r, http.StatusOK, statusResponse{

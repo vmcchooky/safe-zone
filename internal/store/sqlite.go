@@ -106,7 +106,16 @@ type OSINTEvidence struct {
 	Confidence   float64  `json:"confidence"`
 	MatchedTerms []string `json:"matched_terms,omitempty"`
 	RetrievedAt  string   `json:"retrieved_at"`
+	PublishedAt  string   `json:"published_at,omitempty"`
 	ExpiresAt    string   `json:"expires_at"`
+}
+
+type OSINTReportMeta struct {
+	Partial        bool
+	SourcesTotal   int
+	SourcesChecked int
+	SourcesFailed  int
+	CheckedAt      string
 }
 
 type BlockReport struct {
@@ -274,12 +283,23 @@ CREATE TABLE IF NOT EXISTS osint_evidence (
     confidence REAL NOT NULL,
     matched_terms TEXT,
     retrieved_at TEXT NOT NULL,
+    published_at TEXT NOT NULL DEFAULT '',
     expires_at TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(domain, source_url)
 );
 CREATE INDEX IF NOT EXISTS idx_osint_evidence_domain ON osint_evidence(domain);
 CREATE INDEX IF NOT EXISTS idx_osint_evidence_expires ON osint_evidence(expires_at);
+
+CREATE TABLE IF NOT EXISTS osint_reports (
+    domain TEXT PRIMARY KEY,
+    partial INTEGER NOT NULL DEFAULT 0,
+    sources_total INTEGER NOT NULL DEFAULT 0,
+    sources_checked INTEGER NOT NULL DEFAULT 0,
+    sources_failed INTEGER NOT NULL DEFAULT 0,
+    checked_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 CREATE TABLE IF NOT EXISTS whitelist_domains (
     domain TEXT PRIMARY KEY,
@@ -397,7 +417,7 @@ CREATE INDEX IF NOT EXISTS idx_url_ml_feedback_labeled ON url_ml_feedback(labele
 const telemetryBufferSize = 1000
 const cleanupInterval = 1 * time.Hour
 const whitelistInsertChunkSize = 500
-const schemaVersion = 1
+const schemaVersion = 2
 
 // SQLite result codes that mean "another connection holds a lock". The
 // modernc.org/sqlite driver exposes them through Code() on its error type.
@@ -672,6 +692,37 @@ func New(path string, retentionDays int) (*DB, error) {
 		if _, err := sqlDB.Exec(migration.sql); err != nil {
 			_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
 			return nil, fmt.Errorf("migrate block_reports column %s: %w", migration.name, err)
+		}
+	}
+	osintColumns := make(map[string]bool)
+	osintRows, err := sqlDB.Query("PRAGMA table_info(osint_evidence)")
+	if err != nil {
+		_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
+		return nil, fmt.Errorf("inspect osint_evidence schema: %w", err)
+	}
+	for osintRows.Next() {
+		var cid int
+		var name, columnType string
+		var notNull int
+		var defaultValue any
+		var primaryKey int
+		if err := osintRows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+			_ = osintRows.Close() // #nosec G104 -- error path; primary error already captured
+			_ = sqlDB.Close()
+			return nil, fmt.Errorf("scan osint_evidence schema: %w", err)
+		}
+		osintColumns[name] = true
+	}
+	if err := osintRows.Err(); err != nil {
+		_ = osintRows.Close() // #nosec G104 -- error path; primary error already captured
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("read osint_evidence schema: %w", err)
+	}
+	_ = osintRows.Close() // #nosec G104 -- rows read successfully; close error is non-critical
+	if !osintColumns["published_at"] {
+		if _, err := sqlDB.Exec("ALTER TABLE osint_evidence ADD COLUMN published_at TEXT NOT NULL DEFAULT ''"); err != nil {
+			_ = sqlDB.Close() // #nosec G104 -- error path; primary error already captured
+			return nil, fmt.Errorf("migrate osint_evidence column published_at: %w", err)
 		}
 	}
 	if dbSchemaVersion < schemaVersion {

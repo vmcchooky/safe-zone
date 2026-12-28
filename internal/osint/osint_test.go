@@ -58,7 +58,7 @@ func TestLookupTimeoutAfterStrongEvidenceStillBlocks(t *testing.T) {
 
 	service := NewService(Options{
 		Enabled:             true,
-		Timeout:             300 * time.Millisecond,
+		Timeout:             time.Second,
 		CacheTTL:            time.Hour,
 		Sources:             []string{fast.URL, slow.URL, fastAfterSlow.URL},
 		TrustedDomains:      []string{strings.TrimPrefix(fast.URL, "http://"), strings.TrimPrefix(fastAfterSlow.URL, "http://")},
@@ -73,6 +73,13 @@ func TestLookupTimeoutAfterStrongEvidenceStillBlocks(t *testing.T) {
 	}
 	if !cached.ShouldBlock {
 		t.Fatalf("cached partial report must retain the strong warning's block decision, got %#v", cached)
+	}
+	if !cached.Partial || cached.SourcesTotal != 3 || cached.SourcesChecked != 2 || cached.SourcesFailed != 1 || cached.Error == "" {
+		t.Fatalf("timeout-interrupted report must carry the partial-source label, got %#v", cached)
+	}
+	stats := service.Stats()
+	if stats.LookupsTotal != 1 || stats.PartialReportsTotal != 1 || stats.SourcesFailedTotal != 1 || stats.EvidenceTotal != 1 {
+		t.Fatalf("unexpected stats after timeout-interrupted lookup: %+v", stats)
 	}
 }
 
