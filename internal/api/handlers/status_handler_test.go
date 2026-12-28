@@ -153,18 +153,47 @@ func TestStatusHandlerReportsSignalSchemaMetrics(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", rec.Code)
 	}
+	body := rec.Body.Bytes()
 	var payload statusResponse
-	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
+	if err := json.Unmarshal(body, &payload); err != nil {
 		t.Fatalf("decode status response: %v", err)
 	}
 	if payload.DecisionPipeline == nil {
 		t.Fatal("expected decision_pipeline block in payload")
 	}
 	pipeline := payload.DecisionPipeline
-	if pipeline.SignalSchemaVersion != 1 {
-		t.Fatalf("signal_schema_version = %d, want 1", pipeline.SignalSchemaVersion)
+	if pipeline.SignalSchemaVersion != 2 {
+		t.Fatalf("signal_schema_version = %d, want 2", pipeline.SignalSchemaVersion)
 	}
 	if pipeline.SignalSchemaCurrentHits != 1 || pipeline.SignalSchemaLegacyHits != 0 || pipeline.SignalSchemaHitRate != 1 {
 		t.Fatalf("unexpected signal schema metrics: %+v", pipeline)
+	}
+
+	// The enrichment shadow counters must be present as JSON keys even at
+	// zero: this is the surface operators read before enabling enforce.
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decode raw status response: %v", err)
+	}
+	pipelineRaw, ok := raw["decision_pipeline"].(map[string]any)
+	if !ok {
+		t.Fatal("decision_pipeline is not a JSON object")
+	}
+	for _, key := range []string{
+		"enrichment_runs_total",
+		"enrichment_complete_total",
+		"enrichment_incomplete_total",
+		"enrichment_incomplete_rate",
+		"enrichment_would_retry_total",
+		"enrichment_dns_incomplete_total",
+		"enrichment_tls_timeout_total",
+		"enrichment_tls_unavailable_total",
+		"enrichment_whois_timeout_total",
+		"enrichment_whois_unavailable_total",
+		"enrichment_retry_incomplete_enabled",
+	} {
+		if _, ok := pipelineRaw[key]; !ok {
+			t.Errorf("decision_pipeline JSON is missing enrichment counter %q", key)
+		}
 	}
 }

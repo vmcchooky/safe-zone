@@ -13,6 +13,7 @@ import (
 	"safe-zone/internal/cache"
 	"safe-zone/internal/correlation"
 	"safe-zone/internal/logjson"
+	"safe-zone/internal/probe"
 	"safe-zone/internal/tlsinspect"
 	"safe-zone/internal/whois"
 )
@@ -34,6 +35,60 @@ func shouldEnqueueEnrichment(result analysis.Result) bool {
 
 func cachedEntryNeedsEnrichment(entry analysisCacheEntry) bool {
 	return entry.EnrichedAt == ""
+}
+
+// Enrichment completeness bitmask: one bit per score-bearing signal that
+// returned a definitive answer. The zero value means no enrichment ran.
+const (
+	enrichmentCompleteDNS uint8 = 1 << iota
+	enrichmentCompleteTLS
+	enrichmentCompleteWHOIS
+	enrichmentCompleteAll = enrichmentCompleteDNS | enrichmentCompleteTLS | enrichmentCompleteWHOIS
+)
+
+// maxEnrichmentAttempts bounds enforce-mode retries so a permanently
+// unavailable signal (no TLS listener, blocked private IP, NXDOMAIN) cannot
+// re-trigger probes on every cache hit until the entry TTL.
+const maxEnrichmentAttempts = 3
+
+func enrichmentCompleteness(signals enrichmentSignals) uint8 {
+	var mask uint8
+	switch signals.DNS {
+	case DNSOutcomeOK, DNSOutcomeNXDOMAIN, DNSOutcomeNoData:
+		mask |= enrichmentCompleteDNS
+	}
+	if signals.TLS.Status.Complete() {
+		mask |= enrichmentCompleteTLS
+	}
+	if signals.WHOIS.Status.Complete() {
+		mask |= enrichmentCompleteWHOIS
+	}
+	return mask
+}
+
+// observeEnrichmentRun records the signal-shape counters for one run.
+func (s *Service) observeEnrichmentRun(signals enrichmentSignals, completeness uint8) {
+	s.enrichmentRunsTotal.Add(1)
+	if completeness == enrichmentCompleteAll {
+		s.enrichmentCompleteTotal.Add(1)
+		return
+	}
+	s.enrichmentIncompleteTotal.Add(1)
+	if completeness&enrichmentCompleteDNS == 0 {
+		s.enrichmentDNSIncompleteTotal.Add(1)
+	}
+	switch signals.TLS.Status {
+	case probe.StatusTimeout:
+		s.enrichmentTLSTimeoutTotal.Add(1)
+	case probe.StatusUnavailable:
+		s.enrichmentTLSUnavailableTotal.Add(1)
+	}
+	switch signals.WHOIS.Status {
+	case probe.StatusTimeout:
+		s.enrichmentWHOISTimeoutTotal.Add(1)
+	case probe.StatusUnavailable:
+		s.enrichmentWHOISUnavailableTotal.Add(1)
+	}
 }
 
 func (s *Service) enqueueEnrichment(ctx context.Context, job enrichmentJob) {
@@ -105,8 +160,24 @@ func (s *Service) processEnrichmentJob(job enrichmentJob) {
 
 	signals := s.enrichmentLookup(enrichCtx, job.Domain)
 	enriched, _ := s.enforcer.EnforceEnrichment(signals, job.Result)
+	completeness := enrichmentCompleteness(signals)
+	s.observeEnrichmentRun(signals, completeness)
 
+	attempts := job.EnrichmentAttempts + 1
+	if attempts > maxEnrichmentAttempts {
+		attempts = maxEnrichmentAttempts
+	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	enrichedAt := now
+	if completeness != enrichmentCompleteAll && s.enrichRetryIncomplete && attempts < maxEnrichmentAttempts {
+		enrichedAt = ""
+	}
+	var enrichmentBase *analysis.Result
+	if enrichedAt == "" {
+		base := job.Result
+		base.Reasons = append([]string(nil), job.Result.Reasons...)
+		enrichmentBase = &base
+	}
 	cacheKey := analysisCacheKey(job.Domain, job.ModelRevision)
 	// Recency guard (M1/PR-05): a job snapshot must not overwrite an
 	// evaluation materialized after the snapshot was taken. The read and
@@ -131,15 +202,18 @@ func (s *Service) processEnrichmentJob(job enrichmentJob) {
 				}
 				return true, nil
 			}, analysisCacheEntry{
-				Result:              enriched,
-				FeedRevision:        job.FeedRevision,
-				BrandRevision:       job.BrandRevision,
-				AnalysisRevision:    analysisAlgorithmRevision,
-				ConfigRevision:      job.ConfigRevision,
-				ModelRevision:       job.ModelRevision,
-				EnrichedAt:          now,
-				AssessedAt:          now,
-				SignalSchemaVersion: signalSchemaVersion,
+				Result:                 enriched,
+				FeedRevision:           job.FeedRevision,
+				BrandRevision:          job.BrandRevision,
+				AnalysisRevision:       analysisAlgorithmRevision,
+				ConfigRevision:         job.ConfigRevision,
+				ModelRevision:          job.ModelRevision,
+				EnrichedAt:             enrichedAt,
+				AssessedAt:             now,
+				SignalSchemaVersion:    signalSchemaVersion,
+				EnrichmentCompleteness: completeness,
+				EnrichmentBase:         enrichmentBase,
+				EnrichmentAttempts:     attempts,
 			}, s.ttlFor(enriched.Verdict))
 		if err != nil {
 			if errors.Is(err, cache.ErrCASConflict) {
@@ -165,6 +239,10 @@ func (s *Service) processEnrichmentJob(job enrichmentJob) {
 			"service": "risk",
 			"domain":  job.Domain,
 		})
+	}
+	if err == nil && !skippedStale && completeness != enrichmentCompleteAll &&
+		attempts < maxEnrichmentAttempts && shouldEnqueueEnrichment(enriched) {
+		s.enrichmentWouldRetryTotal.Add(1)
 	}
 }
 

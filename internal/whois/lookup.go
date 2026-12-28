@@ -11,19 +11,21 @@ import (
 
 	"safe-zone/internal/analysis"
 	"safe-zone/internal/netguard"
+	"safe-zone/internal/probe"
 	"safe-zone/internal/store"
 )
 
 // Result contains WHOIS domain age analysis results.
 // All fields are safe to use even when Found is false (fail-open).
 type Result struct {
-	Found          bool      `json:"found"`
-	RegisteredDate time.Time `json:"registered_date,omitempty"`
-	DomainAgeDays  int       `json:"domain_age_days"`
-	Registrar      string    `json:"registrar,omitempty"`
-	PrivacyGuard   bool      `json:"privacy_guard"`
-	Score          int       `json:"score"`
-	Reasons        []string  `json:"reasons"`
+	Found          bool         `json:"found"`
+	RegisteredDate time.Time    `json:"registered_date,omitempty"`
+	DomainAgeDays  int          `json:"domain_age_days"`
+	Registrar      string       `json:"registrar,omitempty"`
+	PrivacyGuard   bool         `json:"privacy_guard"`
+	Score          int          `json:"score"`
+	Reasons        []string     `json:"reasons"`
+	Status         probe.Status `json:"status,omitempty"`
 }
 
 // whoisServers maps common TLD to their WHOIS server.
@@ -110,7 +112,7 @@ func LookupWithCache(ctx context.Context, domain string, db *store.DB, ttl time.
 	// with a zero result instead of reaching the wire.
 	normalized, err := analysis.NormalizeDomain(domain)
 	if err != nil {
-		return Result{Reasons: []string{}}
+		return Result{Reasons: []string{}, Status: probe.StatusUnavailable}
 	}
 	registered := RegisteredDomain(normalized)
 	if registered == "" {
@@ -144,7 +146,7 @@ func LookupWithCache(ctx context.Context, domain string, db *store.DB, ttl time.
 
 	raw, err := query(ctx, server, registered)
 	if err != nil {
-		return Result{Reasons: []string{}} // network error — fail open
+		return Result{Reasons: []string{}, Status: probe.Classify(err)} // network error — fail open
 	}
 
 	result := parseAndScore(raw)

@@ -116,17 +116,35 @@ func (s *Service) finishCachedResult(ctx context.Context, normalized string, cac
 	})
 	if shouldEnqueueEnrichment(updated) && cachedEntryNeedsEnrichment(cachedEntry) {
 		s.enqueueEnrichment(ctx, enrichmentJob{
-			Domain:         normalized,
-			Result:         updated,
-			FeedRevision:   cachedEntry.FeedRevision,
-			BrandRevision:  cachedEntry.BrandRevision,
-			ConfigRevision: cachedEntry.ConfigRevision,
-			ModelRevision:  cachedEntry.ModelRevision,
-			QueuedAt:       time.Now().UTC().Format(time.RFC3339Nano),
+			Domain:             normalized,
+			Result:             s.enrichmentRetryResult(cachedEntry, updated, report),
+			FeedRevision:       cachedEntry.FeedRevision,
+			BrandRevision:      cachedEntry.BrandRevision,
+			ConfigRevision:     cachedEntry.ConfigRevision,
+			ModelRevision:      cachedEntry.ModelRevision,
+			EnrichmentAttempts: cachedEntry.EnrichmentAttempts,
+			QueuedAt:           time.Now().UTC().Format(time.RFC3339Nano),
 		})
 	}
 	assess.Timings = timer.timings
 	return updated, report, assess
+}
+
+// enrichmentRetryResult picks the input for a re-enrichment job. An
+// incomplete enforce-mode entry stores the pre-enrichment base; re-applying
+// enrichment to its own partial output would double-count scores and
+// duplicate reasons. OSINT is applied to the base because applyOSINT only
+// promoted the enriched result.
+func (s *Service) enrichmentRetryResult(entry analysisCacheEntry, updated analysis.Result, report osint.Report) analysis.Result {
+	if entry.EnrichmentBase == nil {
+		return updated
+	}
+	base := *entry.EnrichmentBase
+	base.Reasons = append([]string(nil), base.Reasons...)
+	if report.ShouldBlock && s.enforcer != nil {
+		base, _ = s.enforcer.EnforceOSINT(report, base)
+	}
+	return base
 }
 
 func (s *Service) stageFeedAndLexical(ctx context.Context, normalized string, timer *layerTimer, assess *Assessment) (analysis.Result, analysis.Result, analysis.Result) {

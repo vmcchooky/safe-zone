@@ -32,7 +32,7 @@ type AnalysisConfigReloadStatus struct {
 	ReconcilerActive bool   `json:"reconciler_active"`
 }
 
-const signalSchemaVersion = 1
+const signalSchemaVersion = 2
 
 type analysisCacheEntry struct {
 	Result              analysis.Result `json:"result"`
@@ -44,6 +44,17 @@ type analysisCacheEntry struct {
 	OSINTCheckedAt      string          `json:"osint_checked_at,omitempty"`
 	EnrichedAt          string          `json:"enriched_at,omitempty"`
 	SignalSchemaVersion int             `json:"signal_schema_version,omitempty"`
+	// EnrichmentCompleteness is the signal bitmask the enriched result was
+	// built from; zero on entries that predate or have not run enrichment
+	// (EnrichedAt tells an enriched all-incomplete entry apart).
+	EnrichmentCompleteness uint8 `json:"enrichment_completeness,omitempty"`
+	// EnrichmentBase is the pre-enrichment result an incomplete entry must
+	// be re-enriched from, so a retry never adds enrichment twice. Nil once
+	// the entry is complete.
+	EnrichmentBase *analysis.Result `json:"enrichment_base,omitempty"`
+	// EnrichmentAttempts counts enrichment runs written for this entry; the
+	// enforce retry stops once it reaches maxEnrichmentAttempts.
+	EnrichmentAttempts uint8 `json:"enrichment_attempts,omitempty"`
 	// AssessedAt marks when this evaluation was materialized. Background
 	// writers compare it (with the markers above) against their snapshot
 	// time and stand down when the cache is newer (PR-05/M1).
@@ -57,6 +68,9 @@ type enrichmentJob struct {
 	BrandRevision  string
 	ConfigRevision string
 	ModelRevision  string
+	// EnrichmentAttempts is the previous attempt count of the cache entry
+	// being re-enriched (zero for the initial job).
+	EnrichmentAttempts uint8
 	// QueuedAt marks when the job snapshot was taken. The worker refuses
 	// to overwrite cache entries assessed after this time.
 	QueuedAt string
