@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -651,6 +652,10 @@ func (d *DB) QueryRecentAllowedOrSuspiciousDomains(ctx context.Context, since ti
 }
 
 func (d *DB) ReplaceOSINTEvidence(ctx context.Context, domain string, evidence []OSINTEvidence) error {
+	return d.ReplaceOSINTReport(ctx, domain, OSINTReportMeta{}, evidence)
+}
+
+func (d *DB) ReplaceOSINTReport(ctx context.Context, domain string, meta OSINTReportMeta, evidence []OSINTEvidence) error {
 	if !d.Enabled() {
 		return ErrDisabled
 	}
@@ -671,8 +676,8 @@ func (d *DB) ReplaceOSINTEvidence(ctx context.Context, domain string, evidence [
 
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO osint_evidence
-			(domain, source_url, source_title, source_type, confidence, matched_terms, retrieved_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+			(domain, source_url, source_title, source_type, confidence, matched_terms, retrieved_at, published_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("prepare osint evidence insert: %w", err)
 	}
@@ -691,27 +696,61 @@ func (d *DB) ReplaceOSINTEvidence(ctx context.Context, domain string, evidence [
 			item.Confidence,
 			string(termsJSON),
 			item.RetrievedAt,
+			item.PublishedAt,
 			item.ExpiresAt,
 		); err != nil {
 			return fmt.Errorf("insert osint evidence: %w", err)
 		}
 	}
 
+	partial := 0
+	if meta.Partial {
+		partial = 1
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO osint_reports (domain, partial, sources_total, sources_checked, sources_failed, checked_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+		ON CONFLICT(domain) DO UPDATE SET
+			partial = excluded.partial,
+			sources_total = excluded.sources_total,
+			sources_checked = excluded.sources_checked,
+			sources_failed = excluded.sources_failed,
+			checked_at = excluded.checked_at,
+			updated_at = datetime('now')`,
+		domain, partial, meta.SourcesTotal, meta.SourcesChecked, meta.SourcesFailed, meta.CheckedAt); err != nil {
+		return fmt.Errorf("upsert osint report meta: %w", err)
+	}
+
 	return tx.Commit()
 }
 
-func (d *DB) ListOSINTEvidence(ctx context.Context, domain string, now time.Time) ([]OSINTEvidence, error) {
-	if !d.Enabled() {
-		return nil, ErrDisabled
+type osintReportQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func queryOSINTReportMeta(ctx context.Context, q osintReportQueryer, domain string) (OSINTReportMeta, bool, error) {
+	var meta OSINTReportMeta
+	var partial int
+	err := q.QueryRowContext(ctx, `
+		SELECT partial, sources_total, sources_checked, sources_failed, COALESCE(checked_at, '')
+		FROM osint_reports WHERE domain = ?`, domain).
+		Scan(&partial, &meta.SourcesTotal, &meta.SourcesChecked, &meta.SourcesFailed, &meta.CheckedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return OSINTReportMeta{}, false, nil
 	}
-	domain = strings.TrimSpace(strings.ToLower(domain))
-	if domain == "" {
-		return nil, fmt.Errorf("domain is required")
+	if err != nil {
+		return OSINTReportMeta{}, false, fmt.Errorf("get osint report meta: %w", err)
 	}
+	meta.Partial = partial != 0
+	return meta, true, nil
+}
+
+func queryOSINTEvidence(ctx context.Context, q osintReportQueryer, domain string, now time.Time) ([]OSINTEvidence, error) {
 	nowStr := now.UTC().Format(time.RFC3339Nano)
-	rows, err := d.db.QueryContext(ctx, `
+	rows, err := q.QueryContext(ctx, `
 		SELECT id, domain, source_url, COALESCE(source_title, ''), source_type, confidence,
-		       COALESCE(matched_terms, '[]'), retrieved_at, expires_at
+		       COALESCE(matched_terms, '[]'), retrieved_at, COALESCE(published_at, ''), expires_at
 		FROM osint_evidence
 		WHERE domain = ? AND expires_at > ?
 		ORDER BY confidence DESC, retrieved_at DESC`, domain, nowStr)
@@ -724,11 +763,64 @@ func (d *DB) ListOSINTEvidence(ctx context.Context, domain string, now time.Time
 	for rows.Next() {
 		var item OSINTEvidence
 		var termsJSON string
-		if err := rows.Scan(&item.ID, &item.Domain, &item.SourceURL, &item.SourceTitle, &item.SourceType, &item.Confidence, &termsJSON, &item.RetrievedAt, &item.ExpiresAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Domain, &item.SourceURL, &item.SourceTitle, &item.SourceType, &item.Confidence, &termsJSON, &item.RetrievedAt, &item.PublishedAt, &item.ExpiresAt); err != nil {
 			return nil, fmt.Errorf("scan osint evidence: %w", err)
 		}
 		_ = json.Unmarshal([]byte(termsJSON), &item.MatchedTerms)
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func (d *DB) GetOSINTReportMeta(ctx context.Context, domain string) (OSINTReportMeta, bool, error) {
+	if !d.Enabled() {
+		return OSINTReportMeta{}, false, ErrDisabled
+	}
+	domain = strings.TrimSpace(strings.ToLower(domain))
+	if domain == "" {
+		return OSINTReportMeta{}, false, fmt.Errorf("domain is required")
+	}
+	return queryOSINTReportMeta(ctx, d.db, domain)
+}
+
+func (d *DB) ListOSINTEvidence(ctx context.Context, domain string, now time.Time) ([]OSINTEvidence, error) {
+	if !d.Enabled() {
+		return nil, ErrDisabled
+	}
+	domain = strings.TrimSpace(strings.ToLower(domain))
+	if domain == "" {
+		return nil, fmt.Errorf("domain is required")
+	}
+	return queryOSINTEvidence(ctx, d.db, domain, now)
+}
+
+// ListOSINTReport reads the report meta and its evidence rows from one read
+// transaction, so a fallback report can never pair evidence from one write
+// with labels from another.
+func (d *DB) ListOSINTReport(ctx context.Context, domain string, now time.Time) (OSINTReportMeta, bool, []OSINTEvidence, error) {
+	if !d.Enabled() {
+		return OSINTReportMeta{}, false, nil, ErrDisabled
+	}
+	domain = strings.TrimSpace(strings.ToLower(domain))
+	if domain == "" {
+		return OSINTReportMeta{}, false, nil, fmt.Errorf("domain is required")
+	}
+	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return OSINTReportMeta{}, false, nil, fmt.Errorf("begin osint report read: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	meta, hasMeta, err := queryOSINTReportMeta(ctx, tx, domain)
+	if err != nil {
+		return OSINTReportMeta{}, false, nil, err
+	}
+	items, err := queryOSINTEvidence(ctx, tx, domain, now)
+	if err != nil {
+		return OSINTReportMeta{}, false, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return OSINTReportMeta{}, false, nil, fmt.Errorf("commit osint report read: %w", err)
+	}
+	return meta, hasMeta, items, nil
 }

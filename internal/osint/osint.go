@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -44,7 +45,7 @@ const (
 	roleUnclear     = "unclear"
 	contextRadius   = 220
 	maxRoleContexts = 4
-	cacheRevision   = "v3"
+	cacheRevision   = "v4"
 	// maxMemoryReports bounds the in-memory evidence map. Expired reports
 	// are evicted first; if the map is still full the oldest report (by
 	// check time) is dropped. Reports also live in Redis with TTL, so an
@@ -120,6 +121,9 @@ type Evidence struct {
 	Confidence   float64  `json:"confidence"`
 	MatchedTerms []string `json:"matched_terms,omitempty"`
 	RetrievedAt  string   `json:"retrieved_at"`
+	// PublishedAt is parsed from source page metadata (shadow-only: it is
+	// recorded for measurement and never affects confidence or blocking).
+	PublishedAt string `json:"published_at,omitempty"`
 }
 
 type Report struct {
@@ -133,6 +137,23 @@ type Report struct {
 	Evidence       []Evidence `json:"evidence,omitempty"`
 	Error          string     `json:"error,omitempty"`
 	SourcesChecked int        `json:"sources_checked"`
+	SourcesTotal   int        `json:"sources_total,omitempty"`
+	SourcesFailed  int        `json:"sources_failed,omitempty"`
+	Partial        bool       `json:"partial,omitempty"`
+}
+
+// Stats holds per-process OSINT shadow counters. Lookup counters cover
+// uncached lookups only; cache hits do not change them.
+type Stats struct {
+	LookupsTotal             int64 `json:"lookups_total"`
+	PartialReportsTotal      int64 `json:"partial_reports_total"`
+	SourcesFailedTotal       int64 `json:"sources_failed_total"`
+	EvidenceTotal            int64 `json:"evidence_total"`
+	PublishedAtParsedTotal   int64 `json:"published_at_parsed_total"`
+	PublishedAtMissingTotal  int64 `json:"published_at_missing_total"`
+	PublishedAtOlderThan30d  int64 `json:"published_at_older_30d_total"`
+	PublishedAtOlderThan90d  int64 `json:"published_at_older_90d_total"`
+	PublishedAtOlderThan365d int64 `json:"published_at_older_365d_total"`
 }
 
 type DomainRoleClassifier interface {
@@ -185,6 +206,15 @@ type Service struct {
 	memory              map[string]Report
 	flightMu            sync.Mutex
 	flights             map[string]*lookupCall
+	statLookups         atomic.Int64
+	statPartialReports  atomic.Int64
+	statSourcesFailed   atomic.Int64
+	statEvidence        atomic.Int64
+	statPublishedParsed atomic.Int64
+	statPublishedMiss   atomic.Int64
+	statPublishedOld30  atomic.Int64
+	statPublishedOld90  atomic.Int64
+	statPublishedOld365 atomic.Int64
 }
 
 func NewService(options Options) *Service {
@@ -284,6 +314,55 @@ func (s *Service) Mode() string {
 	return s.mode
 }
 
+// Stats reports the OSINT shadow counters accumulated by this process.
+func (s *Service) Stats() Stats {
+	if s == nil {
+		return Stats{}
+	}
+	return Stats{
+		LookupsTotal:             s.statLookups.Load(),
+		PartialReportsTotal:      s.statPartialReports.Load(),
+		SourcesFailedTotal:       s.statSourcesFailed.Load(),
+		EvidenceTotal:            s.statEvidence.Load(),
+		PublishedAtParsedTotal:   s.statPublishedParsed.Load(),
+		PublishedAtMissingTotal:  s.statPublishedMiss.Load(),
+		PublishedAtOlderThan30d:  s.statPublishedOld30.Load(),
+		PublishedAtOlderThan90d:  s.statPublishedOld90.Load(),
+		PublishedAtOlderThan365d: s.statPublishedOld365.Load(),
+	}
+}
+
+func (s *Service) observeReport(report Report, now time.Time) {
+	s.statLookups.Add(1)
+	if report.Partial {
+		s.statPartialReports.Add(1)
+	}
+	s.statSourcesFailed.Add(int64(report.SourcesFailed))
+	s.statEvidence.Add(int64(len(report.Evidence)))
+	for _, item := range report.Evidence {
+		if item.PublishedAt == "" {
+			s.statPublishedMiss.Add(1)
+			continue
+		}
+		published, err := time.Parse(time.RFC3339, item.PublishedAt)
+		if err != nil {
+			s.statPublishedMiss.Add(1)
+			continue
+		}
+		s.statPublishedParsed.Add(1)
+		age := now.Sub(published)
+		if age > 30*24*time.Hour {
+			s.statPublishedOld30.Add(1)
+		}
+		if age > 90*24*time.Hour {
+			s.statPublishedOld90.Add(1)
+		}
+		if age > 365*24*time.Hour {
+			s.statPublishedOld365.Add(1)
+		}
+	}
+}
+
 // lookupCall is one in-flight uncached lookup shared by concurrent
 // callers for the same domain (singleflight). Fields are written before
 // done is closed; waiters read them only after observing the close.
@@ -346,21 +425,24 @@ func (s *Service) lookupUncached(ctx context.Context, normalized string) (Report
 	defer cancel()
 
 	report := Report{
-		Domain:    normalized,
-		Enabled:   true,
-		CheckedAt: time.Now().UTC().Format(time.RFC3339Nano),
-		ExpiresAt: time.Now().Add(s.cacheTTL).UTC().Format(time.RFC3339Nano),
+		Domain:       normalized,
+		Enabled:      true,
+		CheckedAt:    time.Now().UTC().Format(time.RFC3339Nano),
+		ExpiresAt:    time.Now().Add(s.cacheTTL).UTC().Format(time.RFC3339Nano),
+		SourcesTotal: len(s.sources),
 	}
 	successfulFetches := 0
 	for _, source := range s.sources {
 		select {
 		case <-lookupCtx.Done():
 			report.Error = lookupCtx.Err().Error()
+			report.Partial = true
 			// Finalize before storing: evidence from earlier sources may
 			// already cross the strong-warning threshold, and serving it
 			// with the zero-value ShouldBlock would invert the verdict
 			// for the full cache TTL.
 			finalizeReport(&report)
+			s.observeReport(report, time.Now().UTC())
 			if len(report.Evidence) > 0 {
 				s.store(ctx, normalized, report)
 			}
@@ -371,8 +453,8 @@ func (s *Service) lookupUncached(ctx context.Context, normalized string) (Report
 		report.SourcesChecked++
 		if err == nil {
 			successfulFetches++
-		}
-		if err != nil {
+		} else {
+			report.SourcesFailed++
 			logjson.Warn("osint source lookup failed", correlation.Fields(ctx, map[string]any{
 				"service": "osint",
 				"domain":  normalized,
@@ -385,7 +467,9 @@ func (s *Service) lookupUncached(ctx context.Context, normalized string) (Report
 			report.Evidence = append(report.Evidence, evidence)
 		}
 	}
+	report.Partial = report.SourcesFailed > 0 || report.SourcesChecked < report.SourcesTotal
 	finalizeReport(&report)
+	s.observeReport(report, time.Now().UTC())
 	// A report backed by no successful fetch (every source failed, or no
 	// sources are configured) proves nothing about the domain. Caching it
 	// for cacheTTL would make a transient outage indistinguishable from a
@@ -511,15 +595,20 @@ func (s *Service) fetchSource(ctx context.Context, domain, source string) (Evide
 	if role == roleUnclear {
 		confidence *= 0.6
 	}
-	return Evidence{
+	now := time.Now().UTC()
+	evidence := Evidence{
 		Domain:       domain,
 		SourceURL:    parsed.String(),
 		SourceTitle:  extractTitle(content),
 		SourceType:   sourceType,
 		Confidence:   confidence,
 		MatchedTerms: matches,
-		RetrievedAt:  time.Now().UTC().Format(time.RFC3339Nano),
-	}, nil
+		RetrievedAt:  now.Format(time.RFC3339Nano),
+	}
+	if published, ok := extractPublishedAt(content, now); ok {
+		evidence.PublishedAt = published.UTC().Format(time.RFC3339)
+	}
+	return evidence, nil
 }
 
 func (s *Service) classifyDomainRole(ctx context.Context, domain, content string) string {

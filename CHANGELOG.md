@@ -6,6 +6,27 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- OSINT partial-source label + publication-date shadow prototype (Wave 7C) —
+  no verdict or scoring change: `Report` now carries `partial`, `sources_total`
+  and `sources_failed` (partial = at least one configured source failed or was
+  skipped, including the timeout-interrupted path); the labels are preserved
+  through the OSINT cache and the SQLite fallback (`osint_reports` table, and
+  `/v1/osint/evidence` returns them from either path). Source pages are
+  scanned for a publication date (`internal/osint/published.go`): JSON-LD
+  `datePublished`, `<meta property="article:published_time">`, `<meta
+  itemprop="datePublished">`, common `name` variants and `<time datetime>`,
+  with RFC3339/ISO, timestamp and `dd/mm/yyyy` formats; the parsed date is
+  recorded on `Evidence.published_at` and persisted in
+  `osint_evidence.published_at`, but is shadow-only and never affects
+  confidence, blocking or promotion. `/v1/status` `osint` publishes shadow
+  counters (`lookups_total`, `partial_reports_total`, `sources_failed_total`,
+  `evidence_total`, `published_at_parsed_total`, `published_at_missing_total`,
+  and `published_at_older_30d/90d/365d_total`) as the evidence gate before any
+  enforcement is approved. `schemaVersion` bumps 1 → 2 (additive
+  `published_at` column migration; older binaries refuse the newer database
+  as designed) and `cacheRevision` bumps v3 → v4 so cached reports without the
+  new labels/date are refetched once (pre-v4 SQLite fallback rows keep serving
+  with empty `published_at` until their expiry, at most the 6h cache TTL).
 - Enrichment probe tri-state + shadow measurement (Wave 7A, shadow phase) —
   no default verdict change: TLS and WHOIS probes now carry a tri-state
   `status` (omitted for an `ok` definitive answer — data found or not —

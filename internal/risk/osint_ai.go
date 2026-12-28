@@ -313,10 +313,18 @@ func (s *Service) recordOSINTEvidence(report osint.Report) {
 			Confidence:   ev.Confidence,
 			MatchedTerms: ev.MatchedTerms,
 			RetrievedAt:  ev.RetrievedAt,
+			PublishedAt:  ev.PublishedAt,
 			ExpiresAt:    expiresAt,
 		})
 	}
-	if err := s.store.ReplaceOSINTEvidence(context.Background(), report.Domain, items); err != nil {
+	meta := store.OSINTReportMeta{
+		Partial:        report.Partial,
+		SourcesTotal:   report.SourcesTotal,
+		SourcesChecked: report.SourcesChecked,
+		SourcesFailed:  report.SourcesFailed,
+		CheckedAt:      report.CheckedAt,
+	}
+	if err := s.store.ReplaceOSINTReport(context.Background(), report.Domain, meta, items); err != nil {
 		logjson.Warn("osint evidence store write failed", map[string]any{
 			"service": "risk",
 			"domain":  report.Domain,

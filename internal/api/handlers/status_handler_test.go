@@ -3,8 +3,10 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"safe-zone/internal/cache"
 	"safe-zone/internal/config"
 	"safe-zone/internal/observability"
+	"safe-zone/internal/osint"
 	"safe-zone/internal/risk"
 )
 
@@ -194,6 +197,87 @@ func TestStatusHandlerReportsSignalSchemaMetrics(t *testing.T) {
 	} {
 		if _, ok := pipelineRaw[key]; !ok {
 			t.Errorf("decision_pipeline JSON is missing enrichment counter %q", key)
+		}
+	}
+}
+
+func TestStatusHandlerReportsOSINTShadowCounters(t *testing.T) {
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `<html><head><meta name="pubdate" content="2020-01-02"></head><body>osint-status-probe.test là website giả mạo, lừa đảo.</body></html>`)
+	}))
+	defer source.Close()
+	server, err := miniredis.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	riskService := risk.NewService(risk.Options{
+		AnalysisConfig:     config.DefaultAnalysisConfig(),
+		Redis:              cache.NewRedis(server.Addr(), "", 0),
+		DisableAdblockSync: true,
+		RedisTimeout:       2 * time.Second,
+		OSINT: osint.NewService(osint.Options{
+			Enabled:             true,
+			Timeout:             time.Second,
+			CacheTTL:            time.Hour,
+			Sources:             []string{source.URL},
+			TrustedDomains:      []string{strings.TrimPrefix(source.URL, "http://")},
+			AllowPrivateSources: true,
+		}),
+	})
+	t.Cleanup(func() {
+		_ = riskService.Close()
+		server.Close()
+	})
+	if _, err := riskService.OSINT().Lookup(context.Background(), "osint-status-probe.test", false); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := New(riskService, observability.NewRegistry(), Config{DeploymentTier: "test"})
+	req := httptest.NewRequest(http.MethodGet, "/v1/status", nil)
+	rec := httptest.NewRecorder()
+	handler.StatusHandler(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", rec.Code)
+	}
+	body := rec.Body.Bytes()
+	var payload statusResponse
+	if err := json.Unmarshal(body, &payload); err != nil {
+		t.Fatalf("decode status response: %v", err)
+	}
+	if payload.OSINT == nil {
+		t.Fatal("expected osint block in payload")
+	}
+	status := payload.OSINT
+	if status.LookupsTotal != 1 || status.EvidenceTotal != 1 || status.PublishedAtParsedTotal != 1 ||
+		status.PublishedAtMissingTotal != 0 || status.PublishedAtOlderThan30d != 1 ||
+		status.PublishedAtOlderThan90d != 1 || status.PublishedAtOlderThan365d != 1 ||
+		status.PartialReportsTotal != 0 || status.SourcesFailedTotal != 0 {
+		t.Fatalf("unexpected osint shadow counters: %+v", status)
+	}
+
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decode raw status response: %v", err)
+	}
+	osintRaw, ok := raw["osint"].(map[string]any)
+	if !ok {
+		t.Fatal("osint is not a JSON object")
+	}
+	for _, key := range []string{
+		"enabled",
+		"mode",
+		"lookups_total",
+		"partial_reports_total",
+		"sources_failed_total",
+		"evidence_total",
+		"published_at_parsed_total",
+		"published_at_missing_total",
+		"published_at_older_30d_total",
+		"published_at_older_90d_total",
+		"published_at_older_365d_total",
+	} {
+		if _, ok := osintRaw[key]; !ok {
+			t.Errorf("osint JSON is missing shadow counter %q", key)
 		}
 	}
 }
