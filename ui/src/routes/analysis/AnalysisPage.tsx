@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Activity,
   ShieldCheck,
@@ -142,21 +142,32 @@ export function AnalysisPage() {
     }, 5000);
   };
 
-  const fetchRecentAnalyses = async (signal?: AbortSignal) => {
-    try {
-      const data = await apiFetch<{ items?: AnalysisResult[] }>('/v1/analysis/recent', { signal });
-      setRecentAnalyses((data.items || []).slice(0, 10));
-    } catch (err) {
-      if (signal?.aborted) return;
-      console.error(err);
-    }
-  };
+  const fetchRecentAnalyses = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!canMutate) {
+        setRecentAnalyses([]);
+        return;
+      }
+      try {
+        const data = await apiFetch<{ items?: AnalysisResult[] }>('/v1/analysis/recent', { signal });
+        setRecentAnalyses((data.items || []).slice(0, 10));
+      } catch (err) {
+        if (signal?.aborted) return;
+        console.error(err);
+      }
+    },
+    [canMutate],
+  );
 
   useEffect(() => {
+    if (!canMutate) {
+      setRecentAnalyses([]);
+      return;
+    }
     const controller = new AbortController();
-    fetchRecentAnalyses(controller.signal);
+    void fetchRecentAnalyses(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [canMutate, fetchRecentAnalyses]);
 
   useLayoutEffect(() => {
     if (!reviewDomain) return;
@@ -362,35 +373,37 @@ export function AnalysisPage() {
               {isScanning ? <Loader2 className="animate-spin" size={20} /> : <Zap size={20} />}
               Analyze
             </button>
-            <button
-              type="button"
-              onClick={async () => {
-                if (!domain.trim() || isScanning) return;
-                setIsScanning(true);
-                setError('');
-                setResult(null);
-                try {
-                  const data = await apiFetch<AnalysisResult>(
-                    `/v1/analyze?domain=${encodeURIComponent(domain)}&include_evidence=1&force_osint=1`,
-                  );
-                  setResult(data);
-                  if (data.domain) {
-                    setRecentAnalyses((prev) => {
-                      const filtered = prev.filter((p) => p.domain !== data.domain);
-                      return [data, ...filtered].slice(0, 10);
-                    });
+            {canMutate ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!domain.trim() || isScanning) return;
+                  setIsScanning(true);
+                  setError('');
+                  setResult(null);
+                  try {
+                    const data = await apiFetch<AnalysisResult>(
+                      `/v1/analyze?domain=${encodeURIComponent(domain)}&include_evidence=1&force_osint=1`,
+                    );
+                    setResult(data);
+                    if (data.domain) {
+                      setRecentAnalyses((prev) => {
+                        const filtered = prev.filter((p) => p.domain !== data.domain);
+                        return [data, ...filtered].slice(0, 10);
+                      });
+                    }
+                  } catch (err: any) {
+                    setError(err.message || 'An error occurred during analysis');
+                  } finally {
+                    setIsScanning(false);
                   }
-                } catch (err: any) {
-                  setError(err.message || 'An error occurred during analysis');
-                } finally {
-                  setIsScanning(false);
-                }
-              }}
-              disabled={isScanning || !domain.trim()}
-              className="bg-slate-50/60 hover:bg-slate-50/90 hover:-translate-y-0.5 hover:scale-[1.02] border border-slate-200 text-slate-700 px-6 py-4 rounded-2xl font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 shadow-sm active:scale-90 active:translate-y-1 disabled:opacity-50 disabled:pointer-events-none"
-            >
-              OSINT
-            </button>
+                }}
+                disabled={isScanning || !domain.trim()}
+                className="bg-slate-50/60 hover:bg-slate-50/90 hover:-translate-y-0.5 hover:scale-[1.02] border border-slate-200 text-slate-700 px-6 py-4 rounded-2xl font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 shadow-sm active:scale-90 active:translate-y-1 disabled:opacity-50 disabled:pointer-events-none"
+              >
+                OSINT
+              </button>
+            ) : null}
           </form>
 
           <div className="mt-6 flex flex-wrap gap-2 items-center text-sm relative">
@@ -531,7 +544,7 @@ export function AnalysisPage() {
                             Score: {result.score}/100
                           </span>
                         </div>
-                        {lastEventId && (
+                        {canMutate && lastEventId && (
                           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                             <span className="text-slate-500 font-medium">URL quan sát có đúng không?</span>
                             <button
@@ -693,40 +706,42 @@ export function AnalysisPage() {
                       >
                         Block
                       </motion.button>
-                      <motion.button
-                        initial={{ opacity: 0, scale: 0.3 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.15 }}
-                        onClick={async () => {
-                          if (!result) return;
-                          rawAbortRef.current?.abort();
-                          const controller = new AbortController();
-                          rawAbortRef.current = controller;
-                          setShowRawData(true);
-                          setRawData(null);
-                          setRawLoading(true);
-                          try {
-                            setRawData(
-                              await apiFetch<RawInspection>(
-                                `/v1/analyze/raw?domain=${encodeURIComponent(result.domain)}`,
-                                { signal: controller.signal },
-                              ),
-                            );
-                          } catch (err) {
-                            if (!controller.signal.aborted) {
-                              console.error('Raw data fetch failed:', err);
+                      {canMutate ? (
+                        <motion.button
+                          initial={{ opacity: 0, scale: 0.3 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.15 }}
+                          onClick={async () => {
+                            if (!result) return;
+                            rawAbortRef.current?.abort();
+                            const controller = new AbortController();
+                            rawAbortRef.current = controller;
+                            setShowRawData(true);
+                            setRawData(null);
+                            setRawLoading(true);
+                            try {
+                              setRawData(
+                                await apiFetch<RawInspection>(
+                                  `/v1/analyze/raw?domain=${encodeURIComponent(result.domain)}`,
+                                  { signal: controller.signal },
+                                ),
+                              );
+                            } catch (err) {
+                              if (!controller.signal.aborted) {
+                                console.error('Raw data fetch failed:', err);
+                              }
+                            } finally {
+                              if (rawAbortRef.current === controller) {
+                                rawAbortRef.current = null;
+                                setRawLoading(false);
+                              }
                             }
-                          } finally {
-                            if (rawAbortRef.current === controller) {
-                              rawAbortRef.current = null;
-                              setRawLoading(false);
-                            }
-                          }
-                        }}
-                        className="bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150"
-                      >
-                        View Raw Data
-                      </motion.button>
+                          }}
+                          className="bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150"
+                        >
+                          View Raw Data
+                        </motion.button>
+                      ) : null}
                     </div>
                   </motion.div>
                 )}
@@ -734,67 +749,68 @@ export function AnalysisPage() {
             </div>
           </motion.section>
 
-          {/* Event Stream */}
-          <motion.aside
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
-            className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm flex flex-col h-[480px]"
-          >
-            <div className="flex justify-between items-start mb-6">
-              <div>
-                <div className="text-xs font-semibold tracking-wider uppercase text-slate-500 mb-1">
-                  Event Stream
+          {canMutate ? (
+            <motion.aside
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
+              className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm flex flex-col h-[480px]"
+            >
+              <div className="flex justify-between items-start mb-6">
+                <div>
+                  <div className="text-xs font-semibold tracking-wider uppercase text-slate-500 mb-1">
+                    Event Stream
+                  </div>
+                  <h2 className="text-xl font-bold text-slate-900">Recent activity</h2>
                 </div>
-                <h2 className="text-xl font-bold text-slate-900">Recent activity</h2>
+                <span className="text-xs font-medium px-2 py-1 bg-slate-100 text-slate-600 rounded-md border border-slate-200">
+                  {recentAnalyses.length}
+                </span>
               </div>
-              <span className="text-xs font-medium px-2 py-1 bg-slate-100 text-slate-600 rounded-md border border-slate-200">
-                {recentAnalyses.length}
-              </span>
-            </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto px-2 py-1 space-y-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              {recentAnalyses.map((item, i) => (
-                <div
-                  key={i}
-                  className={`bg-slate-50/70 border border-slate-100 rounded-2xl p-3 flex flex-col gap-2 cursor-pointer shadow-sm group hover:border-sky-200 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ${
-                    i % 2 === 0
-                      ? 'event-card-tilt-left hover:shadow-md'
-                      : 'event-card-tilt-right hover:shadow-md'
-                  }`}
-                  onClick={() => setQuickDomain(item.domain)}
-                >
-                  <div className="flex justify-between items-start gap-2">
-                    <span className="font-semibold text-slate-900 truncate pr-2 text-sm group-hover:text-sky-600 transition-colors min-w-0 flex-1">
-                      {item.domain}
-                    </span>
-                    <span className="text-xs text-slate-400 whitespace-nowrap shrink-0">
-                      {new Date(item.analyzed_at).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
+              <div className="flex-1 min-h-0 overflow-y-auto px-2 py-1 space-y-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                {recentAnalyses.map((item, i) => (
+                  <div
+                    key={i}
+                    className={`bg-slate-50/70 border border-slate-100 rounded-2xl p-3 flex flex-col gap-2 cursor-pointer shadow-sm group hover:border-sky-200 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ${
+                      i % 2 === 0
+                        ? 'event-card-tilt-left hover:shadow-md'
+                        : 'event-card-tilt-right hover:shadow-md'
+                    }`}
+                    onClick={() => setQuickDomain(item.domain)}
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <span className="font-semibold text-slate-900 truncate pr-2 text-sm group-hover:text-sky-600 transition-colors min-w-0 flex-1">
+                        {item.domain}
+                      </span>
+                      <span className="text-xs text-slate-400 whitespace-nowrap shrink-0">
+                        {new Date(item.analyzed_at).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                          item.verdict === 'MALICIOUS'
+                            ? 'bg-rose-100 text-rose-700'
+                            : item.verdict === 'SUSPICIOUS'
+                              ? 'bg-amber-100 text-amber-700'
+                              : item.verdict === 'INVALID'
+                                ? 'bg-slate-100 text-slate-600'
+                                : 'bg-teal-100 text-teal-700'
+                        }`}
+                      >
+                        {item.verdict}
+                      </span>
+                      <span className="text-xs font-medium text-slate-500">Score: {item.score}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                        item.verdict === 'MALICIOUS'
-                          ? 'bg-rose-100 text-rose-700'
-                          : item.verdict === 'SUSPICIOUS'
-                            ? 'bg-amber-100 text-amber-700'
-                            : item.verdict === 'INVALID'
-                              ? 'bg-slate-100 text-slate-600'
-                              : 'bg-teal-100 text-teal-700'
-                      }`}
-                    >
-                      {item.verdict}
-                    </span>
-                    <span className="text-xs font-medium text-slate-500">Score: {item.score}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </motion.aside>
+                ))}
+              </div>
+            </motion.aside>
+          ) : null}
         </div>
       </motion.div>
 

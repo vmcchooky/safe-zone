@@ -6,6 +6,11 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Guest dashboard sessions can open only the link-lookup Analysis page.
+  Telemetry, endpoints, overrides, reports, system, and settings redirect to
+  analysis. Guest cookies cannot force OSINT, fetch raw inspection, or read
+  operator APIs; those requests return 403.
+
 - OSINT partial-source label + publication-date shadow prototype (Wave 7C) —
   no verdict or scoring change: `Report` now carries `partial`, `sources_total`
   and `sources_failed` (partial = at least one configured source failed or was

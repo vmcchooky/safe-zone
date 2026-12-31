@@ -101,7 +101,7 @@ func seedTelemetry(t *testing.T, ts *handlerTestServer) {
 // A non-admin caller must not be able to enumerate which clients resolved
 // through this server. Every recent row is written from the anonymous
 // /v1/analyze path, so client_ip and client_id are client PII.
-func TestTelemetryRecentRedactsClientIdentityForGuest(t *testing.T) {
+func TestTelemetryRecentRequiresAdmin(t *testing.T) {
 	ts := newHandlerTestServer(t)
 	seedTelemetry(t, ts)
 	waitForTelemetryEntries(t, ts.Store, 1)
@@ -118,26 +118,24 @@ func TestTelemetryRecentRedactsClientIdentityForGuest(t *testing.T) {
 	}
 
 	guestCookie := enableGuestAccount(t, ts)
-	guest := fetchTelemetryRecent(t, ts, func(r *http.Request) { r.AddCookie(guestCookie) })
-	if len(guest.Items) == 0 {
-		t.Fatal("expected the guest to still see the telemetry row")
+	req, err := http.NewRequest(http.MethodGet, ts.Server.URL+"/v1/telemetry/recent", nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if guest.Items[0].ClientIP != "" || guest.Items[0].ClientID != "" {
-		t.Fatalf("guest must not receive client identity, got ip=%q id=%q", guest.Items[0].ClientIP, guest.Items[0].ClientID)
+	req.AddCookie(guestCookie)
+	resp, err := ts.Client.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// The useful analysis fields must survive redaction: the guest keeps
-	// dashboard visibility, only the identifiers are stripped.
-	if guest.Items[0].Domain != "seed-phish.example" || guest.Items[0].Verdict != "BLOCKED" || guest.Items[0].Source != "dns" {
-		t.Fatalf("guest lost non-identifying fields: %+v", guest.Items[0])
-	}
-	if !guest.Redacted {
-		t.Fatal("guest response must be marked redacted so the UI can explain the gap")
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("guest telemetry recent = %d, want 403", resp.StatusCode)
 	}
 }
 
 // The redacted fields are omitempty, so they must be absent from the payload
 // rather than present and empty.
-func TestTelemetryRecentOmitsIdentityKeysForGuest(t *testing.T) {
+func TestTelemetryRecentGuestDenied(t *testing.T) {
 	ts := newHandlerTestServer(t)
 	seedTelemetry(t, ts)
 	waitForTelemetryEntries(t, ts.Store, 1)
@@ -153,26 +151,12 @@ func TestTelemetryRecentOmitsIdentityKeysForGuest(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-
-	var raw struct {
-		Items []map[string]any `json:"items"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatal(err)
-	}
-	if len(raw.Items) == 0 {
-		t.Fatal("expected a seeded row")
-	}
-	for _, key := range []string{"client_ip", "client_id"} {
-		if _, present := raw.Items[0][key]; present {
-			t.Fatalf("guest payload must omit %q entirely, got %#v", key, raw.Items[0][key])
-		}
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("guest telemetry recent = %d, want 403", resp.StatusCode)
 	}
 }
 
-// Aggregate stats stay available to guests: they carry no per-client
-// identifiers and power the dashboard charts.
-func TestTelemetryStatsRemainAvailableToGuest(t *testing.T) {
+func TestTelemetryStatsRequiresAdmin(t *testing.T) {
 	ts := newHandlerTestServer(t)
 	seedTelemetry(t, ts)
 	guestCookie := enableGuestAccount(t, ts)
@@ -187,8 +171,8 @@ func TestTelemetryStatsRemainAvailableToGuest(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("guest telemetry stats = %d, want 200", resp.StatusCode)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("guest telemetry stats = %d, want 403", resp.StatusCode)
 	}
 }
 
@@ -250,33 +234,22 @@ func TestRedactTelemetryIdentitiesKeysOnAdminRole(t *testing.T) {
 // for a non-admin caller even when the page is empty. Reporting "did we change
 // a row" made it false exactly when a client could not otherwise tell whether
 // it had been filtered.
-func TestRedactedFlagReportsPolicyNotRowChanges(t *testing.T) {
+func TestTelemetryRecentGuestDeniedEvenWhenEmpty(t *testing.T) {
 	ts := newHandlerTestServer(t)
 	guestCookie := enableGuestAccount(t, ts)
 
 	// No telemetry rows at all, so nothing could have been modified.
-	empty := fetchTelemetryRecent(t, ts, func(r *http.Request) { r.AddCookie(guestCookie) })
-	if len(empty.Items) != 0 {
-		t.Fatalf("expected an empty page, got %d rows", len(empty.Items))
+	req, err := http.NewRequest(http.MethodGet, ts.Server.URL+"/v1/telemetry/recent", nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !empty.Redacted {
-		t.Fatal("an empty guest page must still report redacted=true: the policy applied")
+	req.AddCookie(guestCookie)
+	resp, err := ts.Client.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	// Seed, then confirm the flag is unchanged and the row is still stripped.
-	// RecordAnalysis only enqueues to the background telemetry writer, so the
-	// row is not guaranteed visible on the immediate next fetch -- poll until
-	// it flushes instead of asserting on a race with the writer goroutine.
-	seedTelemetry(t, ts)
-	waitForTelemetryEntries(t, ts.Store, 1)
-	after := fetchTelemetryRecent(t, ts, func(r *http.Request) { r.AddCookie(guestCookie) })
-	if len(after.Items) == 0 {
-		t.Fatal("expected the seeded row")
-	}
-	if !after.Redacted {
-		t.Fatal("redacted must stay true for a guest with rows present")
-	}
-	if after.Items[0].ClientIP != "" {
-		t.Fatalf("guest still received client_ip %q", after.Items[0].ClientIP)
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("guest telemetry recent = %d, want 403", resp.StatusCode)
 	}
 }

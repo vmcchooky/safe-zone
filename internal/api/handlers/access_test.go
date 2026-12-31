@@ -57,9 +57,17 @@ func newGuestAuthTestServer(t *testing.T) (*Handler, *store.DB, *httptest.Server
 	mux.HandleFunc("/v1/auth/session", handler.RequireAuthFunc(handler.AuthSessionHandler))
 	mux.HandleFunc("/v1/settings/guest-access", handler.RequireAdminFunc(handler.GuestAccessHandler))
 	mux.HandleFunc("/v1/settings/bundle", handler.RequireAdminFunc(handler.SettingsBundleHandler))
-	mux.HandleFunc("/v1/overrides", handler.RequireAdminForMutationFunc(handler.OverridesHandler))
+	mux.HandleFunc("/v1/overrides", handler.RequireAdminFunc(handler.OverridesHandler))
 	mux.HandleFunc("/v1/settings", handler.RequireAdminFunc(handler.SettingsHandler))
-	mux.HandleFunc("/v1/status", handler.StatusHandler)
+	mux.HandleFunc("/v1/status", handler.RequireAdminFunc(handler.StatusHandler))
+	mux.HandleFunc("/v1/analyze", handler.AttachAuthIdentityFunc(handler.AnalyzeHandler))
+	mux.HandleFunc("/v1/analyze/raw", handler.RequireAdminFunc(handler.RawDataHandler))
+	mux.HandleFunc("/v1/osint/evidence", handler.RequireAdminFunc(handler.OsintEvidenceHandler))
+	mux.HandleFunc("/v1/url-ml/feedback", handler.RequireAdminFunc(handler.URLMLFeedbackHandler))
+	mux.HandleFunc("/v1/telemetry/stats", handler.RequireAdminFunc(handler.TelemetryStatsHandler))
+	mux.HandleFunc("/v1/agent/status", handler.RequireAdminFunc(handler.AgentStatusHandler(nil)))
+	mux.HandleFunc("/v1/telemetry/recent", handler.RequireAdminFunc(handler.TelemetryRecentHandler))
+	mux.HandleFunc("/v1/groups", handler.RequireAdminFunc(handler.GroupsHandler))
 
 	testServer := httptest.NewServer(mux)
 	t.Cleanup(testServer.Close)
@@ -162,9 +170,41 @@ func TestGuestAccessLifecycleAndPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = listResp.Body.Close() }()
-	if listResp.StatusCode != http.StatusOK {
+	if listResp.StatusCode != http.StatusForbidden {
 		body, _ := io.ReadAll(listResp.Body)
-		t.Fatalf("expected guest read-only overrides access 200, got %d: %s", listResp.StatusCode, body)
+		t.Fatalf("expected guest overrides access 403, got %d: %s", listResp.StatusCode, body)
+	}
+
+	analyzeReq, err := http.NewRequest(http.MethodGet, testServer.URL+"/v1/analyze?domain=example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	analyzeReq.AddCookie(sessionCookie)
+	analyzeResp, err := client.Do(analyzeReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = analyzeResp.Body.Close() }()
+	if analyzeResp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(analyzeResp.Body)
+		t.Fatalf("expected guest analyze 200, got %d: %s", analyzeResp.StatusCode, body)
+	}
+
+	for _, path := range []string{"/v1/telemetry/recent", "/v1/telemetry/stats", "/v1/groups", "/v1/status", "/v1/analyze/raw?domain=example.com", "/v1/osint/evidence?domain=example.com", "/v1/agent/status"} {
+		req, err := http.NewRequest(http.MethodGet, testServer.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.AddCookie(sessionCookie)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("expected guest %s 403, got %d: %s", path, resp.StatusCode, body)
+		}
 	}
 
 	mutateReq, err := http.NewRequest(http.MethodPost, testServer.URL+"/v1/overrides", strings.NewReader(`{"domain":"guest-block.test","action":"block"}`))

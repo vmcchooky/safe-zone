@@ -160,7 +160,7 @@ func canonicalRequestHost(value string) string {
 // AttachAuthIdentityFunc annotates the request with the caller identity
 // when valid credentials are present, but never rejects. It exists for
 // endpoints that stay public while gating specific capabilities on
-// authenticated callers (e.g. force_osint on /v1/analyze, which triggers
+// admin callers (e.g. force_osint on /v1/analyze, which triggers
 // outbound OSINT fetches). Side-effect free: unlike RequireAuthFunc it
 // never clears cookies and never writes error responses.
 func (h *Handler) AttachAuthIdentityFunc(next http.HandlerFunc) http.HandlerFunc {

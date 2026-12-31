@@ -208,7 +208,7 @@ func TestAgentProposalsAuthorizationMatrix(t *testing.T) {
 			ts.addAdminBearer(req)
 		}
 		rec := httptest.NewRecorder()
-		ts.Handler.RequireAdminForMutationFunc(ts.Handler.AgentProposalsHandler)(rec, req)
+		ts.Handler.RequireAdminFunc(ts.Handler.AgentProposalsHandler)(rec, req)
 		return rec
 	}
 
@@ -221,12 +221,12 @@ func TestAgentProposalsAuthorizationMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	unauthRec := httptest.NewRecorder()
-	ts.Handler.RequireAdminForMutationFunc(ts.Handler.AgentProposalsHandler)(unauthRec, unauthGet)
+	ts.Handler.RequireAdminFunc(ts.Handler.AgentProposalsHandler)(unauthRec, unauthGet)
 	if unauthRec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated GET = %d, want 401", unauthRec.Code)
 	}
 
-	// Read-only sessions may list but not decide. Guest access is enabled
+	// Guest sessions may not list or decide proposals. Guest access is enabled
 	// through the settings endpoint and the session comes from the login
 	// flow, mirroring the access lifecycle test.
 	enableReq, err := http.NewRequest(http.MethodPost, ts.Server.URL+"/v1/settings/guest-access",
@@ -270,9 +270,9 @@ func TestAgentProposalsAuthorizationMatrix(t *testing.T) {
 	}
 	guestGet.AddCookie(guestCookie)
 	guestRec := httptest.NewRecorder()
-	ts.Handler.RequireAdminForMutationFunc(ts.Handler.AgentProposalsHandler)(guestRec, guestGet)
-	if guestRec.Code != http.StatusOK {
-		t.Fatalf("guest GET = %d, want 200 (reads are auth-only)", guestRec.Code)
+	ts.Handler.RequireAdminFunc(ts.Handler.AgentProposalsHandler)(guestRec, guestGet)
+	if guestRec.Code != http.StatusForbidden {
+		t.Fatalf("guest GET = %d, want 403", guestRec.Code)
 	}
 
 	guestPost, err := http.NewRequest(http.MethodPost, ts.Server.URL+"/v1/agent/proposals",
@@ -283,7 +283,7 @@ func TestAgentProposalsAuthorizationMatrix(t *testing.T) {
 	guestPost.AddCookie(guestCookie)
 	guestPost.Header.Set("Origin", ts.Server.URL)
 	guestPostRec := httptest.NewRecorder()
-	ts.Handler.RequireAdminForMutationFunc(ts.Handler.AgentProposalsHandler)(guestPostRec, guestPost)
+	ts.Handler.RequireAdminFunc(ts.Handler.AgentProposalsHandler)(guestPostRec, guestPost)
 	if guestPostRec.Code != http.StatusForbidden {
 		t.Fatalf("guest POST = %d, want 403", guestPostRec.Code)
 	}
@@ -304,7 +304,7 @@ func TestAgentProposalsAuthorizationMatrix(t *testing.T) {
 	}
 	ts.addAdminBearer(putReq)
 	putRec := httptest.NewRecorder()
-	ts.Handler.RequireAdminForMutationFunc(ts.Handler.AgentProposalsHandler)(putRec, putReq)
+	ts.Handler.RequireAdminFunc(ts.Handler.AgentProposalsHandler)(putRec, putReq)
 	if putRec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("PUT = %d, want 405", putRec.Code)
 	}

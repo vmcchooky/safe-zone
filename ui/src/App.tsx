@@ -195,14 +195,26 @@ function ProtectedRoutes() {
       <Routes>
         <Route path="/" element={<Navigate to="/analysis" replace />} />
         <Route path="/analysis" element={<AnalysisPage />} />
-        <Route path="/telemetry" element={<TelemetryPage />} />
-        <Route path="/endpoints" element={<EndpointsPage />} />
-        <Route path="/overrides" element={<OverridesPage />} />
+        <Route
+          path="/telemetry"
+          element={session?.can_mutate ? <TelemetryPage /> : <Navigate to="/analysis" replace />}
+        />
+        <Route
+          path="/endpoints"
+          element={session?.can_mutate ? <EndpointsPage /> : <Navigate to="/analysis" replace />}
+        />
+        <Route
+          path="/overrides"
+          element={session?.can_mutate ? <OverridesPage /> : <Navigate to="/analysis" replace />}
+        />
         <Route
           path="/reports"
           element={session?.can_mutate ? <UserReportsPage /> : <Navigate to="/analysis" replace />}
         />
-        <Route path="/system" element={<SystemPage />} />
+        <Route
+          path="/system"
+          element={session?.can_mutate ? <SystemPage /> : <Navigate to="/analysis" replace />}
+        />
         <Route
           path="/settings"
           element={session?.can_view_settings ? <SettingsPage /> : <Navigate to="/analysis" replace />}

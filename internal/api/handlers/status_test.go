@@ -138,7 +138,12 @@ func TestStatusEndpointHTTP(t *testing.T) {
 func TestMetricsEndpointRequiresAuth(t *testing.T) {
 	ts := newHandlerTestServer(t)
 
-	warmResp, err := ts.Client.Get(ts.Server.URL + "/v1/status")
+	warmReq, err := http.NewRequest(http.MethodGet, ts.Server.URL+"/v1/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.addAdminBearer(warmReq)
+	warmResp, err := ts.Client.Do(warmReq)
 	if err != nil {
 		t.Fatal(err)
 	}

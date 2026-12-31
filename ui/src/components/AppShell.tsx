@@ -223,53 +223,55 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
                 <Shield size={20} />
                 <span className="dock-label">Analysis</span>
               </NavLink>
-              <NavLink
-                to="/telemetry"
-                className={({ isActive }) => (isActive ? 'active' : '')}
-                onPointerEnter={() => void preloadTelemetryRoute()}
-                onFocus={() => void preloadTelemetryRoute()}
-              >
-                <RadioTower size={20} />
-                <span className="dock-label">Telemetry</span>
-              </NavLink>
-              <NavLink
-                to="/endpoints"
-                className={({ isActive }) => (isActive ? 'active' : '')}
-                onPointerEnter={() => void preloadEndpointsRoute()}
-                onFocus={() => void preloadEndpointsRoute()}
-              >
-                <MonitorSmartphone size={20} />
-                <span className="dock-label">Endpoints</span>
-              </NavLink>
-              <NavLink
-                to="/overrides"
-                className={({ isActive }) => (isActive ? 'active' : '')}
-                onPointerEnter={() => void preloadOverridesRoute()}
-                onFocus={() => void preloadOverridesRoute()}
-              >
-                <ShieldAlert size={20} />
-                <span className="dock-label">Overrides</span>
-              </NavLink>
               {session.can_mutate ? (
-                <NavLink
-                  to="/reports"
-                  className={({ isActive }) => (isActive ? 'active' : '')}
-                  onPointerEnter={() => void preloadUserReportsRoute()}
-                  onFocus={() => void preloadUserReportsRoute()}
-                >
-                  <Flag size={20} />
-                  <span className="dock-label">Reports</span>
-                </NavLink>
+                <>
+                  <NavLink
+                    to="/telemetry"
+                    className={({ isActive }) => (isActive ? 'active' : '')}
+                    onPointerEnter={() => void preloadTelemetryRoute()}
+                    onFocus={() => void preloadTelemetryRoute()}
+                  >
+                    <RadioTower size={20} />
+                    <span className="dock-label">Telemetry</span>
+                  </NavLink>
+                  <NavLink
+                    to="/endpoints"
+                    className={({ isActive }) => (isActive ? 'active' : '')}
+                    onPointerEnter={() => void preloadEndpointsRoute()}
+                    onFocus={() => void preloadEndpointsRoute()}
+                  >
+                    <MonitorSmartphone size={20} />
+                    <span className="dock-label">Endpoints</span>
+                  </NavLink>
+                  <NavLink
+                    to="/overrides"
+                    className={({ isActive }) => (isActive ? 'active' : '')}
+                    onPointerEnter={() => void preloadOverridesRoute()}
+                    onFocus={() => void preloadOverridesRoute()}
+                  >
+                    <ShieldAlert size={20} />
+                    <span className="dock-label">Overrides</span>
+                  </NavLink>
+                  <NavLink
+                    to="/reports"
+                    className={({ isActive }) => (isActive ? 'active' : '')}
+                    onPointerEnter={() => void preloadUserReportsRoute()}
+                    onFocus={() => void preloadUserReportsRoute()}
+                  >
+                    <Flag size={20} />
+                    <span className="dock-label">Reports</span>
+                  </NavLink>
+                  <NavLink
+                    to="/system"
+                    className={({ isActive }) => (isActive ? 'active' : '')}
+                    onPointerEnter={() => void preloadSystemRoute()}
+                    onFocus={() => void preloadSystemRoute()}
+                  >
+                    <HardDrive size={20} />
+                    <span className="dock-label">System</span>
+                  </NavLink>
+                </>
               ) : null}
-              <NavLink
-                to="/system"
-                className={({ isActive }) => (isActive ? 'active' : '')}
-                onPointerEnter={() => void preloadSystemRoute()}
-                onFocus={() => void preloadSystemRoute()}
-              >
-                <HardDrive size={20} />
-                <span className="dock-label">System</span>
-              </NavLink>
               {session.can_view_settings ? (
                 <NavLink
                   to="/settings"

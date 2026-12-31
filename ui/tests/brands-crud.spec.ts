@@ -201,10 +201,7 @@ test.describe('brands card', () => {
     });
 
     await page.goto('/app/overrides');
-    const card = page.getByTestId('brands-card');
-    await expect(card.getByPlaceholder('Brand name (e.g., vietcombank)')).toBeDisabled();
-    const del = card.getByRole('button', { name: 'Delete the brand rule for vietcombank' });
-    await expect(del).toBeDisabled();
-    await expect(del).toHaveAttribute('title', /read-only/i);
+    await expect(page).toHaveURL(/\/app\/analysis$/);
+    await expect(page.getByRole('heading', { name: 'Domain Inspection' })).toBeVisible();
   });
 });

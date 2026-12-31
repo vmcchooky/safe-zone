@@ -169,10 +169,10 @@ func (h *Handler) RawDataHandler(w http.ResponseWriter, r *http.Request) {
 	httputil.WriteJSON(w, http.StatusOK, result)
 }
 
-// forceOSINTForRequest honors force_osint=1 only for authenticated
-// callers (identity attached by AttachAuthIdentityFunc). Forced OSINT
-// triggers outbound fetches that bypass the ShouldLookup gate, so
-// anonymous clients must not be able to demand it.
+// forceOSINTForRequest honors force_osint=1 only for admin callers
+// (identity attached by AttachAuthIdentityFunc). Forced OSINT triggers
+// outbound fetches that bypass the ShouldLookup gate, so anonymous and
+// guest clients must not be able to demand it.
 func forceOSINTForRequest(r *http.Request) bool {
 	return forceOSINTForQuery(r, r.URL.Query())
 }
@@ -181,6 +181,6 @@ func forceOSINTForQuery(r *http.Request, query url.Values) bool {
 	if query.Get("force_osint") != "1" {
 		return false
 	}
-	_, ok := authIdentityFromRequest(r)
-	return ok
+	identity, ok := authIdentityFromRequest(r)
+	return ok && identity.isAdmin()
 }
