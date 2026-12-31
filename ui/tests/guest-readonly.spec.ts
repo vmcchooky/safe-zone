@@ -28,7 +28,9 @@ test('a guest session can only use the link lookup page', async ({ page, request
 
   await page.goto('/app/analysis');
   await expect(page.getByRole('heading', { name: 'Domain Inspection' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Workspace routes' }).getByRole('link', { name: 'Analysis' })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Workspace routes' }).getByRole('link', { name: 'Analysis' }),
+  ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Telemetry' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Endpoints' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Overrides' })).toHaveCount(0);
@@ -44,7 +46,14 @@ test('a guest session can only use the link lookup page', async ({ page, request
   await expect(page.getByRole('button', { name: 'OSINT', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'View Raw Data' })).toHaveCount(0);
 
-  for (const path of ['/app/overrides', '/app/system', '/app/endpoints', '/app/telemetry', '/app/reports', '/app/settings']) {
+  for (const path of [
+    '/app/overrides',
+    '/app/system',
+    '/app/endpoints',
+    '/app/telemetry',
+    '/app/reports',
+    '/app/settings',
+  ]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/app\/analysis$/);
     await expect(page.getByRole('heading', { name: 'Domain Inspection' })).toBeVisible();

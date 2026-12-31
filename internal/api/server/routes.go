@@ -72,7 +72,7 @@ func apiRoutes() []RouteSpec {
 
 		// Analysis & OSINT. /v1/analyze stays public, but AttachAuthIdentity
 		// annotates authed callers so AnalyzeHandler can gate force_osint
-		// (outbound OSINT) on authentication instead of any anonymous client.
+		// (outbound OSINT) on admin identity instead of any anonymous or guest client.
 		{Path: "/v1/analyze", Methods: []string{"GET", "POST"}, Auth: AuthAttachIdentity},
 		{Path: "/v1/url-ml/feedback", Methods: []string{"POST"}, Auth: AuthAdmin},
 		{Path: "/v1/analyze/raw", Methods: []string{"GET"}, Auth: AuthAdmin},
