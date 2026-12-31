@@ -31,6 +31,10 @@ PR merges to `main`, oldest batch first.
   mutate the active generation in place through the resolved pointer, never a
   retired generation. Match reads resolve the pointer and score candidates in
   one Redis script. Verdicts, scoring, and admission are unchanged.
+- Feed sync now records a SHA-256 checksum of each source body and a
+  shadow-only replace drop-floor flag when the next valid set falls below
+  half of the current live members. Replace still publishes; admission and
+  verdicts are unchanged. Filter admission remains NO-GO (ADR 0008).
 
 - Mobile UI polish — compact phone header, safe-area padding, touch dock that
   stays visible on touch devices, 16px inputs to avoid iOS zoom, responsive

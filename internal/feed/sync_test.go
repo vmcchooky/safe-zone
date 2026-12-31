@@ -772,3 +772,89 @@ func collectParsed(t *testing.T, reader io.Reader) ([]string, ParseStats) {
 	}
 	return domains, stats
 }
+
+func TestReplaceDropFloorIsShadowOnly(t *testing.T) {
+	server, err := miniredis.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Close)
+	redisCache := cache.NewRedis(server.Addr(), "", 0)
+	t.Cleanup(func() { _ = redisCache.Close() })
+	ctx := context.Background()
+	live := float64(time.Now().Add(time.Hour).Unix())
+	for _, member := range []string{"a.test", "b.test", "c.test", "d.test"} {
+		if _, err := redisCache.ZAdd(ctx, DefaultThreatFeedKey, redis.Z{Score: live, Member: member}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "feed.txt")
+	if err := os.WriteFile(path, []byte("only.test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := Sync(ctx, SyncOptions{
+		Source:    path,
+		FileRoot:  dir,
+		RedisAddr: server.Addr(),
+		Key:       DefaultThreatFeedKey,
+		Replace:   true,
+		Timeout:   time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.DropFloor {
+		t.Fatalf("expected shadow drop-floor flag, report=%+v", report)
+	}
+	if _, err := redisCache.ZScore(ctx, mustActiveFeedKey(t, redisCache), "only.test"); err != nil {
+		t.Fatalf("shadow drop floor must not refuse replace: %v", err)
+	}
+}
+
+func TestSyncRecordsSourceChecksum(t *testing.T) {
+	server, err := miniredis.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Close)
+	redisCache := cache.NewRedis(server.Addr(), "", 0)
+	t.Cleanup(func() { _ = redisCache.Close() })
+	ctx := context.Background()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "feed.txt")
+	if err := os.WriteFile(path, []byte("one.test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first, err := Sync(ctx, SyncOptions{
+		Source:    path,
+		FileRoot:  dir,
+		RedisAddr: server.Addr(),
+		Key:       DefaultThreatFeedKey,
+		Timeout:   time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Checksum == "" {
+		t.Fatal("expected source checksum")
+	}
+	if err := os.WriteFile(path, []byte("two.test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	second, err := Sync(ctx, SyncOptions{
+		Source:    path,
+		FileRoot:  dir,
+		RedisAddr: server.Addr(),
+		Key:       DefaultThreatFeedKey,
+		Timeout:   time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Checksum == "" || second.Checksum == first.Checksum || !second.ChecksumChanged {
+		t.Fatalf("checksum change not recorded: first=%q second=%q changed=%v", first.Checksum, second.Checksum, second.ChecksumChanged)
+	}
+}

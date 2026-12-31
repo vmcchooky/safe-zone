@@ -165,6 +165,11 @@ feed-sync --rollback --redis-addr "$SAFE_ZONE_REDIS_ADDR"
 `--rollback` refuses `--dry-run`, `--replace`, and `--source`. It logs
 generation ids only.
 
+Replace sync records `drop_floor` when the next valid count is below half of
+the current live members. That flag is shadow-only: the new generation still
+publishes. Each source status also stores a SHA-256 `checksum` of the fetched
+body and `checksum_changed` versus the previous successful sync.
+
 ## Follow-up
 
 - Keep sources additive unless a feed is known compromised.
