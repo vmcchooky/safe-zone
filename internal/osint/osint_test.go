@@ -234,6 +234,27 @@ func TestOfficialGovDomainDoesNotNeedKeywordLookup(t *testing.T) {
 	}
 }
 
+func TestSensitiveTermMatchesVietnameseIDN(t *testing.T) {
+	result := analysis.Result{Domain: "ngan-hang.example", Verdict: analysis.VerdictSafe, Score: 10}
+	encoded, err := idna.ToASCII("ngân-hàng.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ShouldLookup(encoded, result) {
+		t.Fatalf("Vietnamese banking IDN %s must trigger OSINT lookup", encoded)
+	}
+}
+
+func TestCloneValidatedTransportClearsAmbientProxy(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://127.0.0.1:9")
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+	t.Setenv("SAFE_ZONE_OUTBOUND_PROXY", "false")
+	transport := cloneValidatedTransport(http.DefaultTransport, "trusted.example", "https")
+	if transport.Proxy != nil {
+		t.Fatal("OSINT transport must ignore ambient HTTP_PROXY unless outbound proxy is opted in")
+	}
+}
+
 func TestSensitiveTermMatchesDecodedIDN(t *testing.T) {
 	result := analysis.Result{Domain: "xn--bank-example", Verdict: analysis.VerdictSafe, Score: 10}
 	encoded, err := idna.ToASCII("bank-пример.com")

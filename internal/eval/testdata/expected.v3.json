@@ -831,12 +831,13 @@
       ]
     },
     "pb-23": {
-      "verdict": "SAFE",
-      "score": 25,
+      "verdict": "SUSPICIOUS",
+      "score": 40,
       "policy": "allow",
       "decision": "",
       "reasons": [
-        "phishing keyword pattern"
+        "phishing keyword pattern",
+        "phishing keyword on high-risk TLD"
       ]
     },
     "pb-24": {

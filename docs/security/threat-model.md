@@ -207,10 +207,10 @@ protected too, or it is the cheapest thing for the eviction sweep to take.
 `SAFE_ZONE_TRUSTED_PROXIES` is a trust boundary and is sized deliberately:
 
 - Default (binary): loopback only.
-- Compose: loopback plus `172.16.0.0/12`, which contains every default
-  Docker address pool. `10/8` and `192.168/16` are deliberately **not** listed:
-  they are not used by default, and listing them let any host in those ranges
-  choose its own rate-limit key.
+- Compose: loopback plus the Compose network, defaulting to `172.18.0.0/16`.
+  The previous `172.16.0.0/12` covered every default Docker address pool, so
+  any container in that `/12` could forge `X-Forwarded-For`. Override
+  `SAFE_ZONE_TRUSTED_PROXIES` when the Compose subnet differs.
 - A malformed entry fails closed to loopback with a warning. A prefix at or
   wider than a `/8` (IPv4) or `/16` (IPv6) is accepted but warned about,
   because it effectively disables the filtering.

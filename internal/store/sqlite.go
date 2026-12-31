@@ -1068,6 +1068,18 @@ func (d *DB) SetWhoisCache(ctx context.Context, domain string, entry WhoisCacheE
 	return nil
 }
 
+// ClearWhoisCache deletes every cached WHOIS row. Operator cache flush uses
+// this so a stale registration age cannot survive a Redis analysis flush.
+func (d *DB) ClearWhoisCache(ctx context.Context) error {
+	if !d.Enabled() {
+		return nil
+	}
+	if _, err := d.db.ExecContext(ctx, `DELETE FROM whois_cache`); err != nil {
+		return fmt.Errorf("clear whois cache: %w", err)
+	}
+	return nil
+}
+
 // DatabaseStats holds SQLite database storage usage metrics.
 type DatabaseStats struct {
 	FileSizeMB float64 `json:"file_size_mb"`

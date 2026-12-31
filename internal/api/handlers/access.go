@@ -24,6 +24,7 @@ var errGuestAccessRevoked = errors.New("guest access disabled or deleted")
 type guestAccessConfig struct {
 	Enabled      bool   `json:"enabled"`
 	PasswordHash string `json:"password_hash,omitempty"`
+	Epoch        int    `json:"epoch,omitempty"`
 }
 
 func (cfg guestAccessConfig) Exists() bool {
@@ -101,6 +102,9 @@ func (h *Handler) ensureGuestSessionActive(ctx context.Context, claims auth.Sess
 	if !cfg.Exists() || !cfg.Enabled {
 		return errGuestAccessRevoked
 	}
+	if claims.GuestEpoch != cfg.Epoch {
+		return errGuestAccessRevoked
+	}
 	return nil
 }
 
@@ -167,6 +171,7 @@ func (h *Handler) GuestAccessHandler(w http.ResponseWriter, r *http.Request) {
 		cfg := guestAccessConfig{
 			Enabled:      enabled,
 			PasswordHash: hash,
+			Epoch:        1,
 		}
 		if err := h.saveGuestAccessConfig(r.Context(), cfg); err != nil {
 			httputil.WriteStoreError(w, r, err, "failed to save the guest account")
@@ -208,6 +213,7 @@ func (h *Handler) GuestAccessHandler(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			cfg.PasswordHash = hash
+			cfg.Epoch++
 		}
 
 		if err := h.saveGuestAccessConfig(r.Context(), cfg); err != nil {
