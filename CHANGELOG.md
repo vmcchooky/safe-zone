@@ -6,6 +6,8 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Background OSINT audit now uses each candidate's stored verdict and score.
+  Suspicious domains without a sensitive keyword are no longer skipped.
 - Gaming category matching now uses whole DNS tokens, so substrings such as
   `notgamingrelated.com` are no longer classified as gaming and blocked by
   category policy.

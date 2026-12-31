@@ -119,7 +119,11 @@ func (t *OSINTTask) Run(ctx context.Context) error {
 			return ctx.Err()
 		default:
 		}
-		if !osint.ShouldLookup(candidate.Domain, analysis.Result{Domain: candidate.Domain}) {
+		if !osint.ShouldLookup(candidate.Domain, analysis.Result{
+			Domain:  candidate.Domain,
+			Verdict: analysis.Verdict(candidate.Verdict),
+			Score:   candidate.Score,
+		}) {
 			skipped++
 			continue
 		}
