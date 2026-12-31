@@ -80,7 +80,7 @@ func New(riskService *risk.Service, metrics *observability.Registry, upstreams *
 	if cfg.BlockStrategy == "" {
 		cfg.BlockStrategy = BlockStrategySinkhole
 	}
-	return &Resolver{
+	resolver := &Resolver{
 		Risk:       riskService,
 		Metrics:    metrics,
 		Upstreams:  upstreams,
@@ -88,6 +88,15 @@ func New(riskService *risk.Service, metrics *observability.Registry, upstreams *
 		DotLimiter: dotLimiter,
 		Cache:      NewResponseCache(cfg.DNSCacheEntries),
 	}
+	resolver.syncCacheGeneration()
+	return resolver
+}
+
+func (r *Resolver) syncCacheGeneration() {
+	if r == nil || r.Cache == nil || r.Upstreams == nil {
+		return
+	}
+	r.Cache.SetGeneration(r.Upstreams.Generation())
 }
 
 // ResolveQuery thực thi pipeline xử lý truy vấn dùng chung cho mọi transport:
@@ -271,6 +280,7 @@ func (r *Resolver) lookupCache(ctx context.Context, query *dns.Msg, domain strin
 	if r.Cache == nil {
 		return nil, false
 	}
+	r.syncCacheGeneration()
 	response, cacheable, ok, refreshClaimed := r.Cache.LookupWithRefreshClaim(query)
 	launched := false
 	defer func() {
@@ -356,6 +366,7 @@ func (r *Resolver) maybeRefreshAhead(query *dns.Msg, refreshClaimed bool) {
 // The stale message is revalidated against the query exactly like a fresh
 // hit, so a mismatched entry is never forwarded.
 func (r *Resolver) lookupStale(query *dns.Msg, domain string) *dns.Msg {
+	r.syncCacheGeneration()
 	stale := r.Cache.GetStale(query)
 	if stale == nil {
 		return nil
@@ -413,6 +424,7 @@ func (r *Resolver) storeCacheClamped(query, response *dns.Msg) (*dns.Msg, bool) 
 	if r.Cache == nil {
 		return nil, false
 	}
+	r.syncCacheGeneration()
 	clamped, stored, evicted := r.Cache.PutClamped(query, response)
 	if evicted && r.Metrics != nil {
 		r.Metrics.IncCounter("dns_cache_evictions_total")
@@ -424,6 +436,7 @@ func (r *Resolver) storeCache(query, response *dns.Msg) {
 	if r.Cache == nil {
 		return
 	}
+	r.syncCacheGeneration()
 	if _, evicted := r.Cache.Put(query, response); evicted && r.Metrics != nil {
 		r.Metrics.IncCounter("dns_cache_evictions_total")
 	}

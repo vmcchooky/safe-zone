@@ -469,3 +469,47 @@ func TestResponseCacheLookupReportsCacheability(t *testing.T) {
 		t.Fatalf("uncacheable Lookup = cacheable %v, hit %v; want false, false", cacheable, hit)
 	}
 }
+
+func TestResponseCacheGenerationChangeDropsEntries(t *testing.T) {
+	cache := newResponseCache(4, 60, time.Now)
+	query := cacheTestQuery(1, "example.com")
+	cache.SetGeneration(1)
+	if stored, _ := cache.Put(query, cacheTestAResponse(query, 60)); !stored {
+		t.Fatal("expected store under generation 1")
+	}
+	if _, ok := cache.Get(query); !ok {
+		t.Fatal("expected hit under generation 1")
+	}
+	cache.SetGeneration(2)
+	if _, ok := cache.Get(query); ok {
+		t.Fatal("generation change must drop answers from the previous upstream")
+	}
+	if stats := cache.Stats(); stats.Entries != 0 || stats.Bytes != 0 {
+		t.Fatalf("generation flush left entries=%d bytes=%d", stats.Entries, stats.Bytes)
+	}
+}
+
+func TestResponseCacheByteCapEvicts(t *testing.T) {
+	cache := newResponseCache(8, 60, time.Now)
+	first := cacheTestQuery(1, "one.example")
+	second := cacheTestQuery(2, "two.example")
+	firstMsg := cacheTestAResponse(first, 60)
+	secondMsg := cacheTestAResponse(second, 60)
+	cache.maxBytes = firstMsg.Len() + 1
+	if stored, _ := cache.Put(first, firstMsg); !stored {
+		t.Fatal("expected first store")
+	}
+	stored, evicted := cache.Put(second, secondMsg)
+	if !stored || !evicted {
+		t.Fatalf("byte-cap Put = stored=%v evicted=%v; want true,true", stored, evicted)
+	}
+	if _, ok := cache.Get(first); ok {
+		t.Fatal("byte cap must evict the least recently used entry")
+	}
+	if _, ok := cache.Get(second); !ok {
+		t.Fatal("newest entry must survive the byte cap")
+	}
+	if stats := cache.Stats(); stats.Bytes > cache.maxBytes {
+		t.Fatalf("cache bytes = %d; want <= %d", stats.Bytes, cache.maxBytes)
+	}
+}

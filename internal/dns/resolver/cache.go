@@ -26,6 +26,15 @@ const (
 	// bounds memory. Ordinary answers are far smaller; this only excludes
 	// unusually large DNSSEC or ANY replies.
 	maxDNSCacheMessageSize = 8192
+
+	// DNSCacheKeyVersion is part of every cache key. Bump it when admission
+	// or key construction changes so mixed rules cannot share an entry.
+	DNSCacheKeyVersion uint16 = 1
+
+	// DefaultDNSCacheBytes caps the total packed size of cached messages next
+	// to the entry LRU. 16 MiB is well above a household working set and still
+	// bounds a hostile fill of 8 KiB outliers.
+	DefaultDNSCacheBytes = 16 << 20
 )
 
 // responseCacheKey identifies one upstream response. It includes every query
@@ -33,14 +42,16 @@ const (
 // whether EDNS was present, and the DO bit). Queries carrying client-specific
 // EDNS options are not cached at all.
 type responseCacheKey struct {
-	name   string
-	qtype  uint16
-	qclass uint16
-	do     bool
-	cd     bool
-	ad     bool
-	rd     bool
-	edns   bool
+	name       string
+	qtype      uint16
+	qclass     uint16
+	do         bool
+	cd         bool
+	ad         bool
+	rd         bool
+	edns       bool
+	version    uint16
+	generation uint64
 }
 
 type responseCacheEntry struct {
@@ -49,6 +60,7 @@ type responseCacheEntry struct {
 	storedAt time.Time
 	ttl      uint32
 	hits     int
+	bytes    int
 }
 
 // ResponseCache is a bounded LRU cache for validated upstream DNS responses.
@@ -58,12 +70,15 @@ type responseCacheEntry struct {
 type ResponseCache struct {
 	mu         sync.Mutex
 	maxEntries int
+	maxBytes   int
 	maxTTL     uint32
 	now        func() time.Time
 	entries    map[responseCacheKey]*list.Element
 	lru        *list.List
 	refreshing map[responseCacheKey]bool
 	waiters    map[responseCacheKey]chan struct{}
+	bytes      int
+	generation uint64
 }
 
 // ResponseCacheStats is the operator-facing view of the cache. It reports
@@ -72,6 +87,8 @@ type ResponseCacheStats struct {
 	Enabled    bool `json:"enabled"`
 	Entries    int  `json:"entries"`
 	MaxEntries int  `json:"max_entries"`
+	Bytes      int  `json:"bytes"`
+	MaxBytes   int  `json:"max_bytes"`
 }
 
 // Stats returns the current cache occupancy. A nil or disabled cache reports
@@ -86,7 +103,38 @@ func (c *ResponseCache) Stats() ResponseCacheStats {
 		Enabled:    true,
 		Entries:    c.lru.Len(),
 		MaxEntries: c.maxEntries,
+		Bytes:      c.bytes,
+		MaxBytes:   c.maxBytes,
 	}
+}
+
+// SetGeneration drops cached answers when the upstream pool's active endpoint
+// changes, so a failover cannot keep serving the previous resolver's data.
+func (c *ResponseCache) SetGeneration(generation uint64) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.generation == generation {
+		return
+	}
+	c.generation = generation
+	c.entries = make(map[responseCacheKey]*list.Element, c.maxEntries)
+	c.lru = list.New()
+	c.bytes = 0
+}
+
+func (c *ResponseCache) cacheKey(query *dns.Msg) (responseCacheKey, bool) {
+	key, ok := responseCacheKeyFor(query)
+	if !ok || c == nil {
+		return responseCacheKey{}, false
+	}
+	c.mu.Lock()
+	key.version = DNSCacheKeyVersion
+	key.generation = c.generation
+	c.mu.Unlock()
+	return key, true
 }
 
 // NewResponseCache returns a cache bounded to maxEntries, or nil when
@@ -104,6 +152,7 @@ func newResponseCache(maxEntries int, maxTTL uint32, now func() time.Time) *Resp
 	}
 	return &ResponseCache{
 		maxEntries: maxEntries,
+		maxBytes:   DefaultDNSCacheBytes,
 		maxTTL:     maxTTL,
 		now:        now,
 		entries:    make(map[responseCacheKey]*list.Element, maxEntries),
@@ -150,7 +199,7 @@ func (c *ResponseCache) lookup(query *dns.Msg, claimRefresh bool) (response *dns
 	if c == nil || c.maxEntries <= 0 {
 		return nil, false, false, false
 	}
-	key, ok := responseCacheKeyFor(query)
+	key, ok := c.cacheKey(query)
 	if !ok {
 		return nil, false, false, false
 	}
@@ -210,6 +259,7 @@ func (c *ResponseCache) snapshotHit(key responseCacheKey, claimRefresh bool) (*d
 		if age > time.Duration(entry.ttl)*time.Second+DNSCacheStaleWindow {
 			c.lru.Remove(element)
 			delete(c.entries, key)
+			c.bytes -= entry.bytes
 		}
 		return nil, "", 0, false, false
 	}
@@ -236,7 +286,7 @@ func (c *ResponseCache) put(query, response *dns.Msg, wantCopy bool) (*dns.Msg, 
 	if c == nil || c.maxEntries <= 0 || response == nil {
 		return nil, false, false
 	}
-	key, ok := responseCacheKeyFor(query)
+	key, ok := c.cacheKey(query)
 	if !ok || !cacheableResponse(response) {
 		return nil, false, false
 	}
@@ -249,33 +299,50 @@ func (c *ResponseCache) put(query, response *dns.Msg, wantCopy bool) (*dns.Msg, 
 	if wantCopy {
 		clamped = message.Copy()
 	}
+	size := message.Len()
+	if c.maxBytes > 0 && size > c.maxBytes {
+		return nil, false, false
+	}
 	now := c.now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if element, ok := c.entries[key]; ok {
 		entry := element.Value.(*responseCacheEntry)
+		c.bytes -= entry.bytes
 		entry.message = message
 		entry.storedAt = now
 		entry.ttl = ttl
+		entry.bytes = size
+		c.bytes += size
 		c.lru.MoveToFront(element)
-		return clamped, true, false
+		return clamped, true, c.evictOverflowLocked()
 	}
 	element := c.lru.PushFront(&responseCacheEntry{
 		key:      key,
 		message:  message,
 		storedAt: now,
 		ttl:      ttl,
+		bytes:    size,
 	})
 	c.entries[key] = element
-	if c.lru.Len() > c.maxEntries {
+	c.bytes += size
+	return clamped, true, c.evictOverflowLocked()
+}
+
+func (c *ResponseCache) evictOverflowLocked() bool {
+	evicted := false
+	for c.lru.Len() > c.maxEntries || (c.maxBytes > 0 && c.bytes > c.maxBytes) {
 		oldest := c.lru.Back()
-		if oldest != nil {
-			c.lru.Remove(oldest)
-			delete(c.entries, oldest.Value.(*responseCacheEntry).key)
-			return clamped, true, true
+		if oldest == nil {
+			break
 		}
+		entry := oldest.Value.(*responseCacheEntry)
+		c.lru.Remove(oldest)
+		delete(c.entries, entry.key)
+		c.bytes -= entry.bytes
+		evicted = true
 	}
-	return clamped, true, false
+	return evicted
 }
 
 func responseCacheKeyFor(query *dns.Msg) (responseCacheKey, bool) {
@@ -451,7 +518,7 @@ func (c *ResponseCache) GetStale(query *dns.Msg) *dns.Msg {
 	if c == nil || c.maxEntries <= 0 {
 		return nil
 	}
-	key, ok := responseCacheKeyFor(query)
+	key, ok := c.cacheKey(query)
 	if !ok {
 		return nil
 	}
@@ -512,7 +579,7 @@ func (c *ResponseCache) ShouldRefresh(query *dns.Msg) bool {
 	if c == nil || c.maxEntries <= 0 {
 		return false
 	}
-	key, ok := responseCacheKeyFor(query)
+	key, ok := c.cacheKey(query)
 	if !ok {
 		return false
 	}
@@ -545,7 +612,7 @@ func (c *ResponseCache) BeginRefreshIfDue(query *dns.Msg) bool {
 	if c == nil || c.maxEntries <= 0 {
 		return false
 	}
-	key, ok := responseCacheKeyFor(query)
+	key, ok := c.cacheKey(query)
 	if !ok {
 		return false
 	}
@@ -572,7 +639,7 @@ func (c *ResponseCache) BeginRefresh(query *dns.Msg) bool {
 	if c == nil {
 		return false
 	}
-	key, ok := responseCacheKeyFor(query)
+	key, ok := c.cacheKey(query)
 	if !ok {
 		return false
 	}
@@ -597,7 +664,7 @@ func (c *ResponseCache) WaitRefresh(ctx context.Context, query *dns.Msg) error {
 	if c == nil {
 		return nil
 	}
-	key, ok := responseCacheKeyFor(query)
+	key, ok := c.cacheKey(query)
 	if !ok {
 		return nil
 	}
@@ -621,7 +688,7 @@ func (c *ResponseCache) EndRefresh(query *dns.Msg) {
 	if c == nil {
 		return
 	}
-	if key, ok := responseCacheKeyFor(query); ok {
+	if key, ok := c.cacheKey(query); ok {
 		c.mu.Lock()
 		if ch, waiting := c.waiters[key]; waiting {
 			close(ch)

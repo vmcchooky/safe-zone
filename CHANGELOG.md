@@ -6,6 +6,9 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- DNS cache keys now carry a version and the upstream-pool generation, and
+  the cache evicts by total packed bytes as well as entry count. A failover
+  drops answers from the previous resolver. Verdicts are unchanged.
 - Concurrent DNS cache misses for the same question now share one upstream
   lookup. Each waiter still re-runs policy and CNAME uncloaking on the shared
   answer. Verdicts are unchanged.

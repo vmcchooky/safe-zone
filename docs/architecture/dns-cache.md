@@ -31,6 +31,9 @@ spelling is restored on the reply.
 | Negative answers | RFC 2308: NXDOMAIN/NODATA entries also honour the SOA MINIMUM as an upper bound on their lifetime. | `TestResponseCacheNegativeAnswerUsesSOAMinimum` |
 | Aging | On a hit, every record TTL is reduced by the entry's age; the OPT/TSIG pseudo-records are exempt. | `TestResponseCacheHitRestoresIDAndAgesTTL` |
 | Eviction | Strict LRU at the entry bound; each cacheable message is capped at 8 KiB so the entry count bounds memory. | `TestResponseCacheEvictsLeastRecentlyUsed` |
+| Byte cap | Total packed size is also capped (`DefaultDNSCacheBytes`, 16 MiB). Overflow evicts least-recently-used entries until both bounds hold. | `TestResponseCacheByteCapEvicts` |
+| Key version | Every key carries `DNSCacheKeyVersion` so a later admission change cannot reuse an entry stored under the old rules. | `TestResponseCacheGenerationChangeDropsEntries` |
+| Pool generation | The cache generation follows the active upstream endpoint. A failover flushes answers from the previous resolver. | `TestResponseCacheGenerationChangeDropsEntries`, `TestUpstreamGenerationBumpsWhenActiveEndpointChanges` |
 
 ## Serve-stale and refresh-ahead
 
