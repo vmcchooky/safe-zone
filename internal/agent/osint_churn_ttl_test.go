@@ -43,7 +43,7 @@ func TestOSINTPromotionShortensExpiryForChurnProneTenant(t *testing.T) {
 		t.Fatal("promotion of a churn-prone tenant must succeed")
 	}
 
-	got, err := redisCache.ZScore(context.Background(), testThreatKey, "campaign-42.ddns.net")
+	got, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), "campaign-42.ddns.net")
 	if err != nil {
 		t.Fatalf("read the promoted member: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestOSINTPromotionKeepsBaseTTLForAnOrdinaryDomain(t *testing.T) {
 		t.Fatal("promotion must succeed")
 	}
 
-	got, err := redisCache.ZScore(context.Background(), testThreatKey, "ordinary-evil.test")
+	got, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), "ordinary-evil.test")
 	if err != nil {
 		t.Fatalf("read the promoted member: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestOSINTPromotionFallsBackToBaseTTLWhenChurnIsDisabled(t *testing.T) {
 		t.Fatal("promotion must succeed")
 	}
 
-	got, err := redisCache.ZScore(context.Background(), testThreatKey, "campaign-42.ddns.net")
+	got, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), "campaign-42.ddns.net")
 	if err != nil {
 		t.Fatalf("read the promoted member: %v", err)
 	}

@@ -141,6 +141,30 @@ https://urlhaus-api.abuse.ch/v2/files/exports/<AUTH-KEY>/recent.csv
 
 `REScure` is not in the first-class preset because `https://rescure.me/` currently serves a temporary-closure page as of 2026-05-21.
 
+## Feed generations and rollback
+
+Replace-mode sync publishes a new immutable generation and retains the previous
+generation. Additive sync and OSINT promotion write the active generation in
+place.
+
+On a mixed-version deploy, upgrade every reader (`core-api`, `dns-resolver`,
+and any other process that matches the threat feed) before any writer adopts
+generations (`feed-syncd`, or core-api OSINT when enabled). Adoption
+`RENAME`s the legacy key to `feed:gen:1`, so an old reader immediately sees an
+empty logical key unless an old writer recreates a stray `safe-zone:threat:feed`.
+Compose service order is not a restart guarantee. Stop `feed-syncd`, confirm
+reader images are already on the generation-aware build, then upgrade writers.
+On the current VPS, OSINT is disabled, so `feed-syncd` is the adopting writer.
+
+Rollback is an exclusive operator action. Stop feed sync first, then:
+
+```sh
+feed-sync --rollback --redis-addr "$SAFE_ZONE_REDIS_ADDR"
+```
+
+`--rollback` refuses `--dry-run`, `--replace`, and `--source`. It logs
+generation ids only.
+
 ## Follow-up
 
 - Keep sources additive unless a feed is known compromised.

@@ -10,6 +10,12 @@ PR merges to `main`, oldest batch first.
   Telemetry, endpoints, overrides, reports, system, and settings redirect to
   analysis. Guest cookies cannot force OSINT, fetch raw inspection, or read
   operator APIs; those requests return 403.
+- Threat-feed generations (Wave 8A): replace publishes an immutable
+  `feed:<gen>` ZSET and flips `feed:current` atomically, retaining the
+  previous generation for rollback. Additive sync and OSINT promotion still
+  mutate the active generation in place through the resolved pointer, never a
+  retired generation. Match reads resolve the pointer and score candidates in
+  one Redis script. Verdicts, scoring, and admission are unchanged.
 
 - OSINT partial-source label + publication-date shadow prototype (Wave 7C) —
   no verdict or scoring change: `Report` now carries `partial`, `sources_total`

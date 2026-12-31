@@ -35,7 +35,7 @@ func TestOSINTTaskBumpsFeedRevisionWhenInvalidationFailsAfterZAdd(t *testing.T) 
 		t.Fatalf("run osint task: %v", err)
 	}
 
-	member, err := redisCache.ZScore(ctx, testThreatKey, parent)
+	member, err := redisCache.ZScore(ctx, activeThreatKey(t, redisCache), parent)
 	if err != nil || member == 0 {
 		t.Fatalf("expected promoted feed member %q in ZSET, score=%v err=%v", parent, member, err)
 	}

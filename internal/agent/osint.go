@@ -214,7 +214,15 @@ func (t *OSINTTask) preflightThreatKey(ctx context.Context) error {
 	if t.feed == nil {
 		return nil
 	}
-	keyType, err := t.feed.Type(ctx, t.config.ThreatKey)
+	checkKey := t.config.ThreatKey
+	if t.redis != nil && t.redis.Enabled() {
+		active, _, err := feed.ResolveActiveKey(ctx, t.redis, t.config.ThreatKey)
+		if err != nil {
+			return fmt.Errorf("threat feed key type check failed: %w", err)
+		}
+		checkKey = active
+	}
+	keyType, err := t.feed.Type(ctx, checkKey)
 	if err != nil {
 		return fmt.Errorf("threat feed key type check failed: %w", err)
 	}
@@ -223,15 +231,15 @@ func (t *OSINTTask) preflightThreatKey(ctx context.Context) error {
 		return nil
 	default:
 		recordAgentEventBestEffort(ctx, t.store, "osint-audit", "threat_feed_key_wrong_type", "",
-			fmt.Sprintf(`{"key":%q,"type":%q}`, t.config.ThreatKey, keyType))
+			fmt.Sprintf(`{"key":%q,"type":%q}`, checkKey, keyType))
 		logjson.Error("threat feed key has incompatible type; OSINT promotion disabled", correlation.Fields(ctx, map[string]any{
 			"service":  "core-api",
 			"task":     "osint-audit",
-			"key":      t.config.ThreatKey,
+			"key":      checkKey,
 			"key_type": keyType,
 			"recovery": "back up or rename the key, then run a feed sync to recreate the ZSET (docs/runbooks/redis-outage.md)",
 		}))
-		return fmt.Errorf("threat feed key %q has incompatible type %q; expected none or zset", t.config.ThreatKey, keyType)
+		return fmt.Errorf("threat feed key %q has incompatible type %q; expected none or zset", checkKey, keyType)
 	}
 }
 
@@ -264,8 +272,14 @@ func (t *OSINTTask) promote(ctx context.Context, domain string, evidence int) (b
 		return false, false
 	}
 	expiryScore := float64(time.Now().Add(feed.MemberTTL(normalized, t.config.TTL, t.config.ChurnTTL)).Unix())
-	if _, err := t.feed.ZAdd(ctx, t.config.ThreatKey, redis.Z{Score: expiryScore, Member: normalized}); err != nil {
-		t.logPromotionFailure(ctx, normalized, "zadd", err)
+	var zaddErr error
+	if t.redis != nil && t.redis.Enabled() {
+		_, zaddErr = feed.ZAddActive(ctx, t.redis, t.config.ThreatKey, redis.Z{Score: expiryScore, Member: normalized})
+	} else {
+		_, zaddErr = t.feed.ZAdd(ctx, t.config.ThreatKey, redis.Z{Score: expiryScore, Member: normalized})
+	}
+	if zaddErr != nil {
+		t.logPromotionFailure(ctx, normalized, "zadd", zaddErr)
 		return false, false
 	}
 	if err := t.invalidateDomainCache(ctx, normalized); err != nil {

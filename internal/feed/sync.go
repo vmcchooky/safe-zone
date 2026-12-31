@@ -325,8 +325,20 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 	targetKey := options.Key
 	stagingKey := ""
 	if options.Replace {
+		if err := purgeOrphanGenerations(ctx, redisCache, options.Key); err != nil {
+			return fail(err)
+		}
 		stagingKey = fmt.Sprintf("%s:staging:%d", options.Key, time.Now().UnixNano())
 		targetKey = stagingKey
+	} else {
+		if _, err := EnsureGeneration(ctx, redisCache, options.Key); err != nil {
+			return fail(err)
+		}
+		activeKey, _, err := ResolveActiveKey(ctx, redisCache, options.Key)
+		if err != nil {
+			return fail(err)
+		}
+		targetKey = activeKey
 	}
 
 	var (
@@ -351,7 +363,13 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		if len(batch) == 0 {
 			return nil
 		}
-		n, err := redisCache.ZAdd(ctx, targetKey, batch...)
+		var n int64
+		var err error
+		if stagingKey != "" {
+			n, err = redisCache.ZAdd(ctx, targetKey, batch...)
+		} else {
+			n, err = ZAddActive(ctx, redisCache, options.Key, batch...)
+		}
 		if err != nil {
 			return err
 		}
@@ -409,7 +427,12 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 	// verdicts for the deleted members keep matching the old epoch.
 	var expiredRemoved int64
 	currentScore := fmt.Sprintf("%d", time.Now().Unix())
-	removed, err := redisCache.ZRemRangeByScore(ctx, targetKey, "-inf", currentScore)
+	var removed int64
+	if stagingKey != "" {
+		removed, err = redisCache.ZRemRangeByScore(ctx, targetKey, "-inf", currentScore)
+	} else {
+		removed, err = ZRemRangeByScoreActive(ctx, redisCache, options.Key, "-inf", currentScore)
+	}
 	if err != nil {
 		logjson.Warn("failed to cleanup expired feed domains", correlation.Fields(ctx, map[string]any{
 			"error": err.Error(),
@@ -435,7 +458,7 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		// crash between a separate rename and increment would leave the
 		// new feed live under the old epoch, so cached verdicts would
 		// keep matching it.
-		revision, err := redisCache.RenameAndIncrement(ctx, RevisionKey(options.Key), stagingKey, options.Key)
+		revision, err := PublishStagingGeneration(ctx, redisCache, options.Key, stagingKey)
 		if err != nil {
 			_ = redisCache.Delete(ctx, stagingKey)
 			return fail(err)

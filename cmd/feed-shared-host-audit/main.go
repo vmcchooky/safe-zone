@@ -30,6 +30,7 @@ import (
 
 	"safe-zone/internal/analysis"
 	"safe-zone/internal/buildinfo"
+	"safe-zone/internal/cache"
 	"safe-zone/internal/config"
 	"safe-zone/internal/feed"
 )
@@ -102,6 +103,14 @@ func run() int {
 		client := redis.NewClient(&redis.Options{Addr: *redisAddr, Password: *redisPassword, DB: *redisDB})
 		defer func() { _ = client.Close() }()
 
+		redisCache := cache.NewRedis(*redisAddr, *redisPassword, *redisDB)
+		defer func() { _ = redisCache.Close() }()
+		activeKey, _, err := feed.ResolveActiveKey(ctx, redisCache, *key)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "resolve feed key: %v\n", err)
+			return 1
+		}
+
 		revision, err := client.Get(ctx, feed.RevisionKey(*key)).Result()
 		if err != nil && err != redis.Nil {
 			fmt.Fprintf(os.Stderr, "read feed revision: %v\n", err)
@@ -109,14 +118,14 @@ func run() int {
 		}
 		report.FeedRevision = revision
 
-		total, err := client.ZCard(ctx, *key).Result()
+		total, err := client.ZCard(ctx, activeKey).Result()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "read feed size: %v\n", err)
 			return 1
 		}
 		report.ScannedMembers = total
 
-		sample, refused, err := scanRefused(ctx, client, *key)
+		sample, refused, err := scanRefused(ctx, client, activeKey)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "scan feed: %v\n", err)
 			return 1

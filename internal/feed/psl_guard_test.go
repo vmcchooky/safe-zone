@@ -92,12 +92,12 @@ func TestSyncRefusesSelfServiceRootsButAdmitsTenants(t *testing.T) {
 		t.Fatalf("expected three self-service roots refused, got %d (%#v)", report.Stats.SkippedSharedHost, report.Stats)
 	}
 	for _, allowed := range []string{"paypal.pages.dev", "attacker.vercel.app"} {
-		if _, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, allowed); err != nil {
+		if _, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), allowed); err != nil {
 			t.Fatalf("expected tenant %s in feed: %v", allowed, err)
 		}
 	}
 	for _, refused := range []string{"pages.dev", "workers.dev", "vercel.app"} {
-		if _, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, refused); err == nil {
+		if _, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), refused); err == nil {
 			t.Fatalf("self-service root %s must not be admitted", refused)
 		}
 	}
@@ -130,12 +130,12 @@ func TestSyncWriteSkipsPublicSuffixMembers(t *testing.T) {
 	redisCache := cache.NewRedis(server.Addr(), "", 0)
 	defer func() { _ = redisCache.Close() }()
 	for _, blocked := range []string{"github.io", "workers.dev", "co.uk"} {
-		if _, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, blocked); err == nil {
+		if _, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), blocked); err == nil {
 			t.Fatalf("public suffix %s must not be admitted to the feed", blocked)
 		}
 	}
 	for _, allowed := range []string{"evil.github.io", "evil.com"} {
-		if _, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, allowed); err != nil {
+		if _, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), allowed); err != nil {
 			t.Fatalf("expected %s in feed: %v", allowed, err)
 		}
 	}
@@ -197,11 +197,11 @@ func TestSyncSkipsSharedServingHosts(t *testing.T) {
 	redisCache := cache.NewRedis(server.Addr(), "", 0)
 	defer func() { _ = redisCache.Close() }()
 	for _, skipped := range []string{"docs.google.com", "raw.githubusercontent.com", "cdn.jsdelivr.net", "s3.amazonaws.com"} {
-		if _, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, skipped); err == nil {
+		if _, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), skipped); err == nil {
 			t.Fatalf("shared serving host %s must not be admitted to the threat feed", skipped)
 		}
 	}
-	if _, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, "evil-real-phish.com"); err != nil {
+	if _, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), "evil-real-phish.com"); err != nil {
 		t.Fatalf("expected evil-real-phish.com in feed: %v", err)
 	}
 }

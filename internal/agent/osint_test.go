@@ -12,10 +12,20 @@ import (
 	"safe-zone/internal/analysis"
 	"safe-zone/internal/cache"
 	"safe-zone/internal/config"
+	"safe-zone/internal/feed"
 	"safe-zone/internal/osint"
 	"safe-zone/internal/risk"
 	"safe-zone/internal/store"
 )
+
+func activeThreatKey(t *testing.T, redisCache *cache.Redis) string {
+	t.Helper()
+	key, _, err := feed.ResolveActiveKey(context.Background(), redisCache, testThreatKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
 
 const testThreatKey = "safe-zone:threat:feed"
 
@@ -103,11 +113,11 @@ func TestOSINTTaskPromotesIntoExistingZSet(t *testing.T) {
 		t.Fatalf("run osint task: %v", err)
 	}
 
-	keyType, err := redisCache.Type(context.Background(), testThreatKey)
+	keyType, err := redisCache.Type(context.Background(), activeThreatKey(t, redisCache))
 	if err != nil || keyType != "zset" {
 		t.Fatalf("expected key type zset, got %q (err: %v)", keyType, err)
 	}
-	score, err := redisCache.ZScore(context.Background(), testThreatKey, domain)
+	score, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), domain)
 	if err != nil {
 		t.Fatalf("promoted domain missing from threat zset: %v", err)
 	}
@@ -135,11 +145,11 @@ func TestOSINTTaskCreatesZSetWhenKeyMissing(t *testing.T) {
 		t.Fatalf("run osint task: %v", err)
 	}
 
-	keyType, err := redisCache.Type(context.Background(), testThreatKey)
+	keyType, err := redisCache.Type(context.Background(), activeThreatKey(t, redisCache))
 	if err != nil || keyType != "zset" {
 		t.Fatalf("expected key type zset after promotion, got %q (err: %v)", keyType, err)
 	}
-	if _, err := redisCache.ZScore(context.Background(), testThreatKey, domain); err != nil {
+	if _, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), domain); err != nil {
 		t.Fatalf("promoted domain missing from threat zset: %v", err)
 	}
 }
@@ -159,7 +169,7 @@ func TestOSINTTaskPromotionScoreMatchesConfiguredTTL(t *testing.T) {
 		t.Fatalf("run osint task: %v", err)
 	}
 
-	score, err := redisCache.ZScore(context.Background(), testThreatKey, domain)
+	score, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), domain)
 	if err != nil {
 		t.Fatalf("promoted domain missing from threat zset: %v", err)
 	}

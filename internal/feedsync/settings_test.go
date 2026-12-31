@@ -257,3 +257,20 @@ func TestModesRejectEachOthersFlags(t *testing.T) {
 		t.Fatal("expected daemon mode to refuse --dry-run")
 	}
 }
+
+func TestRollbackRejectsIncompatibleFlags(t *testing.T) {
+	t.Setenv("SAFE_ZONE_FEED_ADMISSION_MODE", "")
+	t.Setenv("SAFE_ZONE_REDIS_ADDR", "127.0.0.1:6379")
+	if _, err := ParseSettings(ModeOneShot, newTestFlagSet(t), []string{"--rollback", "--dry-run"}); err == nil {
+		t.Fatal("expected rollback to refuse --dry-run")
+	}
+	if _, err := ParseSettings(ModeOneShot, newTestFlagSet(t), []string{"--rollback", "--replace"}); err == nil {
+		t.Fatal("expected rollback to refuse --replace")
+	}
+	if _, err := ParseSettings(ModeOneShot, newTestFlagSet(t), []string{"--rollback", "--source", "feed.txt"}); err == nil {
+		t.Fatal("expected rollback to refuse --source")
+	}
+	if _, err := ParseSettings(ModeOneShot, newTestFlagSet(t), []string{"--rollback"}); err != nil {
+		t.Fatalf("rollback with redis address must parse: %v", err)
+	}
+}

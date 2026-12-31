@@ -5,7 +5,9 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"safe-zone/internal/cache"
 	"safe-zone/internal/config"
+	"safe-zone/internal/feed"
 	"safe-zone/internal/logjson"
 )
 
@@ -37,7 +39,13 @@ func WarnIfFeedOversized(ctx context.Context, redisAddr, redisPassword string, r
 }
 
 func feedMemberCount(ctx context.Context, redisAddr, redisPassword string, redisDB int, key string) (int64, error) {
+	redisCache := cache.NewRedis(redisAddr, redisPassword, redisDB)
+	defer func() { _ = redisCache.Close() }()
+	activeKey, _, err := feed.ResolveActiveKey(ctx, redisCache, key)
+	if err != nil {
+		return 0, err
+	}
 	client := redis.NewClient(&redis.Options{Addr: redisAddr, Password: redisPassword, DB: redisDB})
 	defer func() { _ = client.Close() }()
-	return client.ZCard(ctx, key).Result()
+	return client.ZCard(ctx, activeKey).Result()
 }
