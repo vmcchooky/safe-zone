@@ -407,3 +407,153 @@ func TestResolvedWriteAfterFlipLandsOnActiveGeneration(t *testing.T) {
 		t.Fatalf("promotion missing from active generation: %v", err)
 	}
 }
+
+func TestFirstReplaceOnEmptyFeedDoesNotKeepPlaceholderPrevious(t *testing.T) {
+	server, redisCache := newGenerationRedis(t)
+	ctx := context.Background()
+	live := float64(time.Now().Add(time.Hour).Unix())
+	if _, err := EnsureGeneration(ctx, redisCache, DefaultThreatFeedKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PublishGeneration(ctx, redisCache, DefaultThreatFeedKey, map[string]float64{"first.test": live}); err != nil {
+		t.Fatal(err)
+	}
+	if server.Exists(PreviousPointerKey(DefaultThreatFeedKey)) {
+		t.Fatal("placeholder-only generation must not become previous")
+	}
+	summary := ReadStatusSummary(ctx, redisCache, DefaultThreatFeedKey, "", []string{"https://example.test/feed"}, time.Hour)
+	if summary.PreviousGeneration != 0 {
+		t.Fatalf("previous_generation = %d, want 0", summary.PreviousGeneration)
+	}
+	if err := Rollback(ctx, redisCache, DefaultThreatFeedKey); err == nil {
+		t.Fatal("expected rollback without a live previous generation to fail")
+	}
+}
+
+func TestFlipRejectsCorruptCurrentPointer(t *testing.T) {
+	server, redisCache := newGenerationRedis(t)
+	ctx := context.Background()
+	live := float64(time.Now().Add(time.Hour).Unix())
+	if _, err := EnsureGeneration(ctx, redisCache, DefaultThreatFeedKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := redisCache.ZAdd(ctx, GenerationKey(DefaultThreatFeedKey, 1), redis.Z{Score: live, Member: "live.test"}); err != nil {
+		t.Fatal(err)
+	}
+	server.Set(CurrentPointerKey(DefaultThreatFeedKey), "abc")
+	if _, err := PublishGeneration(ctx, redisCache, DefaultThreatFeedKey, map[string]float64{"next.test": live}); err == nil {
+		t.Fatal("expected publish with corrupt current pointer to fail")
+	}
+	got, err := server.Get(CurrentPointerKey(DefaultThreatFeedKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "abc" {
+		t.Fatalf("corrupt pointer mutated to %q", got)
+	}
+}
+
+func TestCleanupLeavesKeysUntouchedOnCorruptPointers(t *testing.T) {
+	cases := []string{"0", "-3", "abc", "9223372036854775807"}
+	for _, pointer := range cases {
+		server, redisCache := newGenerationRedis(t)
+		ctx := context.Background()
+		live := float64(time.Now().Add(time.Hour).Unix())
+		if _, err := EnsureGeneration(ctx, redisCache, DefaultThreatFeedKey); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := redisCache.ZAdd(ctx, GenerationKey(DefaultThreatFeedKey, 1), redis.Z{Score: live, Member: "live.test"}); err != nil {
+			t.Fatal(err)
+		}
+		server.Set(CurrentPointerKey(DefaultThreatFeedKey), pointer)
+		if err := cleanupGenerations(ctx, redisCache, DefaultThreatFeedKey); err == nil {
+			t.Fatalf("cleanup accepted corrupt pointer %q", pointer)
+		}
+		if !server.Exists(GenerationKey(DefaultThreatFeedKey, 1)) {
+			t.Fatalf("cleanup deleted live generation for pointer %q", pointer)
+		}
+	}
+
+	server, redisCache := newGenerationRedis(t)
+	ctx := context.Background()
+	live := float64(time.Now().Add(time.Hour).Unix())
+	if _, err := EnsureGeneration(ctx, redisCache, DefaultThreatFeedKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := redisCache.ZAdd(ctx, GenerationKey(DefaultThreatFeedKey, 1), redis.Z{Score: live, Member: "live.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := redisCache.Delete(ctx, GenerationKey(DefaultThreatFeedKey, 1)); err != nil {
+		t.Fatal(err)
+	}
+	server.Set(PreviousPointerKey(DefaultThreatFeedKey), "1")
+	if err := cleanupGenerations(ctx, redisCache, DefaultThreatFeedKey); err == nil {
+		t.Fatal("cleanup accepted missing current generation")
+	}
+}
+
+func TestRollbackRejectsCorruptPointersWithoutMutation(t *testing.T) {
+	server, redisCache := newGenerationRedis(t)
+	ctx := context.Background()
+	live := float64(time.Now().Add(time.Hour).Unix())
+	if _, err := EnsureGeneration(ctx, redisCache, DefaultThreatFeedKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := redisCache.ZAdd(ctx, GenerationKey(DefaultThreatFeedKey, 1), redis.Z{Score: live, Member: "old.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PublishGeneration(ctx, redisCache, DefaultThreatFeedKey, map[string]float64{"new.test": live}); err != nil {
+		t.Fatal(err)
+	}
+	server.Set(CurrentPointerKey(DefaultThreatFeedKey), "abc")
+	if err := Rollback(ctx, redisCache, DefaultThreatFeedKey); err == nil {
+		t.Fatal("expected corrupt current pointer rollback to fail")
+	}
+	current, err := server.Get(CurrentPointerKey(DefaultThreatFeedKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous, err := server.Get(PreviousPointerKey(DefaultThreatFeedKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current != "abc" || previous != "1" {
+		t.Fatalf("rollback mutated pointers current=%q previous=%q", current, previous)
+	}
+}
+
+func TestAdditiveFlushFollowsFlipToNewGeneration(t *testing.T) {
+	server, redisCache := newGenerationRedis(t)
+	ctx := context.Background()
+	live := float64(time.Now().Add(time.Hour).Unix())
+	if _, err := EnsureGeneration(ctx, redisCache, DefaultThreatFeedKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := redisCache.ZAdd(ctx, GenerationKey(DefaultThreatFeedKey, 1), redis.Z{Score: live, Member: "seed.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ZAddActive(ctx, redisCache, DefaultThreatFeedKey, redis.Z{Score: live, Member: "before.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PublishGeneration(ctx, redisCache, DefaultThreatFeedKey, map[string]float64{"replaced.test": live}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ZAddActive(ctx, redisCache, DefaultThreatFeedKey, redis.Z{Score: live, Member: "after.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ZRemRangeByScoreActive(ctx, redisCache, DefaultThreatFeedKey, "-inf", "0"); err != nil {
+		t.Fatal(err)
+	}
+	if server.Exists(DefaultThreatFeedKey) {
+		t.Fatal("additive flush recreated legacy key")
+	}
+	if _, err := redisCache.ZScore(ctx, GenerationKey(DefaultThreatFeedKey, 1), "after.test"); err == nil {
+		t.Fatal("post-flip flush landed in retired generation")
+	}
+	if _, err := redisCache.ZScore(ctx, GenerationKey(DefaultThreatFeedKey, 2), "after.test"); err != nil {
+		t.Fatalf("post-flip flush missing from active generation: %v", err)
+	}
+	if _, err := redisCache.ZScore(ctx, GenerationKey(DefaultThreatFeedKey, 1), "before.test"); err != nil {
+		t.Fatalf("previous generation lost retained member: %v", err)
+	}
+}

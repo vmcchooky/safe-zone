@@ -54,15 +54,31 @@ local function redisType(key)
   return keyType
 end
 
-local revision = redis.call('INCR', KEYS[1])
+local nextGen = tonumber(ARGV[1])
+if (not nextGen) or nextGen < 1 or nextGen ~= math.floor(nextGen) then
+  return redis.error_reply('invalid next feed generation')
+end
+local nextKey = KEYS[4] .. ':gen:' .. ARGV[1]
+if redisType(nextKey) ~= 'zset' then
+  return redis.error_reply('next feed generation missing or wrong type')
+end
 local current = redis.call('GET', KEYS[2])
 if current then
+  local gen = tonumber(current)
+  if (not gen) or gen < 1 or gen ~= math.floor(gen) then
+    return redis.error_reply('invalid feed generation pointer')
+  end
+end
+local revision = redis.call('INCR', KEYS[1])
+if current then
   local currentKey = KEYS[4] .. ':gen:' .. current
-  if redisType(currentKey) == 'zset' then
+  if redisType(currentKey) == 'zset' and redis.call('ZCOUNT', currentKey, ARGV[2], '+inf') > 0 then
     redis.call('SET', KEYS[3], current)
   else
     redis.call('DEL', KEYS[3])
   end
+else
+  redis.call('DEL', KEYS[3])
 end
 redis.call('SET', KEYS[2], ARGV[1])
 return revision
@@ -84,6 +100,16 @@ if not previous then
 end
 if current ~= ARGV[1] or previous ~= ARGV[2] then
   return redis.error_reply('feed generation pointers changed')
+end
+local previousGen = tonumber(previous)
+if (not previousGen) or previousGen < 1 or previousGen ~= math.floor(previousGen) then
+  return redis.error_reply('invalid previous feed generation pointer')
+end
+if current ~= '' then
+  local currentGen = tonumber(current)
+  if (not currentGen) or currentGen < 1 or currentGen ~= math.floor(currentGen) then
+    return redis.error_reply('invalid feed generation pointer')
+  end
 end
 local previousKey = KEYS[4] .. ':gen:' .. previous
 if redisType(previousKey) ~= 'zset' then
@@ -112,6 +138,57 @@ if current then
   key = KEYS[2] .. ':gen:' .. current
 end
 return redis.call('ZADD', key, ARGV[1], ARGV[2])
+`)
+
+var zaddActiveFeedBatchScript = redis.NewScript(`
+local function redisType(key)
+  local keyType = redis.call('TYPE', key)
+  if type(keyType) == 'table' then
+    keyType = keyType['ok']
+  end
+  return keyType
+end
+
+local current = redis.call('GET', KEYS[1])
+local key = KEYS[2]
+if current then
+  local gen = tonumber(current)
+  if (not gen) or gen < 1 or gen ~= math.floor(gen) then
+    return redis.error_reply('invalid feed generation pointer')
+  end
+  key = KEYS[2] .. ':gen:' .. current
+  if redisType(key) ~= 'zset' then
+    return redis.error_reply('active feed generation missing or wrong type')
+  end
+end
+if #ARGV == 0 then
+  return 0
+end
+return redis.call('ZADD', key, unpack(ARGV))
+`)
+
+var zremActiveFeedScript = redis.NewScript(`
+local function redisType(key)
+  local keyType = redis.call('TYPE', key)
+  if type(keyType) == 'table' then
+    keyType = keyType['ok']
+  end
+  return keyType
+end
+
+local current = redis.call('GET', KEYS[1])
+local key = KEYS[2]
+if current then
+  local gen = tonumber(current)
+  if (not gen) or gen < 1 or gen ~= math.floor(gen) then
+    return redis.error_reply('invalid feed generation pointer')
+  end
+  key = KEYS[2] .. ':gen:' .. current
+  if redisType(key) ~= 'zset' then
+    return redis.error_reply('active feed generation missing or wrong type')
+  end
+end
+return redis.call('ZREMRANGEBYSCORE', key, ARGV[1], ARGV[2])
 `)
 
 var zscoresActiveFeedScript = redis.NewScript(`
@@ -163,11 +240,11 @@ func (r *Redis) EnsureFeedGeneration(ctx context.Context, currentKey, logicalKey
 	return gen, nil
 }
 
-func (r *Redis) FlipFeedGeneration(ctx context.Context, revisionKey, currentKey, previousKey, logicalKey string, next int64) (int64, error) {
+func (r *Redis) FlipFeedGeneration(ctx context.Context, revisionKey, currentKey, previousKey, logicalKey string, next int64, minLiveScore string) (int64, error) {
 	if !r.Enabled() {
 		return 0, ErrDisabled
 	}
-	return flipFeedGenerationScript.Run(ctx, r.client, []string{revisionKey, currentKey, previousKey, logicalKey}, strconv.FormatInt(next, 10)).Int64()
+	return flipFeedGenerationScript.Run(ctx, r.client, []string{revisionKey, currentKey, previousKey, logicalKey}, strconv.FormatInt(next, 10), minLiveScore).Int64()
 }
 
 func (r *Redis) RollbackFeedGeneration(ctx context.Context, revisionKey, currentKey, previousKey, logicalKey, expectedCurrent, expectedPrevious, minLiveScore string) (int64, error) {
@@ -182,6 +259,27 @@ func (r *Redis) ZAddActiveFeed(ctx context.Context, currentKey, logicalKey strin
 		return 0, ErrDisabled
 	}
 	return zaddActiveFeedScript.Run(ctx, r.client, []string{currentKey, logicalKey}, member.Score, member.Member).Int64()
+}
+
+func (r *Redis) ZAddActiveFeedBatch(ctx context.Context, currentKey, logicalKey string, members []redis.Z) (int64, error) {
+	if !r.Enabled() {
+		return 0, ErrDisabled
+	}
+	if len(members) == 0 {
+		return 0, nil
+	}
+	args := make([]interface{}, 0, len(members)*2)
+	for _, member := range members {
+		args = append(args, member.Score, member.Member)
+	}
+	return zaddActiveFeedBatchScript.Run(ctx, r.client, []string{currentKey, logicalKey}, args...).Int64()
+}
+
+func (r *Redis) ZRemRangeByScoreActiveFeed(ctx context.Context, currentKey, logicalKey, minScore, maxScore string) (int64, error) {
+	if !r.Enabled() {
+		return 0, ErrDisabled
+	}
+	return zremActiveFeedScript.Run(ctx, r.client, []string{currentKey, logicalKey}, minScore, maxScore).Int64()
 }
 
 func (r *Redis) ZScoresActiveFeed(ctx context.Context, currentKey, logicalKey string, members []string) ([]float64, []bool, error) {

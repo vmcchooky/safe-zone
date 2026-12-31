@@ -387,6 +387,36 @@ func (r *Redis) ScanDelete(ctx context.Context, pattern string, maxScan int64) (
 	}
 }
 
+func (r *Redis) ScanKeys(ctx context.Context, pattern string, maxScan int64) ([]string, error) {
+	if !r.Enabled() {
+		return nil, ErrDisabled
+	}
+	if maxScan <= 0 {
+		return nil, fmt.Errorf("scan keys: maxScan must be positive")
+	}
+	var keys []string
+	var scanned int64
+	var cursor uint64
+	for {
+		batch, next, err := r.client.Scan(ctx, cursor, pattern, 100).Result()
+		if err != nil {
+			return keys, err
+		}
+		scanned += int64(len(batch))
+		keys = append(keys, batch...)
+		if scanned >= maxScan {
+			if next != 0 {
+				return keys, fmt.Errorf("%w (pattern %q, scanned %d keys)", ErrScanIncomplete, pattern, scanned)
+			}
+			return keys, nil
+		}
+		cursor = next
+		if cursor == 0 {
+			return keys, nil
+		}
+	}
+}
+
 func (r *Redis) Expire(ctx context.Context, key string, ttl time.Duration) error {
 	if !r.Enabled() {
 		return ErrDisabled

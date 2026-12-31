@@ -363,7 +363,13 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		if len(batch) == 0 {
 			return nil
 		}
-		n, err := redisCache.ZAdd(ctx, targetKey, batch...)
+		var n int64
+		var err error
+		if stagingKey != "" {
+			n, err = redisCache.ZAdd(ctx, targetKey, batch...)
+		} else {
+			n, err = ZAddActive(ctx, redisCache, options.Key, batch...)
+		}
 		if err != nil {
 			return err
 		}
@@ -421,7 +427,12 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 	// verdicts for the deleted members keep matching the old epoch.
 	var expiredRemoved int64
 	currentScore := fmt.Sprintf("%d", time.Now().Unix())
-	removed, err := redisCache.ZRemRangeByScore(ctx, targetKey, "-inf", currentScore)
+	var removed int64
+	if stagingKey != "" {
+		removed, err = redisCache.ZRemRangeByScore(ctx, targetKey, "-inf", currentScore)
+	} else {
+		removed, err = ZRemRangeByScoreActive(ctx, redisCache, options.Key, "-inf", currentScore)
+	}
 	if err != nil {
 		logjson.Warn("failed to cleanup expired feed domains", correlation.Fields(ctx, map[string]any{
 			"error": err.Error(),

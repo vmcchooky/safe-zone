@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"safe-zone/internal/cache"
@@ -75,15 +76,15 @@ func ZAddActive(ctx context.Context, redisCache *cache.Redis, feedKey string, me
 	if _, err := EnsureGeneration(ctx, redisCache, feedKey); err != nil {
 		return 0, err
 	}
-	var written int64
-	for _, member := range members {
-		n, err := redisCache.ZAddActiveFeed(ctx, CurrentPointerKey(feedKey), feedKey, member)
-		if err != nil {
-			return written, err
-		}
-		written += n
+	return redisCache.ZAddActiveFeedBatch(ctx, CurrentPointerKey(feedKey), feedKey, members)
+}
+
+func ZRemRangeByScoreActive(ctx context.Context, redisCache *cache.Redis, feedKey, minScore, maxScore string) (int64, error) {
+	feedKey = normalizedFeedKey(feedKey)
+	if redisCache == nil || !redisCache.Enabled() {
+		return 0, cache.ErrDisabled
 	}
-	return written, nil
+	return redisCache.ZRemRangeByScoreActiveFeed(ctx, CurrentPointerKey(feedKey), feedKey, minScore, maxScore)
 }
 
 func ZScoresActive(ctx context.Context, redisCache *cache.Redis, feedKey string, members []string) ([]float64, []bool, error) {
@@ -104,10 +105,11 @@ func PublishGeneration(ctx context.Context, redisCache *cache.Redis, feedKey str
 	for member, score := range members {
 		batch = append(batch, redis.Z{Score: score, Member: member})
 	}
-	if len(batch) > 0 {
-		if _, err := redisCache.ZAdd(ctx, stagingKey, batch...); err != nil {
-			return 0, err
-		}
+	if len(batch) == 0 {
+		return 0, fmt.Errorf("refusing to publish an empty feed generation")
+	}
+	if _, err := redisCache.ZAdd(ctx, stagingKey, batch...); err != nil {
+		return 0, err
 	}
 	revision, err := PublishStagingGeneration(ctx, redisCache, feedKey, stagingKey)
 	if err != nil {
@@ -138,6 +140,7 @@ func PublishStagingGeneration(ctx context.Context, redisCache *cache.Redis, feed
 		PreviousPointerKey(feedKey),
 		feedKey,
 		next,
+		strconv.FormatInt(time.Now().Unix(), 10),
 	)
 	if err != nil {
 		_ = redisCache.Delete(ctx, nextKey)
@@ -165,6 +168,15 @@ func Rollback(ctx context.Context, redisCache *cache.Redis, feedKey string) erro
 	if previousRaw == "" {
 		return fmt.Errorf("no previous feed generation for %s", feedKey)
 	}
+	if currentRaw == "" {
+		return fmt.Errorf("no current feed generation for %s", feedKey)
+	}
+	if current, parseErr := strconv.ParseInt(currentRaw, 10, 64); parseErr != nil || current <= 0 {
+		return fmt.Errorf("invalid feed generation pointer %q", currentRaw)
+	}
+	if previous, parseErr := strconv.ParseInt(previousRaw, 10, 64); parseErr != nil || previous <= 0 {
+		return fmt.Errorf("invalid previous feed generation pointer %q", previousRaw)
+	}
 	_, err = redisCache.RollbackFeedGeneration(
 		ctx,
 		RevisionKey(feedKey),
@@ -190,32 +202,57 @@ func purgeOrphanGenerations(ctx context.Context, redisCache *cache.Redis, feedKe
 }
 
 func cleanupGenerations(ctx context.Context, redisCache *cache.Redis, feedKey string) error {
-	current, err := redisCache.GetInt64(ctx, CurrentPointerKey(feedKey))
+	_, current, err := ResolveActiveKey(ctx, redisCache, feedKey)
 	if err != nil {
 		return err
 	}
-	previous, err := redisCache.GetInt64(ctx, PreviousPointerKey(feedKey))
+	if current <= 0 {
+		return nil
+	}
+	previousRaw, err := redisCache.GetString(ctx, PreviousPointerKey(feedKey))
 	if err != nil {
 		return err
 	}
-	maxGen := current
-	if previous > maxGen {
-		maxGen = previous
+	var previous int64
+	if previousRaw != "" {
+		previous, err = strconv.ParseInt(previousRaw, 10, 64)
+		if err != nil || previous <= 0 {
+			return fmt.Errorf("invalid previous feed generation pointer %q", previousRaw)
+		}
+		previousType, typeErr := redisCache.Type(ctx, GenerationKey(feedKey, previous))
+		if typeErr != nil {
+			return typeErr
+		}
+		if previousType != "zset" {
+			return fmt.Errorf("previous feed generation %s is %s, expected zset", GenerationKey(feedKey, previous), previousType)
+		}
 	}
-	for generation := int64(1); generation <= maxGen+1; generation++ {
+	keys, err := redisCache.ScanKeys(ctx, escapeRedisGlob(feedKey)+":gen:*", 10000)
+	if err != nil {
+		return err
+	}
+	prefix := feedKey + ":gen:"
+	for _, key := range keys {
+		if !strings.HasPrefix(key, prefix) {
+			continue
+		}
+		generation, parseErr := strconv.ParseInt(strings.TrimPrefix(key, prefix), 10, 64)
+		if parseErr != nil || generation <= 0 || GenerationKey(feedKey, generation) != key {
+			continue
+		}
 		if generation == current || generation == previous {
 			continue
 		}
-		if err := redisCache.Delete(ctx, GenerationKey(feedKey, generation)); err != nil {
+		if err := redisCache.Delete(ctx, key); err != nil {
 			return err
 		}
 	}
-	if current > 0 {
-		if err := redisCache.Delete(ctx, feedKey); err != nil {
-			return err
-		}
-	}
-	return nil
+	return redisCache.Delete(ctx, feedKey)
+}
+
+func escapeRedisGlob(value string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`)
+	return replacer.Replace(value)
 }
 
 func PreviousGenerationIfPresent(ctx context.Context, redisCache *cache.Redis, feedKey string) (int64, error) {

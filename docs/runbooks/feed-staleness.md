@@ -147,10 +147,14 @@ Replace-mode sync publishes a new immutable generation and retains the previous
 generation. Additive sync and OSINT promotion write the active generation in
 place.
 
-On a mixed-version deploy, upgrade readers (`core-api`, `dns-resolver`) before
-any writer adopts generations (`feed-syncd`, or core-api OSINT when enabled).
-After adoption, new readers ignore a stray legacy `safe-zone:threat:feed` key;
-old readers keep using that frozen or stray key until they restart.
+On a mixed-version deploy, upgrade every reader (`core-api`, `dns-resolver`,
+and any other process that matches the threat feed) before any writer adopts
+generations (`feed-syncd`, or core-api OSINT when enabled). Adoption
+`RENAME`s the legacy key to `feed:gen:1`, so an old reader immediately sees an
+empty logical key unless an old writer recreates a stray `safe-zone:threat:feed`.
+Compose service order is not a restart guarantee. Stop `feed-syncd`, confirm
+reader images are already on the generation-aware build, then upgrade writers.
+On the current VPS, OSINT is disabled, so `feed-syncd` is the adopting writer.
 
 Rollback is an exclusive operator action. Stop feed sync first, then:
 
