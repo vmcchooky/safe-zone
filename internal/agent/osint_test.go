@@ -308,6 +308,72 @@ func TestOSINTTaskPreflightFailsOnRedisError(t *testing.T) {
 	}
 }
 
+// Suspicious telemetry without a sensitive keyword must still be eligible
+// for background OSINT. Passing an empty Result used to skip every such
+// domain unless the name itself contained bank/thue/dvc.
+func TestOSINTTaskLooksUpSuspiciousDomainWithoutKeyword(t *testing.T) {
+	_, redisCache := newTestRedis(t)
+	db := newTestStore(t)
+	domain := "credential-harvest-login.test"
+
+	seedSuspiciousDomains(t, db, domain, 2)
+	lookup := &recordingEvidence{fakeEvidence: fakeEvidence{enabled: true, report: newBlockedReport()}}
+	task := newOSINTTestTask(db, redisCache, lookup, 48*time.Hour)
+
+	if err := task.Run(context.Background()); err != nil {
+		t.Fatalf("run osint task: %v", err)
+	}
+	if len(lookup.domains) != 1 || lookup.domains[0] != domain {
+		t.Fatalf("expected OSINT lookup for suspicious domain, got %v", lookup.domains)
+	}
+	if _, err := redisCache.ZScore(context.Background(), testThreatKey, domain); err != nil {
+		t.Fatalf("suspicious domain without keyword was not promoted: %v", err)
+	}
+}
+
+func TestOSINTTaskSkipsLowScoreSafeDomainWithoutKeyword(t *testing.T) {
+	_, redisCache := newTestRedis(t)
+	db := newTestStore(t)
+	domain := "ordinary-clean-site.test"
+
+	seedSafeDomains(t, db, domain, 2, 10)
+	lookup := &recordingEvidence{fakeEvidence: fakeEvidence{enabled: true, report: newBlockedReport()}}
+	task := newOSINTTestTask(db, redisCache, lookup, 48*time.Hour)
+
+	if err := task.Run(context.Background()); err != nil {
+		t.Fatalf("run osint task: %v", err)
+	}
+	if len(lookup.domains) != 0 {
+		t.Fatalf("low-score SAFE domain must not trigger OSINT, got %v", lookup.domains)
+	}
+}
+
+type recordingEvidence struct {
+	fakeEvidence
+	domains []string
+}
+
+func (r *recordingEvidence) Lookup(ctx context.Context, domain string, force bool) (osint.Report, error) {
+	r.domains = append(r.domains, domain)
+	return r.fakeEvidence.Lookup(ctx, domain, force)
+}
+
+func seedSafeDomains(t *testing.T, db *store.DB, domain string, count, score int) {
+	t.Helper()
+	for i := 0; i < count; i++ {
+		db.RecordAnalysis(store.TelemetryEntry{
+			Domain:     domain,
+			Verdict:    "SAFE",
+			Score:      score,
+			Confidence: 0.9,
+			Reasons:    []string{"no lexical signal"},
+			Source:     "lexical",
+			AnalyzedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		})
+	}
+	time.Sleep(500 * time.Millisecond)
+}
+
 // OSINT reports that do not request a block must never reach the feed.
 func TestOSINTTaskSkipsNonBlockingReports(t *testing.T) {
 	_, redisCache := newTestRedis(t)

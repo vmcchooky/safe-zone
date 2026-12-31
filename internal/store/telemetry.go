@@ -617,8 +617,9 @@ func (d *DB) QuerySuspiciousDomainsPage(ctx context.Context, since, until time.T
 }
 
 // QueryRecentAllowedOrSuspiciousDomains returns recently seen non-malicious
-// domains for background evidence checks. The caller applies domain-keyword
-// filtering so this query stays simple and index-friendly.
+// domains for background evidence checks. Each row carries the strongest
+// recent verdict and score so the caller can apply ShouldLookup instead of
+// falling back to keyword-only matching.
 func (d *DB) QueryRecentAllowedOrSuspiciousDomains(ctx context.Context, since time.Time, limit int) ([]DomainCount, error) {
 	if !d.Enabled() {
 		return nil, ErrDisabled
@@ -629,7 +630,11 @@ func (d *DB) QueryRecentAllowedOrSuspiciousDomains(ctx context.Context, since ti
 
 	sinceStr := since.UTC().Format(time.RFC3339)
 	rows, err := d.db.QueryContext(ctx, `
-		SELECT domain, COUNT(*) AS cnt
+		SELECT domain,
+		       COUNT(*) AS cnt,
+		       CASE WHEN SUM(CASE WHEN verdict = 'SUSPICIOUS' THEN 1 ELSE 0 END) > 0
+		            THEN 'SUSPICIOUS' ELSE 'SAFE' END AS verdict,
+		       MAX(score) AS score
 		FROM analysis_log
 		WHERE verdict IN ('SAFE', 'SUSPICIOUS') AND analyzed_at >= ?
 		GROUP BY domain
@@ -643,7 +648,7 @@ func (d *DB) QueryRecentAllowedOrSuspiciousDomains(ctx context.Context, since ti
 	var results []DomainCount
 	for rows.Next() {
 		var dc DomainCount
-		if err := rows.Scan(&dc.Domain, &dc.Count); err != nil {
+		if err := rows.Scan(&dc.Domain, &dc.Count, &dc.Verdict, &dc.Score); err != nil {
 			return nil, fmt.Errorf("scan osint candidate: %w", err)
 		}
 		results = append(results, dc)

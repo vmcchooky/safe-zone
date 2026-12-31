@@ -150,9 +150,13 @@ type BlockReportFilter struct {
 }
 
 // DomainCount holds a domain and its occurrence count from audit queries.
+// Verdict and Score are filled for OSINT candidate queries so the agent can
+// apply the same ShouldLookup gate used by on-demand analysis.
 type DomainCount struct {
-	Domain string `json:"domain"`
-	Count  int    `json:"count"`
+	Domain  string `json:"domain"`
+	Count   int    `json:"count"`
+	Verdict string `json:"verdict,omitempty"`
+	Score   int    `json:"score,omitempty"`
 }
 
 type WhoisCacheEntry struct {
