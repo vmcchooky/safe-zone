@@ -8,6 +8,7 @@ import (
 
 	"safe-zone/internal/api/httputil"
 	"safe-zone/internal/buildinfo"
+	"safe-zone/internal/cache"
 	"safe-zone/internal/feed"
 	"safe-zone/internal/risk"
 )
@@ -211,6 +212,8 @@ func (h *Handler) FeedStatus(ctx context.Context) feed.StatusSummary {
 	return feed.ReadStatusSummary(ctx, h.Risk.RedisCache(), h.Config.FeedKey, h.Config.FeedPreset, h.Config.FeedSources, h.Config.FeedStaleAfter)
 }
 
+const cacheFlushScanBudget int64 = 100000
+
 func (h *Handler) CacheFlushHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		httputil.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -223,7 +226,35 @@ func (h *Handler) CacheFlushHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	httputil.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "message": "Cache flushed"})
+	deleted := int64(0)
+	if h.Risk != nil {
+		n, err := flushRuntimeCaches(r.Context(), h.Risk.RedisCache())
+		if err != nil {
+			httputil.WriteInternalError(w, r, http.StatusBadGateway, err, "failed to flush analysis caches")
+			return
+		}
+		deleted = n
+	}
+	httputil.WriteJSON(w, http.StatusOK, map[string]any{
+		"status":  "ok",
+		"message": "Whitelist reloaded and analysis caches flushed",
+		"deleted": deleted,
+	})
+}
+
+func flushRuntimeCaches(ctx context.Context, redisCache *cache.Redis) (int64, error) {
+	if redisCache == nil || !redisCache.Enabled() {
+		return 0, nil
+	}
+	var deleted int64
+	for _, pattern := range []string{"safe-zone:analysis:*", "safe-zone:osint:evidence:*"} {
+		n, err := redisCache.ScanDelete(ctx, pattern, cacheFlushScanBudget)
+		deleted += n
+		if err != nil {
+			return deleted, err
+		}
+	}
+	return deleted, nil
 }
 
 func (h *Handler) LogsExportHandler(w http.ResponseWriter, r *http.Request) {

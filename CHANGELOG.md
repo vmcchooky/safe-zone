@@ -6,6 +6,16 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Mixed-script scoring and OSINT sensitive-term matching now run on the
+  decoded Unicode form of an IDN, so a mixed-script A-label is no longer
+  invisible to those checks. Benign Vietnamese IDNs stay single-script Latin.
+- WHOIS registrable-domain extraction now uses the ICANN Public Suffix List,
+  so names such as `example.ne.jp` resolve to the registry apex. PRIVATE
+  suffixes such as `github.io` stay at the ICANN boundary.
+- `/v1/cache/flush` now reloads the whitelist and deletes analysis and OSINT
+  evidence cache keys. The response reports how many keys were removed.
+- `/v1/status` `decision_pipeline` now reports `sqlite_busy_total` so lock
+  contention can be measured before any SQLite read-connection split.
 - DNS cache keys now carry a version and the upstream-pool generation, and
   the cache evicts by total packed bytes as well as entry count. A failover
   drops answers from the previous resolver. Verdicts are unchanged.

@@ -195,11 +195,12 @@
     },
     "phish-002": {
       "verdict": "MALICIOUS",
-      "score": 85,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "homoglyph visual spoofing of apple brand (xn--pple-43d)"
       ]
     },

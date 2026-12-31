@@ -190,6 +190,7 @@ type DecisionPipelineStatus struct {
 	EnrichmentWHOISTimeoutTotal      int64   `json:"enrichment_whois_timeout_total"`
 	EnrichmentWHOISUnavailableTotal  int64   `json:"enrichment_whois_unavailable_total"`
 	EnrichmentRetryIncompleteEnabled bool    `json:"enrichment_retry_incomplete_enabled"`
+	SQLiteBusyTotal                  int64   `json:"sqlite_busy_total"`
 }
 
 func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
@@ -220,6 +221,9 @@ func (s *Service) DecisionPipelineStatus() DecisionPipelineStatus {
 		EnrichmentWHOISTimeoutTotal:              s.enrichmentWHOISTimeoutTotal.Load(),
 		EnrichmentWHOISUnavailableTotal:          s.enrichmentWHOISUnavailableTotal.Load(),
 		EnrichmentRetryIncompleteEnabled:         s.enrichRetryIncomplete,
+	}
+	if s.store != nil {
+		status.SQLiteBusyTotal = s.store.SQLiteBusyTotal()
 	}
 	if snap := s.policySnapshot.Load(); snap != nil {
 		status.PolicySnapshotRevision = snap.Revision

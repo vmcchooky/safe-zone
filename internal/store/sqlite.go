@@ -199,6 +199,28 @@ type DB struct {
 	// checksum it was built from, so a second process sharing the SQLite file
 	// detects a stale snapshot and reloads it without locking readers.
 	cidr atomic.Pointer[cidrSnapshot]
+
+	sqliteBusyTotal atomic.Int64
+}
+
+func (d *DB) noteIfBusy(err error) {
+	if d != nil && isSQLiteBusy(err) {
+		d.sqliteBusyTotal.Add(1)
+		sqliteBusyEvents.Add(1)
+	}
+}
+
+// SQLiteBusyTotal reports observed SQLITE_BUSY/LOCKED events since process
+// start, including startup WAL races. Wave 9.2 uses this measurement before
+// any read-connection split.
+func (d *DB) SQLiteBusyTotal() int64 {
+	total := sqliteBusyEvents.Load()
+	if d != nil {
+		if local := d.sqliteBusyTotal.Load(); local > total {
+			return local
+		}
+	}
+	return total
 }
 
 const schema = `
@@ -418,6 +440,8 @@ CREATE INDEX IF NOT EXISTS idx_url_ml_feedback_recorded ON url_ml_feedback(recor
 CREATE INDEX IF NOT EXISTS idx_url_ml_feedback_labeled ON url_ml_feedback(labeled);
 `
 
+var sqliteBusyEvents atomic.Int64
+
 const telemetryBufferSize = 1000
 const cleanupInterval = 1 * time.Hour
 const whitelistInsertChunkSize = 500
@@ -460,6 +484,7 @@ func execPragma(db *sql.DB, pragma string) error {
 		if !isSQLiteBusy(err) || attempt == attempts-1 {
 			return err
 		}
+		sqliteBusyEvents.Add(1)
 		time.Sleep(wait)
 	}
 	return err

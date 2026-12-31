@@ -107,7 +107,7 @@ function SystemPageContent() {
     globalLoader.show();
     try {
       await apiFetch('/v1/cache/flush', { method: 'POST' });
-      await alert({ message: 'Cache flushed successfully.', type: 'success' });
+      await alert({ message: 'Whitelist reloaded and analysis caches flushed.', type: 'success' });
     } catch (err: any) {
       await alert({ message: `Error flushing cache: ${err.message}`, type: 'error' });
     } finally {

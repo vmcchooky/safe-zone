@@ -13,6 +13,8 @@ import (
 	"safe-zone/internal/netguard"
 	"safe-zone/internal/probe"
 	"safe-zone/internal/store"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 // Result contains WHOIS domain age analysis results.
@@ -320,18 +322,43 @@ var secondLevelSuffixes = map[string]bool{
 
 // RegisteredDomain extracts the apex/registered domain from a full FQDN.
 // e.g. "mail.example.com" → "example.com", "vietcombank.com.vn" → "vietcombank.com.vn".
+// ICANN public suffixes from the Public Suffix List win; PRIVATE suffixes
+// such as github.io stay at the ICANN registrable boundary so WHOIS still
+// queries the name a registry actually holds.
 func RegisteredDomain(domain string) string {
 	domain = strings.ToLower(strings.TrimSuffix(domain, "."))
+	if domain == "" {
+		return ""
+	}
+	if registrable, ok := icannRegistrableDomain(domain); ok {
+		return registrable
+	}
+	return heuristicRegisteredDomain(domain)
+}
+
+func icannRegistrableDomain(domain string) (string, bool) {
+	suffix, icann := publicsuffix.PublicSuffix(domain)
+	if suffix == "" {
+		return "", false
+	}
+	if !icann {
+		return suffix, true
+	}
+	registrable, err := publicsuffix.EffectiveTLDPlusOne(domain)
+	if err != nil || registrable == "" {
+		return "", false
+	}
+	return registrable, true
+}
+
+func heuristicRegisteredDomain(domain string) string {
 	parts := strings.Split(domain, ".")
 	if len(parts) < 2 {
 		return ""
 	}
-	// Nếu có từ 3 phần trở lên và phần kề cuối là một hậu tố phổ biến (e.g. com, gov, co),
-	// thì tên miền đăng ký bao gồm cả 3 phần cuối (ví dụ: vietcombank.com.vn).
 	if len(parts) >= 3 && secondLevelSuffixes[parts[len(parts)-2]] {
 		return strings.Join(parts[len(parts)-3:], ".")
 	}
-	// Ngược lại, trả về 2 phần cuối (ví dụ: example.com).
 	return strings.Join(parts[len(parts)-2:], ".")
 }
 

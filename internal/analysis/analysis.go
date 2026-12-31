@@ -334,7 +334,7 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 		reasons = append(reasons, "high digit ratio")
 	}
 
-	if mixedScripts(domain) {
+	if mixedScripts(decodedLexicalDomain(domain)) {
 		score += a.config.MixedScriptScore
 		reasons = append(reasons, "mixed script characters")
 	}
@@ -676,20 +676,23 @@ func digitRatio(value string) float64 {
 
 func mixedScripts(value string) bool {
 	hasLatin := false
-	hasNonLatin := false
+	hasOther := false
 
 	for _, r := range value {
 		if r == '.' || r == '-' || unicode.IsDigit(r) {
 			continue
 		}
-		if r <= utf8.RuneSelf {
+		if unicode.Is(unicode.Latin, r) {
 			hasLatin = true
 			continue
 		}
-		hasNonLatin = true
+		if unicode.Is(unicode.Common, r) || unicode.Is(unicode.Inherited, r) {
+			continue
+		}
+		hasOther = true
 	}
 
-	return hasLatin && hasNonLatin
+	return hasLatin && hasOther
 }
 
 // suspiciousKeywordStats uses token-boundary matching (the same matcher the
