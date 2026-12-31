@@ -394,6 +394,19 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 		score = 100
 	}
 
+	// A single phishing keyword on a cheap TLD used to stay SAFE 25
+	// (`vcb-direct-login.xyz`). Lift only that still-SAFE composition into
+	// the SUSPICIOUS band; already-scored brand hits keep their own totals.
+	if score < 40 && suspiciousTLDs[tldOfDomain(domain)] {
+		for _, reason := range reasons {
+			if reason == "phishing keyword pattern" {
+				score = 40
+				reasons = append(reasons, "phishing keyword on high-risk TLD")
+				break
+			}
+		}
+	}
+
 	verdict := VerdictSafe
 	switch {
 	case score >= 70:
@@ -614,6 +627,14 @@ func NormalizeDomain(input string) (string, error) {
 	}
 
 	return value, nil
+}
+
+func tldOfDomain(domain string) string {
+	domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
+	if i := strings.LastIndex(domain, "."); i >= 0 && i+1 < len(domain) {
+		return domain[i+1:]
+	}
+	return domain
 }
 
 // decodedLexicalDomain returns the Unicode form used for lexical signals

@@ -11,6 +11,23 @@ import (
 	"time"
 )
 
+func TestBlockPageHandlerClipsOversizedQueryValues(t *testing.T) {
+	ts := newHandlerTestServer(t)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/block?domain="+strings.Repeat("a", 400)+"&path=/"+strings.Repeat("b", 3000), nil)
+	ts.Handler.BlockPageHandler(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	if strings.Contains(body, strings.Repeat("a", 254)) {
+		t.Fatal("oversized block-page domain was not clipped")
+	}
+	if strings.Contains(body, strings.Repeat("b", 2049)) {
+		t.Fatal("oversized block-page path was not clipped")
+	}
+}
+
 func TestBlockPageHandlerRendersBlockedContext(t *testing.T) {
 	ts := newHandlerTestServer(t)
 

@@ -28,10 +28,11 @@ const (
 
 // SessionClaims represents the payload stored inside the signed session cookie.
 type SessionClaims struct {
-	Username  string `json:"username"`
-	Role      string `json:"role,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
-	ExpiresAt int64  `json:"expires_at"` // Unix timestamp
+	Username   string `json:"username"`
+	Role       string `json:"role,omitempty"`
+	SessionID  string `json:"session_id,omitempty"`
+	GuestEpoch int    `json:"guest_epoch,omitempty"`
+	ExpiresAt  int64  `json:"expires_at"` // Unix timestamp
 }
 
 // GenerateSecureRandomString generates a cryptographically secure random hex string of the given byte length.
@@ -69,11 +70,22 @@ func SessionFingerprint(sessionID string) string {
 // whose fingerprint is tracked server-side for revocation; guest sessions
 // may pass an empty sessionID and are validated by the guest-access checks.
 func GenerateSessionCookieValueForRole(username, role, sessionID string, duration time.Duration, secret []byte) (string, error) {
+	return generateSessionCookieValue(username, role, sessionID, 0, duration, secret)
+}
+
+// GenerateGuestSessionCookieValue binds a guest cookie to the current guest
+// credential epoch so a password rotation invalidates outstanding cookies.
+func GenerateGuestSessionCookieValue(epoch int, duration time.Duration, secret []byte) (string, error) {
+	return generateSessionCookieValue(RoleGuest, RoleGuest, "", epoch, duration, secret)
+}
+
+func generateSessionCookieValue(username, role, sessionID string, guestEpoch int, duration time.Duration, secret []byte) (string, error) {
 	claims := SessionClaims{
-		Username:  username,
-		Role:      NormalizeRole(username, role),
-		SessionID: sessionID,
-		ExpiresAt: time.Now().Add(duration).Unix(),
+		Username:   username,
+		Role:       NormalizeRole(username, role),
+		SessionID:  sessionID,
+		GuestEpoch: guestEpoch,
+		ExpiresAt:  time.Now().Add(duration).Unix(),
 	}
 
 	claimsJSON, err := json.Marshal(claims)

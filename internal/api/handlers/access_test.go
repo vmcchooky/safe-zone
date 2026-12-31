@@ -321,6 +321,72 @@ func TestGuestAccessLifecycleAndPermissions(t *testing.T) {
 	}
 }
 
+func TestGuestPasswordRotationRevokesOutstandingCookies(t *testing.T) {
+	handler, _, testServer := newGuestAuthTestServer(t)
+	client := testServer.Client()
+
+	createReq, err := http.NewRequest(http.MethodPost, testServer.URL+"/v1/settings/guest-access", strings.NewReader(`{"enabled":true,"password":"guestpass12"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	createReq.Header.Set("Authorization", "Bearer "+handler.Config.AdminAPIKey)
+	createReq.Header.Set("Content-Type", "application/json")
+	createResp, err := client.Do(createReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = createResp.Body.Close()
+	if createResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected guest create 200, got %d", createResp.StatusCode)
+	}
+
+	loginResp, err := client.Post(testServer.URL+"/v1/auth/login", "application/json", strings.NewReader(`{"username":"guest","password":"guestpass12"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = loginResp.Body.Close() }()
+	var sessionCookie *http.Cookie
+	for _, cookie := range loginResp.Cookies() {
+		if cookie.Name == "admin_session" {
+			sessionCookie = cookie
+			break
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("expected session cookie from guest login")
+	}
+
+	rotateReq, err := http.NewRequest(http.MethodPut, testServer.URL+"/v1/settings/guest-access", strings.NewReader(`{"password":"guestpass99"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotateReq.Header.Set("Authorization", "Bearer "+handler.Config.AdminAPIKey)
+	rotateReq.Header.Set("Content-Type", "application/json")
+	rotateResp, err := client.Do(rotateReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rotateResp.Body.Close() }()
+	if rotateResp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(rotateResp.Body)
+		t.Fatalf("expected guest password rotation 200, got %d: %s", rotateResp.StatusCode, body)
+	}
+
+	staleReq, err := http.NewRequest(http.MethodGet, testServer.URL+"/v1/auth/session", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleReq.AddCookie(sessionCookie)
+	staleResp, err := client.Do(staleReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = staleResp.Body.Close() }()
+	if staleResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected rotated guest cookie to be rejected, got %d", staleResp.StatusCode)
+	}
+}
+
 func TestSettingsBundleHandler(t *testing.T) {
 	handler, storeDB, testServer := newGuestAuthTestServer(t)
 	client := testServer.Client()

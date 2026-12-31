@@ -24,7 +24,8 @@ func NewRouter(h *handlers.Handler, agentEngine *agent.Engine, assetsFS fs.FS, a
 		rootHandler = apiapp.RedirectPublicRoot
 	} else {
 		// UI-less builds must not leak the full status payload on "/".
-		rootHandler = h.RequireAuthFunc(h.StatusHandler)
+		// Guest sessions are authenticated but must not read operator status.
+		rootHandler = h.RequireAdminFunc(h.StatusHandler)
 	}
 	mux.HandleFunc("/", rootHandler)
 

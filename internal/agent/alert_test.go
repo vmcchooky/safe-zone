@@ -475,6 +475,13 @@ func contains(s, substr string) bool {
 	return false
 }
 
+func TestEscapeSlackTextNeutralizesMarkup(t *testing.T) {
+	got := escapeSlackText("evil`example.com<script>")
+	if strings.Contains(got, "`") || strings.Contains(got, "<") || strings.Contains(got, ">") {
+		t.Fatalf("slack escape left markup characters: %q", got)
+	}
+}
+
 // rewindAlertCursor moves the alert keyset back so events recorded before
 // the task construction are included in the pending backlog.
 func rewindAlertCursor(t *testing.T, task *AlertTask, since time.Time) {

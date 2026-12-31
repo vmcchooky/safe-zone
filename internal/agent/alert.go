@@ -511,11 +511,11 @@ func (t *AlertTask) sendSlack(ctx context.Context, criticalEvents []SpoofResult)
 	msg.WriteString("*🚨 Phát hiện Website giả mạo Ngân hàng / Cơ quan Nhà nước!*\n\n")
 
 	for _, e := range criticalEvents {
-		fmt.Fprintf(&msg, "• *Tên miền vi phạm:* `%s`\n", e.Domain)
-		fmt.Fprintf(&msg, "• *Phân loại:* _%s_\n", e.Category)
-		fmt.Fprintf(&msg, "• *Thương hiệu bị mạo danh:* *%s*\n", e.BrandName)
-		fmt.Fprintf(&msg, "• *Tên miền chính thức:* <https://%s|%s>\n", e.OfficialDomain, e.OfficialDomain)
-		fmt.Fprintf(&msg, "• *Lý do:* _%s_\n\n", e.Reason)
+		fmt.Fprintf(&msg, "• *Tên miền vi phạm:* `%s`\n", escapeSlackText(e.Domain))
+		fmt.Fprintf(&msg, "• *Phân loại:* _%s_\n", escapeSlackText(e.Category))
+		fmt.Fprintf(&msg, "• *Thương hiệu bị mạo danh:* *%s*\n", escapeSlackText(e.BrandName))
+		fmt.Fprintf(&msg, "• *Tên miền chính thức:* <https://%s|%s>\n", escapeSlackText(e.OfficialDomain), escapeSlackText(e.OfficialDomain))
+		fmt.Fprintf(&msg, "• *Lý do:* _%s_\n\n", escapeSlackText(e.Reason))
 	}
 	msg.WriteString("=============================================\n")
 	msg.WriteString("_🔒 Safe Zone - Bảo vệ người dân Việt Nam trước lừa đảo công nghệ cao._")
@@ -820,4 +820,14 @@ func buildDiscordPayload(payload AlertPayload) ([]byte, error) {
 	}
 
 	return json.Marshal(discord)
+}
+
+func escapeSlackText(value string) string {
+	replacer := strings.NewReplacer(
+		"&", "&amp;",
+		"<", "&lt;",
+		">", "&gt;",
+		"`", "'",
+	)
+	return replacer.Replace(value)
 }

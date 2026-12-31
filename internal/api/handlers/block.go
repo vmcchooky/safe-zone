@@ -34,6 +34,9 @@ const (
 	maxReportContactLength = 256
 	maxReportNoteLength    = 2000
 	maxReportPathLength    = 2048
+	maxBlockDomainLength   = 253
+	maxBlockPathLength     = 2048
+	maxBlockTextLength     = 256
 )
 
 func (h *Handler) BlockPageHandler(w http.ResponseWriter, r *http.Request) {
@@ -45,8 +48,8 @@ func (h *Handler) BlockPageHandler(w http.ResponseWriter, r *http.Request) {
 	data := blockPageData{
 		Domain:          blockedDomainFromRequest(r),
 		RequestedPath:   blockedPathFromRequest(r),
-		Category:        firstNonEmpty(r.URL.Query().Get("category"), "policy block"),
-		Reason:          firstNonEmpty(r.URL.Query().Get("reason"), "This request was redirected because the requested domain matched a Safe Zone block policy."),
+		Category:        clipBlockText(firstNonEmpty(r.URL.Query().Get("category"), "policy block"), maxBlockTextLength),
+		Reason:          clipBlockText(firstNonEmpty(r.URL.Query().Get("reason"), "This request was redirected because the requested domain matched a Safe Zone block policy."), maxBlockTextLength),
 		SupportEmail:    strings.TrimSpace(config.String("SAFE_ZONE_BLOCK_PAGE_SUPPORT_EMAIL", "")),
 		ReportReceived:  r.URL.Query().Get("reported") == "1",
 		RequestID:       serve.RequestID(r.Context()),
@@ -157,13 +160,13 @@ func blockedPathFromRequest(r *http.Request) string {
 		return ""
 	}
 	if value := strings.TrimSpace(r.URL.Query().Get("path")); value != "" {
-		return value
+		return clipBlockText(value, maxBlockPathLength)
 	}
 	if value := strings.TrimSpace(r.Header.Get("X-Original-Path")); value != "" {
-		return value
+		return clipBlockText(value, maxBlockPathLength)
 	}
 	if r.URL.Path != "" && r.URL.Path != "/block" && r.URL.Path != "/block/report" {
-		return r.URL.Path
+		return clipBlockText(r.URL.Path, maxBlockPathLength)
 	}
 	return "/"
 }
@@ -177,7 +180,15 @@ func normalizeBlockPageDomain(value string) string {
 		value = host
 	}
 	value = strings.Trim(value, "[]")
-	return strings.TrimSuffix(value, ".")
+	value = strings.TrimSuffix(value, ".")
+	return clipBlockText(value, maxBlockDomainLength)
+}
+
+func clipBlockText(value string, max int) string {
+	if max <= 0 || len(value) <= max {
+		return value
+	}
+	return value[:max]
 }
 
 func firstNonEmpty(values ...string) string {

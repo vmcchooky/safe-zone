@@ -104,7 +104,18 @@ func (h *Handler) AuthLoginHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	token, err := auth.GenerateSessionCookieValueForRole(username, role, sessionID, adminSessionTTL, h.Config.SessionSecret)
+	var token string
+	var err error
+	if role == auth.RoleGuest {
+		cfg, cfgErr := h.loadGuestAccessConfig(r.Context())
+		if cfgErr != nil {
+			httputil.WriteError(w, http.StatusServiceUnavailable, "authentication store unavailable")
+			return
+		}
+		token, err = auth.GenerateGuestSessionCookieValue(cfg.Epoch, adminSessionTTL, h.Config.SessionSecret)
+	} else {
+		token, err = auth.GenerateSessionCookieValueForRole(username, role, sessionID, adminSessionTTL, h.Config.SessionSecret)
+	}
 	if err != nil {
 		httputil.WriteError(w, http.StatusInternalServerError, "failed to generate session")
 		return

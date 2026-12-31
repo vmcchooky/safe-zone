@@ -111,6 +111,8 @@ var warningTerms = []string{
 var sensitiveDomainTerms = []string{
 	"dichvucong", "congdichvu", "nganhang", "bank", "thuethunhap", "thue",
 	"baohiem", "bhxh", "congan", "police", "dvc", "vneid", "govvn",
+	"ngân-hàng", "ngan-hang", "dịch-vụ-công", "dich-vu-cong",
+	"bảo-hiểm", "bao-hiem", "công-an", "cong-an",
 }
 
 var titlePattern = regexp.MustCompile(`(?is)<title[^>]*>\s*(.*?)\s*</title>`)
@@ -525,6 +527,17 @@ func (s *Service) Cached(ctx context.Context, domain string) (Report, bool) {
 	return report, true
 }
 
+// FlushMemory drops process-local OSINT reports so an operator cache flush
+// cannot keep serving evidence that Redis has already deleted.
+func (s *Service) FlushMemory() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.memory = make(map[string]Report)
+	s.mu.Unlock()
+}
+
 func ShouldLookup(domain string, result analysis.Result) bool {
 	normalized, err := analysis.NormalizeDomain(domain)
 	if err != nil {
@@ -787,6 +800,11 @@ func cloneValidatedTransport(base http.RoundTripper, serverName, scheme string) 
 		transport = http.DefaultTransport.(*http.Transport).Clone()
 	}
 	transport.DisableKeepAlives = true
+	// Match netguard: ambient HTTP_PROXY would send the pinned request to
+	// the proxy, so DialContext would never see the validated destination.
+	if !netguard.OutboundProxyEnabled() {
+		transport.Proxy = nil
+	}
 	//nolint:staticcheck // Clear the legacy hook too so a cloned transport cannot bypass validated IP pinning.
 	transport.DialTLS = nil
 	transport.DialTLSContext = nil

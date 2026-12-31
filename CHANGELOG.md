@@ -6,6 +6,20 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- OSINT fetches now ignore ambient `HTTP_PROXY` unless
+  `SAFE_ZONE_OUTBOUND_PROXY` is opted in, matching the other guarded clients.
+- Guest cookies are bound to a credential epoch, so rotating the guest
+  password invalidates outstanding guest sessions.
+- UI-less `GET /` now requires the admin role, matching `/v1/status`.
+- Compose trusted proxies default to the Compose network `172.18.0.0/16`
+  instead of the whole Docker pool `172.16.0.0/12`.
+- `/v1/cache/flush` also drops process-local OSINT reports and the SQLite
+  WHOIS cache. Block-page query values are length-capped, and Slack alerts
+  escape interpolated fields.
+- OSINT sensitive-term matching now includes Vietnamese banking and public
+  service spellings on the decoded IDN.
+- A phishing keyword on a high-risk TLD now leaves the SAFE band, so names
+  such as `vcb-direct-login.xyz` score SUSPICIOUS instead of SAFE 25.
 - Mixed-script scoring and OSINT sensitive-term matching now run on the
   decoded Unicode form of an IDN, so a mixed-script A-label is no longer
   invisible to those checks. Benign Vietnamese IDNs stay single-script Latin.

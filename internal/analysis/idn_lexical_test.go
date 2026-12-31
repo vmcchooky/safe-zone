@@ -61,6 +61,14 @@ func TestMixedScriptIDNDetectedAfterDecode(t *testing.T) {
 	}
 }
 
+func TestKeywordOnHighRiskTLDLeavesSafeBand(t *testing.T) {
+	analyzer := NewAnalyzerWithBrandStore(config.DefaultAnalysisConfig(), NewMemoryBrandStore(DefaultTrustedBrands()))
+	result := analyzer.Analyze("vcb-direct-login.xyz")
+	if result.Verdict != VerdictSuspicious || result.Score < 40 {
+		t.Fatalf("vcb-direct-login.xyz = %s %d %v, want SUSPICIOUS >= 40", result.Verdict, result.Score, result.Reasons)
+	}
+}
+
 func TestBenignVietnameseIDNIsNotMixedScript(t *testing.T) {
 	analyzer := NewAnalyzerWithBrandStore(config.DefaultAnalysisConfig(), nil)
 	result := analyzer.Analyze("nhà-hàng-phở-hà-nội-quận-1.vn")

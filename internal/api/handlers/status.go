@@ -234,6 +234,15 @@ func (h *Handler) CacheFlushHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		deleted = n
+		if osintService := h.Risk.OSINT(); osintService != nil {
+			osintService.FlushMemory()
+		}
+		if storeDB := h.Risk.StoreDB(); storeDB != nil {
+			if err := storeDB.ClearWhoisCache(r.Context()); err != nil {
+				httputil.WriteStoreError(w, r, err, "failed to flush the WHOIS cache")
+				return
+			}
+		}
 	}
 	httputil.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":  "ok",
