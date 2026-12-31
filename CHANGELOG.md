@@ -6,6 +6,11 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Lexical scoring no longer treats punycode A-labels as DGA input, counts
+  hyphens on the decoded Unicode name, and matches keywords on that decoded
+  form. Benign Vietnamese IDNs such as
+  `nhà-hàng-phở-hà-nội-quận-1.vn` are no longer blocked as MALICIOUS solely
+  because of punycode encoding. Homoglyph brand detection is unchanged.
 - `/v1/analyze?include_evidence=1` now returns OSINT evidence only for admin callers.
   Guest and anonymous lookups still receive the verdict, without the evidence array.
 - OSINT `ShouldLookup` no longer treats a SAFE punycode-only score of 35 as enough
