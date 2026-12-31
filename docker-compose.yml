@@ -218,6 +218,10 @@ services:
       SAFE_ZONE_RATELIMIT_DOT_BURST: ${SAFE_ZONE_RATELIMIT_DOT_BURST:-20}
     volumes:
       - app-data:/app/data
+      # Local/test stacks generate the admin API key in core-api and persist
+      # it here. dns-resolver reuses that file so /metrics and GET / accept
+      # the same generated bearer key.
+      - app-tmp:/app/tmp
       - ./ops/secrets:/app/ops/secrets:ro
       - ${SAFE_ZONE_ML_BUNDLE_HOST_DIR:-./deploy/model-bundle/current}:/app/models/safe-zone/current:ro
     # Same containment as core-api: unprivileged ports, no capabilities
