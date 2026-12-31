@@ -51,6 +51,10 @@ func TestClassifyCategory(t *testing.T) {
 		{"minecraft.net", "gaming"},
 		{"epicgames.com", "gaming"},
 		{"twitch.tv", "gaming"},
+		{"playgame.vn", "gaming"},
+		{"arcade-zone.com", "gaming"},
+		{"notgamingrelated.com", "uncategorized"},
+		{"myarcadehub.com", "uncategorized"},
 	}
 
 	for _, tt := range tests {

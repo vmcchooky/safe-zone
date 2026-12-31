@@ -6,6 +6,9 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Gaming category matching now uses whole DNS tokens, so substrings such as
+  `notgamingrelated.com` are no longer classified as gaming and blocked by
+  category policy.
 - Lexical scoring no longer treats punycode A-labels as DGA input, counts
   hyphens on the decoded Unicode name, and matches keywords on that decoded
   form. Benign Vietnamese IDNs such as
