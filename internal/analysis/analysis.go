@@ -178,7 +178,7 @@ func ClassifyCategory(domain string) string {
 	}
 	gamingKeywords := []string{"gaming", "arcade", "playgame"}
 	for _, kw := range gamingKeywords {
-		if strings.Contains(domain, kw) {
+		if keywordMatchesTokens(tokens, kw) {
 			return "gaming"
 		}
 	}
