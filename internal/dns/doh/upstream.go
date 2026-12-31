@@ -28,6 +28,9 @@ type UpstreamResolver struct {
 
 	validatedMu    sync.Mutex
 	validatedHosts map[string]time.Time
+
+	generation uint64
+	activeURL  string
 }
 
 type UpstreamEndpoint struct {
@@ -48,7 +51,23 @@ func NewUpstreamResolver(raw string, client *http.Client) *UpstreamResolver {
 	for _, endpointURL := range urls {
 		endpoints = append(endpoints, UpstreamEndpoint{URL: endpointURL, Healthy: true})
 	}
-	return &UpstreamResolver{endpoints: endpoints, client: client}
+	resolver := &UpstreamResolver{endpoints: endpoints, client: client, generation: 1}
+	if len(endpoints) > 0 {
+		resolver.activeURL = endpoints[0].URL
+	}
+	return resolver
+}
+
+// Generation reports the upstream-pool generation. It increments whenever the
+// active endpoint changes, so the DNS cache can drop answers from the previous
+// resolver.
+func (u *UpstreamResolver) Generation() uint64 {
+	if u == nil {
+		return 0
+	}
+	u.mu.RLock()
+	defer u.mu.RUnlock()
+	return u.generation
 }
 
 func parseUpstreamURLs(raw string) []string {
@@ -97,6 +116,10 @@ func (u *UpstreamResolver) Status() map[string]any {
 func (u *UpstreamResolver) orderedEndpoints() []UpstreamEndpoint {
 	u.mu.RLock()
 	defer u.mu.RUnlock()
+	return u.orderedEndpointsLocked()
+}
+
+func (u *UpstreamResolver) orderedEndpointsLocked() []UpstreamEndpoint {
 	endpoints := append([]UpstreamEndpoint(nil), u.endpoints...)
 	sort.SliceStable(endpoints, func(i, j int) bool {
 		if endpoints[i].Healthy != endpoints[j].Healthy {
@@ -111,6 +134,17 @@ func (u *UpstreamResolver) orderedEndpoints() []UpstreamEndpoint {
 		return endpoints[i].latency < endpoints[j].latency
 	})
 	return endpoints
+}
+
+func (u *UpstreamResolver) refreshGenerationLocked() {
+	active := ""
+	if endpoints := u.orderedEndpointsLocked(); len(endpoints) > 0 {
+		active = endpoints[0].URL
+	}
+	if active != u.activeURL {
+		u.activeURL = active
+		u.generation++
+	}
 }
 
 // validateEndpoint runs the outbound URL/DNS validation for an endpoint,
@@ -197,6 +231,7 @@ func (u *UpstreamResolver) markSuccess(endpointURL string, latency time.Duration
 			u.endpoints[i].latency = latency
 			u.endpoints[i].Failures = 0
 			u.endpoints[i].LastError = ""
+			u.refreshGenerationLocked()
 			return
 		}
 	}
@@ -212,6 +247,7 @@ func (u *UpstreamResolver) markFailure(endpointURL string, err error) {
 			if err != nil {
 				u.endpoints[i].LastError = err.Error()
 			}
+			u.refreshGenerationLocked()
 			return
 		}
 	}
