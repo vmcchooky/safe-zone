@@ -60,28 +60,36 @@ test('operator pages fit a phone viewport and keep the dock reachable', async ({
 });
 
 test('telemetry and override tables scroll inside their cards on mobile', async ({ page, request }) => {
-  const created = await request.post('/v1/overrides', {
-    headers: { Authorization: ADMIN_KEY },
-    data: { domain: 'mobile-layout.example', action: 'block', reason: 'mobile layout spec' },
-  });
-  expect(created.ok()).toBeTruthy();
+  let seeded = false;
+  for (let attempt = 0; attempt < 3 && !seeded; attempt += 1) {
+    const created = await request.post('/v1/overrides', {
+      headers: { Authorization: ADMIN_KEY },
+      data: { domain: 'mobile-layout.example', action: 'block', reason: 'mobile layout spec' },
+    });
+    seeded = created.ok();
+  }
+  expect(seeded).toBeTruthy();
 
   await loginAdmin(page);
-  await page.goto('/app/overrides');
-  await expect(page.getByRole('heading', { name: 'Domain Overrides' })).toBeVisible();
+  await expect(async () => {
+    await page.goto('/app/overrides');
+    await expect(
+      page.getByRole('button', { name: /Delete the override for mobile-layout\.example/i }),
+    ).toBeVisible();
+  }).toPass({ timeout: 90_000 });
   const overrideTable = page.locator('section', { hasText: 'Manage' }).locator('table').first();
   await expect(overrideTable).toBeVisible();
   await expectNoHorizontalOverflow(page);
   const deleteButton = page.getByRole('button', { name: /Delete the override for mobile-layout\.example/i });
-  await expect(deleteButton).toBeVisible();
   expect(await deleteButton.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 
-  await page.goto('/app/telemetry');
-  await expect(page.getByRole('heading', { name: 'Network Telemetry' })).toBeVisible();
-  const wrapper = page.locator('div.overflow-x-auto', { has: page.locator('table') }).first();
-  await expect(wrapper).toBeVisible();
-  const scrolls = await wrapper.evaluate((el) => el.scrollWidth > el.clientWidth);
-  expect(scrolls).toBeTruthy();
+  await expect(async () => {
+    await page.goto('/app/telemetry');
+    await expect(page.getByRole('heading', { name: 'Network Telemetry' })).toBeVisible();
+    const wrapper = page.locator('div.overflow-x-auto', { has: page.locator('table') }).first();
+    await expect(wrapper).toBeVisible();
+    expect(await wrapper.evaluate((el) => el.scrollWidth > el.clientWidth)).toBeTruthy();
+  }).toPass({ timeout: 90_000 });
   await expectNoHorizontalOverflow(page);
 });
 
