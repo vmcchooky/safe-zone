@@ -14,6 +14,9 @@ func TestBenignIDNNotScoredAsDGA(t *testing.T) {
 		"bảo-hiểm-xã-hội-trực-tuyến.gov.vn",
 		"münchen.de",
 		"café-paris-bistro.fr",
+		"thànhphốhồchíminh.vn",
+		"trườngđạihọc.vn",
+		"viễnthông.vn",
 	} {
 		result := analyzer.Analyze(domain)
 		if result.Verdict == VerdictMalicious {
