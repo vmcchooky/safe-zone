@@ -217,7 +217,7 @@ func (c *ResponseCache) snapshotHit(key responseCacheKey, claimRefresh bool) (*d
 	c.lru.MoveToFront(element)
 	claimed := false
 	if claimRefresh && !c.refreshing[key] && refreshDue(entry, now) {
-		c.refreshing[key] = true
+		c.claimRefreshLocked(key)
 		claimed = true
 	}
 	return entry.message, entry.message.Question[0].Name, uint32(age / time.Second), true, claimed
