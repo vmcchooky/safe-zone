@@ -339,7 +339,7 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 		reasons = append(reasons, "mixed script characters")
 	}
 
-	if keywordCount, keywordScore := a.suspiciousKeywordStats(domain); keywordScore > 0 {
+	if keywordCount, keywordScore := a.suspiciousKeywordStats(decodedLexicalDomain(domain)); keywordScore > 0 {
 		score += keywordScore
 		reasons = append(reasons, "phishing keyword pattern")
 		if keywordCount >= 2 {
@@ -372,6 +372,7 @@ func (a *Analyzer) analyzeWithBrandsSet(input string, brands []Brand, suffixes m
 	// check entirely, so one inserted "-" switched the DGA evidence off.
 	// Only shared-hosting and trusted-brand roots stay exempt (FP guards).
 	if len(mainLabel) >= 10 &&
+		!strings.Contains(domain, "xn--") &&
 		// Self-service and delegated hosting roots both need entropy
 		// suppression; only the delegated subset receives CDN FP/TLS caps.
 		!IsSharedHostingRoot(rootDomain) &&
@@ -615,23 +616,28 @@ func NormalizeDomain(input string) (string, error) {
 	return value, nil
 }
 
-// domainHyphenCount counts attacker-chosen hyphens, excluding punycode
-// encoding syntax: a legitimate IDN's A-label hyphens are the xn-- prefix
-// (2) plus the delimiter (1 when encoded tail follows), none of which the
-// registrant chose as visible hyphens.
+// decodedLexicalDomain returns the Unicode form used for lexical signals
+// that should follow the name a user sees. Identity, cache keys, and feed
+// matching stay on the ASCII A-label.
+func decodedLexicalDomain(domain string) string {
+	if !strings.Contains(domain, "xn--") {
+		return domain
+	}
+	decoded, err := idna.ToUnicode(domain)
+	if err != nil || decoded == "" {
+		return domain
+	}
+	return decoded
+}
+
+// domainHyphenCount counts attacker-chosen hyphens on the decoded Unicode
+// name. Punycode A-label payloads contain encoding hyphens that the
+// registrant never published, and counting those pushed benign Vietnamese
+// IDNs over the hyphen threshold.
 func domainHyphenCount(domain string) int {
 	count := 0
-	for _, label := range strings.Split(domain, ".") {
-		h := strings.Count(label, "-")
-		if strings.HasPrefix(label, "xn--") {
-			h -= 2
-			if h > 0 {
-				h--
-			}
-		}
-		if h > 0 {
-			count += h
-		}
+	for _, label := range strings.Split(decodedLexicalDomain(domain), ".") {
+		count += strings.Count(label, "-")
 	}
 	return count
 }

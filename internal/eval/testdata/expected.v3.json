@@ -515,13 +515,12 @@
     },
     "idn-01": {
       "verdict": "MALICIOUS",
-      "score": 100,
+      "score": 85,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
-        "homoglyph visual spoofing of paypal brand (xn--pypal-4ve)",
-        "high_entropy_dga_suspected"
+        "homoglyph visual spoofing of paypal brand (xn--pypal-4ve)"
       ]
     },
     "idn-02": {
@@ -536,24 +535,22 @@
     },
     "idn-03": {
       "verdict": "MALICIOUS",
-      "score": 100,
+      "score": 85,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
-        "homoglyph visual spoofing of apple brand (xn--pple-43d)",
-        "high_entropy_dga_suspected"
+        "homoglyph visual spoofing of apple brand (xn--pple-43d)"
       ]
     },
     "idn-04": {
       "verdict": "MALICIOUS",
-      "score": 100,
+      "score": 85,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
-        "homoglyph visual spoofing of amazon brand (xn--mazon-3ve)",
-        "high_entropy_dga_suspected"
+        "homoglyph visual spoofing of amazon brand (xn--mazon-3ve)"
       ]
     },
     "idn-05": {
@@ -856,13 +853,12 @@
     },
     "phish-002": {
       "verdict": "MALICIOUS",
-      "score": 100,
+      "score": 85,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
-        "homoglyph visual spoofing of apple brand (xn--pple-43d)",
-        "high_entropy_dga_suspected"
+        "homoglyph visual spoofing of apple brand (xn--pple-43d)"
       ]
     },
     "phish-003": {
