@@ -37,9 +37,12 @@ func newGuardedURLService(t *testing.T, redisCache *cache.Redis) *Service {
 		t.Fatal(err)
 	}
 	service := NewService(Options{
-		AnalysisConfig:  config.DefaultAnalysisConfig(),
-		Redis:           redisCache,
-		RedisTimeout:    100 * time.Millisecond,
+		AnalysisConfig: config.DefaultAnalysisConfig(),
+		Redis:          redisCache,
+		// CI race load made 100ms miniredis lookups time out. The URL guard
+		// then failed open and the pinned false-positive ceiling went red.
+		// This fixture is not a timeout test, so give Redis a full second.
+		RedisTimeout:    time.Second,
 		TTLAllowed:      time.Hour,
 		TTLSuspicious:   time.Hour,
 		TTLBlocked:      time.Hour,

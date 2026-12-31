@@ -6,6 +6,8 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- URL shadow guard tests now allow a 1s Redis timeout so CI race load does not
+  fail-open the trusted-host hold and trip the pinned false-positive ceiling.
 - dns-resolver `GET /` now requires the admin bearer key, matching `/metrics`.
   The snapshot exposes upstream, whitelist, feed, and pipeline state. Public
   liveness remains on `/healthz` and `/readyz`. Local/test stacks reuse the
