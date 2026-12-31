@@ -54,6 +54,11 @@ type SourceStatus struct {
 	FinishedAt        string     `json:"finished_at,omitempty"`
 	ParserDrift       bool       `json:"parser_drift"`
 	ParserDriftReason string     `json:"parser_drift_reason,omitempty"`
+	DropFloor         bool       `json:"drop_floor,omitempty"`
+	DropFloorReason   string     `json:"drop_floor_reason,omitempty"`
+	PreviousLive      int64      `json:"previous_live,omitempty"`
+	Checksum          string     `json:"checksum,omitempty"`
+	ChecksumChanged   bool       `json:"checksum_changed,omitempty"`
 	// EmptyIngest marks a successful sync that produced zero valid domains.
 	//
 	// This is the additive-path counterpart to the Replace guard that refuses to
@@ -311,6 +316,23 @@ func parserDriftStatus(stats ParseStats, ratio float64, minInvalid int) (bool, s
 	return true, fmt.Sprintf("invalid ratio %.0f%% (%d invalid / %d candidates)", invalidRatio*100, stats.Invalid, totalCandidates)
 }
 
+func dropFloorStatus(previousLive int64, nextValid int, ratio float64) (bool, string) {
+	if previousLive <= 0 {
+		return false, ""
+	}
+	if ratio <= 0 || ratio >= 1 {
+		ratio = 0.5
+	}
+	floor := int64(float64(previousLive) * ratio)
+	if floor < 1 {
+		floor = 1
+	}
+	if int64(nextValid) >= floor {
+		return false, ""
+	}
+	return true, fmt.Sprintf("replace kept %d valid domains from %d live members (floor %.0f%%)", nextValid, previousLive, ratio*100)
+}
+
 func recordSyncFailure(ctx context.Context, redisCache *cache.Redis, feedKey string, source string, syncErr error) error {
 	if redisCache == nil || !redisCache.Enabled() {
 		return cache.ErrDisabled
@@ -352,6 +374,11 @@ func recordSyncSuccess(ctx context.Context, redisCache *cache.Redis, report Sync
 		FinishedAt:        report.FinishedAt,
 		ParserDrift:       report.ParserDrift,
 		ParserDriftReason: report.ParserDriftReason,
+		DropFloor:         report.DropFloor,
+		DropFloorReason:   report.DropFloorReason,
+		PreviousLive:      report.PreviousLive,
+		Checksum:          report.Checksum,
+		ChecksumChanged:   report.ChecksumChanged,
 		// Derived here rather than at the call sites so no sync path can forget
 		// it: every path that reaches recordSyncSuccess has already decided the
 		// sync succeeded, and a success with nothing in it is the case worth

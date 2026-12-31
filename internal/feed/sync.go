@@ -3,12 +3,15 @@ package feed
 import (
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -157,6 +160,7 @@ type SyncOptions struct {
 	Client                     *http.Client
 	ParserDriftInvalidRatio    float64
 	ParserDriftMinInvalid      int
+	DropFloorRatio             float64
 	CacheInvalidationMinWrites int64
 	TTL                        time.Duration
 	// ChurnTTL is the shortened expiry window applied to members whose
@@ -179,6 +183,11 @@ type SyncReport struct {
 	FinishedAt        string          `json:"finished_at"`
 	ParserDrift       bool            `json:"parser_drift"`
 	ParserDriftReason string          `json:"parser_drift_reason,omitempty"`
+	DropFloor         bool            `json:"drop_floor,omitempty"`
+	DropFloorReason   string          `json:"drop_floor_reason,omitempty"`
+	PreviousLive      int64           `json:"previous_live,omitempty"`
+	Checksum          string          `json:"checksum,omitempty"`
+	ChecksumChanged   bool            `json:"checksum_changed,omitempty"`
 	CacheInvalidated  bool            `json:"cache_invalidated"`
 	FeedRevision      int64           `json:"feed_revision,omitempty"`
 	Admission         *AdmissionStats `json:"admission,omitempty"`
@@ -262,6 +271,8 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		return fail(err)
 	}
 	defer closeReader()
+	hasher := sha256.New()
+	reader = io.NopCloser(io.TeeReader(reader, hasher))
 
 	report := SyncReport{
 		Source:     options.Source,
@@ -454,6 +465,12 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 			_ = redisCache.Delete(ctx, stagingKey)
 			return fail(fmt.Errorf("refusing replace sync with zero valid domains from %q (live feed preserved)", options.Source))
 		}
+		if activeKey, _, resolveErr := ResolveActiveKey(ctx, redisCache, options.Key); resolveErr == nil {
+			if previousLive, countErr := redisCache.ZCount(ctx, activeKey, strconv.FormatInt(time.Now().Unix(), 10), "+inf"); countErr == nil {
+				report.PreviousLive = previousLive
+				report.DropFloor, report.DropFloorReason = dropFloorStatus(previousLive, stats.Valid, options.DropFloorRatio)
+			}
+		}
 		// Swap the generation and bump its revision in one script: a
 		// crash between a separate rename and increment would leave the
 		// new feed live under the old epoch, so cached verdicts would
@@ -470,6 +487,13 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 	report.Written = written
 	report.Stats = stats
 	report.RedisAddr = options.RedisAddr
+	report.Checksum = hex.EncodeToString(hasher.Sum(nil))
+	if redisCache != nil {
+		var previous SourceStatus
+		if found, getErr := redisCache.GetJSON(ctx, StatusKey(options.Key, options.Source), &previous); getErr == nil && found && previous.Checksum != "" {
+			report.ChecksumChanged = previous.Checksum != report.Checksum
+		}
+	}
 	report.ParserDrift, report.ParserDriftReason = parserDriftStatus(
 		report.Stats,
 		options.ParserDriftInvalidRatio,
