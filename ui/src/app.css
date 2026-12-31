@@ -1,8 +1,11 @@
 .auth-screen {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 16px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background:
     radial-gradient(circle at top left, rgba(244, 114, 182, 0.2), transparent 28%),
     radial-gradient(circle at top right, rgba(14, 165, 233, 0.2), transparent 32%),
@@ -114,7 +117,8 @@
 
 .shell {
   height: 100vh;
-  width: 100vw;
+  height: 100dvh;
+  width: 100%;
   overflow: hidden;
   position: relative;
   display: flex;
@@ -344,10 +348,23 @@
 }
 
 @media (max-width: 760px) {
+  .shell-floating-header {
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  .shell-floating-brand {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
   .shell-brand {
     flex-basis: 0;
     max-width: 0;
-    margin-left: -76px;
+    margin-left: -72px;
     padding: 0;
     border-color: transparent;
     box-shadow: none;
@@ -358,28 +375,71 @@
     pointer-events: none;
   }
 
+  .guest-brand-mark {
+    flex-basis: 52px;
+    width: 52px;
+    height: 52px;
+  }
+
+  .guest-brand-logo {
+    width: 52px;
+    height: 52px;
+  }
+
+  .shell-header-actions {
+    gap: 6px;
+    padding: 4px;
+    border-radius: 16px;
+    min-width: 0;
+    max-width: calc(100vw - 84px);
+  }
+
+  .shell-badge {
+    min-height: 36px;
+    padding: 0 8px;
+    gap: 5px;
+    border-radius: 12px;
+    font-size: 0.78rem;
+    min-width: 0;
+  }
+
+  .shell-badge strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 84px;
+  }
+
+  .shell-toolbar-button,
+  .shell-logout-btn {
+    min-height: 40px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 10px;
+  }
+
   .shell-floating-dock-wrapper {
     right: 0;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: max(10px, env(safe-area-inset-bottom));
     left: 0;
-    padding: 0 12px;
+    padding: 0 10px;
   }
 
   .shell-floating-dock-inner {
     width: 100%;
     max-width: 100%;
-    gap: 6px;
-    padding: 6px;
+    gap: 4px;
+    padding: 5px;
     border-radius: 20px;
     scroll-snap-type: x mandatory;
     touch-action: pan-x;
   }
 
   .shell-floating-dock-inner a {
-    flex-basis: clamp(72px, 22vw, 92px);
-    min-width: 0;
-    height: 58px;
-    padding: 0 8px;
+    flex: 1 1 0;
+    min-width: 58px;
+    height: 56px;
+    padding: 0 6px;
     border-radius: 16px;
     gap: 4px;
     scroll-snap-align: center;
@@ -391,11 +451,42 @@
   }
 
   .shell-floating-dock-inner a .dock-label {
-    font-size: clamp(0.65rem, 2.7vw, 0.75rem);
+    font-size: clamp(0.62rem, 2.7vw, 0.72rem);
     white-space: nowrap;
   }
 
   .shell-floating-dock-inner a:hover {
+    transform: none;
+  }
+
+  .auth-card {
+    padding: 22px;
+    border-radius: 24px;
+  }
+
+  .auth-meta {
+    flex-wrap: wrap;
+    gap: 6px 16px;
+  }
+
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .shell-header-actions .shell-badge:nth-child(2) {
+    display: none;
+  }
+}
+
+@media (hover: none) {
+  .shell-floating-dock-inner a:hover,
+  .button-primary:hover,
+  .button-secondary:hover,
+  .button-danger:hover {
     transform: none;
   }
 }
@@ -411,7 +502,7 @@
   overflow-anchor: none;
   -ms-overflow-style: none;
   scrollbar-width: none;
-  padding: 100px 24px 0; /* Top header padding */
+  padding: calc(100px + env(safe-area-inset-top, 0px)) 24px 0; /* Top header padding */
 }
 
 .shell-main::-webkit-scrollbar {
@@ -422,7 +513,7 @@
   max-width: 1400px;
   margin: 0 auto;
   min-height: 100%;
-  padding-bottom: 150px; /* Force scrollable space for bottom dock */
+  padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); /* Force scrollable space for bottom dock */
 }
 
 .shell-banner {
@@ -589,17 +680,8 @@
 }
 
 @media (max-width: 560px) {
-  .guest-notice-bubble {
-    left: -19px;
-    width: min(340px, calc(100vw - 40px));
-  }
-
   .guest-notice-bubble-line {
     white-space: normal;
-  }
-
-  .guest-notice-bubble::before {
-    left: 32px;
   }
 }
 
@@ -716,4 +798,80 @@
 .shell-logout-btn:active {
   transform: translateY(1px) scale(0.95);
   box-shadow: inset 0 2px 4px rgba(239, 68, 68, 0.2);
+}
+
+.guest-brand-logo {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background-color: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  padding: 3px;
+}
+
+.guest-notice-bell.is-open .guest-notice-bubble {
+  visibility: visible;
+  opacity: 1;
+  transform: translate(0, 0) scale(1);
+  transition-delay: 0s;
+}
+
+.guest-notice-bell.is-open {
+  color: #92400e;
+  background: #fffbeb;
+  border-color: rgba(217, 119, 6, 0.48);
+}
+
+@media (max-width: 760px) {
+  .shell-main {
+    padding: calc(74px + env(safe-area-inset-top, 0px)) 12px 0;
+  }
+
+  .shell-content {
+    padding-bottom: calc(118px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .guest-notice-bubble {
+    left: 50%;
+    width: min(320px, calc(100vw - 24px));
+    transform: translate(-50%, -7px) scale(0.96);
+    transform-origin: top center;
+  }
+
+  .guest-notice-bubble::before {
+    left: calc(50% - 6px);
+  }
+
+  .guest-notice-bell:hover .guest-notice-bubble,
+  .guest-notice-bell:focus-visible .guest-notice-bubble,
+  .guest-notice-bell.is-open .guest-notice-bubble {
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@media (max-width: 380px) {
+  .shell-main {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .info-tooltip-panel {
+    position: fixed;
+    top: calc(80px + env(safe-area-inset-top, 0px));
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    transform: none !important;
+  }
+}
+
+@media (hover: none) {
+  .event-card-tilt-left:hover,
+  .event-card-tilt-right:hover {
+    transform: none !important;
+  }
 }

@@ -172,14 +172,17 @@ export function OverridesPage() {
       </motion.div>
 
       {/* Add Override Form */}
-      <section className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm relative overflow-hidden">
+      <section className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden">
         <h2 className="text-base font-semibold text-slate-800 mb-4 flex items-center gap-2">
           <Plus className="w-5 h-5 text-pink-500" />
           Add New Override
         </h2>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="flex items-start gap-4">
-          <div className="w-72 shrink-0 space-y-1">
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-start gap-3 sm:gap-4"
+        >
+          <div className="w-full sm:w-72 sm:shrink-0 space-y-1">
             <input
               type="text"
               placeholder="e.g., trusted-domain.com"
@@ -200,7 +203,7 @@ export function OverridesPage() {
                 transition={{ type: 'spring', stiffness: 500, damping: 15 }}
                 type="button"
                 onClick={() => field.onChange(field.value === 'allow' ? 'block' : 'allow')}
-                className={`w-32 h-11 rounded-xl text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2 shrink-0 ${
+                className={`w-full sm:w-32 h-11 rounded-xl text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2 shrink-0 ${
                   field.value === 'allow'
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
                     : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
@@ -216,7 +219,7 @@ export function OverridesPage() {
             )}
           />
 
-          <div className="flex-1 space-y-1">
+          <div className="w-full sm:flex-1 sm:min-w-[200px] space-y-1">
             <input
               type="text"
               placeholder="Reason for override..."
@@ -234,7 +237,7 @@ export function OverridesPage() {
             type="submit"
             disabled={isSubmitting || !canMutate}
             title={canMutate ? 'Add the override' : READ_ONLY_HINT}
-            className="w-24 h-11 bg-slate-900 text-white text-sm font-medium rounded-xl hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:opacity-50 disabled:pointer-events-none transition-colors duration-200 shadow-sm flex items-center justify-center shrink-0"
+            className="w-full sm:w-24 h-11 bg-slate-900 text-white text-sm font-medium rounded-xl hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:opacity-50 disabled:pointer-events-none transition-colors duration-200 shadow-sm flex items-center justify-center shrink-0"
           >
             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Add'}
           </motion.button>
@@ -247,7 +250,7 @@ export function OverridesPage() {
       </section>
 
       {/* Overrides Table */}
-      <section className="bg-white border border-black/5 rounded-3xl shadow-sm overflow-hidden flex flex-col min-h-[400px] relative">
+      <section className="bg-white border border-black/5 rounded-3xl shadow-sm overflow-hidden flex flex-col min-h-[240px] sm:min-h-[400px] relative">
         {error ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
             <ShieldAlert className="w-12 h-12 text-rose-500 mb-4 opacity-50" />
@@ -267,14 +270,14 @@ export function OverridesPage() {
         ) : (
           <>
             <div className="overflow-x-auto flex-1">
-              <table className="w-full text-left text-base whitespace-nowrap table-fixed">
+              <table className="w-full text-left text-sm sm:text-base whitespace-nowrap min-w-[720px]">
                 <thead className="bg-slate-50/50 text-slate-500 border-b border-slate-200/50">
                   <tr>
-                    <th className="px-6 py-4 font-medium w-[328px]">Domain</th>
-                    <th className="px-6 py-4 font-medium w-32 text-center">Action</th>
-                    <th className="px-6 py-4 font-medium">Reason</th>
-                    <th className="px-6 py-4 font-medium w-28">Source</th>
-                    <th className="px-6 py-4 font-medium text-right w-24">Manage</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-72">Domain</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-28 text-center">Action</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium">Reason</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-24">Source</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium text-right w-24">Manage</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100/80">
@@ -287,15 +290,15 @@ export function OverridesPage() {
                         exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
                         className="hover:bg-slate-50/50 transition-colors group"
                       >
-                        <td className="px-6 py-4 w-[328px]">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 w-72">
                           <span
-                            className="font-medium text-slate-700 font-mono block truncate w-64"
+                            className="font-medium text-slate-700 font-mono block truncate max-w-[260px]"
                             title={override.domain}
                           >
                             {override.domain}
                           </span>
                         </td>
-                        <td className="px-6 py-4 w-32 text-center">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 w-28 text-center">
                           <span
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-sm font-medium border ${
                               override.action === 'allow'
@@ -311,7 +314,7 @@ export function OverridesPage() {
                             {override.action.charAt(0).toUpperCase() + override.action.slice(1)}
                           </span>
                         </td>
-                        <td className="px-6 py-4">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4">
                           <span
                             className="text-slate-600 truncate max-w-xs inline-block"
                             title={override.reason}
@@ -319,16 +322,16 @@ export function OverridesPage() {
                             {override.reason}
                           </span>
                         </td>
-                        <td className="px-6 py-4">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4">
                           <span className="text-slate-500 text-sm px-2 py-1 bg-slate-100 rounded-md">
                             {override.source || 'manual'}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-right">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 text-right">
                           <button
                             onClick={() => handleDelete(override.domain)}
                             disabled={!canMutate}
-                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:bg-transparent"
+                            className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:bg-transparent"
                             title={canMutate ? 'Delete Override' : READ_ONLY_HINT}
                             aria-label={`Delete the override for ${override.domain}`}
                           >
@@ -343,15 +346,16 @@ export function OverridesPage() {
             </div>
 
             {totalItems > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 border-t border-slate-200/50 bg-slate-50/30">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-6 py-4 border-t border-slate-200/50 bg-slate-50/30">
                 <span className="text-sm text-slate-500">
                   Total: <span className="font-medium text-slate-700">{totalItems}</span>
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
                   <button
                     onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                     disabled={safeCurrentPage === 1}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+                    aria-label="Previous page"
+                    className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -360,7 +364,7 @@ export function OverridesPage() {
                       page === null ? (
                         <span
                           key={`gap-${i}`}
-                          className="min-w-[24px] h-8 flex items-center justify-center text-sm text-slate-400 select-none"
+                          className="min-w-[24px] h-9 flex items-center justify-center text-sm text-slate-400 select-none"
                         >
                           …
                         </span>
@@ -368,7 +372,9 @@ export function OverridesPage() {
                         <button
                           key={page}
                           onClick={() => setCurrentPage(page)}
-                          className={`min-w-[32px] h-8 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
+                          aria-label={`Page ${page}`}
+                          aria-current={safeCurrentPage === page ? 'page' : undefined}
+                          className={`min-w-[38px] h-9 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
                             safeCurrentPage === page
                               ? 'bg-blue-50 text-blue-600 font-semibold'
                               : 'text-slate-600 hover:bg-slate-100 active:bg-slate-200'
@@ -382,7 +388,8 @@ export function OverridesPage() {
                   <button
                     onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                     disabled={safeCurrentPage === totalPages}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+                    aria-label="Next page"
+                    className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>

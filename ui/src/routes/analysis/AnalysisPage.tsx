@@ -279,7 +279,7 @@ export function AnalysisPage() {
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="flex flex-col gap-6 max-w-7xl mx-auto p-4 lg:p-8 pb-32"
+        className="flex flex-col gap-4 sm:gap-6 max-w-7xl mx-auto p-4 lg:p-8 pb-32"
       >
         {/* Page Header */}
         <motion.header
@@ -303,7 +303,7 @@ export function AnalysisPage() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.05, ease: 'easeOut' }}
-          className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm relative overflow-hidden"
+          className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden"
         >
           {/* Subtle decorative glow */}
           <motion.div
@@ -442,13 +442,13 @@ export function AnalysisPage() {
         </motion.section>
 
         {/* Grid: Risk Dossier + Event Stream */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Risk Dossier */}
           <motion.section
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.1, ease: 'easeOut' }}
-            className="lg:col-span-2 bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm relative h-[480px] flex flex-col"
+            className="lg:col-span-2 bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm relative min-h-[320px] lg:h-[480px] flex flex-col"
           >
             <div className="flex justify-between items-start mb-6 z-10">
               <div className="flex items-center gap-2">
@@ -468,7 +468,7 @@ export function AnalysisPage() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="flex-1 flex flex-col items-center justify-center text-center p-8 text-slate-500"
+                    className="flex-1 flex flex-col items-center justify-center text-center p-4 sm:p-8 text-slate-500"
                   >
                     <Target size={48} strokeWidth={1} className="mb-4 text-slate-400 opacity-50" />
                     <h3 className="text-lg font-semibold text-slate-700 mb-2">Awaiting inspection target</h3>
@@ -507,17 +507,17 @@ export function AnalysisPage() {
                     key="result"
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex flex-col gap-6"
+                    className="flex flex-col gap-4 sm:gap-6"
                   >
                     <div className="flex items-start justify-between w-full min-w-0">
                       <div className="min-w-0 w-full">
-                        <h3 className="text-2xl font-bold text-slate-900 mb-2 flex items-center gap-2 w-full min-w-0">
+                        <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mb-2 flex items-center gap-2 w-full min-w-0">
                           <Globe className="text-slate-400 shrink-0" />
                           <div className="overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex-1 min-w-0">
                             {result.domain}
                           </div>
                         </h3>
-                        <div className="flex gap-3">
+                        <div className="flex flex-wrap gap-2 sm:gap-3">
                           <span
                             className={`px-3 py-1 rounded-full text-sm font-bold flex items-center gap-1.5 ${
                               result.verdict === 'MALICIOUS'
@@ -641,7 +641,7 @@ export function AnalysisPage() {
                       </div>
                     </div>
 
-                    <div className="mt-auto pt-4 border-t border-slate-100 flex justify-end gap-3">
+                    <div className="mt-auto pt-4 border-t border-slate-100 flex flex-wrap justify-end gap-2 sm:gap-3">
                       <motion.button
                         initial={{ opacity: 0, scale: 0.3 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -670,7 +670,7 @@ export function AnalysisPage() {
                             setOverridePending(null);
                           }
                         }}
-                        className="px-6 py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
+                        className="px-5 sm:px-6 min-h-[44px] py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
                       >
                         Allow
                       </motion.button>
@@ -702,7 +702,7 @@ export function AnalysisPage() {
                             setOverridePending(null);
                           }
                         }}
-                        className="px-6 py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
+                        className="px-5 sm:px-6 min-h-[44px] py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
                       >
                         Block
                       </motion.button>
@@ -737,7 +737,7 @@ export function AnalysisPage() {
                               }
                             }
                           }}
-                          className="bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150"
+                          className="bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 min-h-[44px] py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150"
                         >
                           View Raw Data
                         </motion.button>
@@ -754,7 +754,7 @@ export function AnalysisPage() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
-              className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm flex flex-col h-[480px]"
+              className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col h-[320px] lg:h-[480px]"
             >
               <div className="flex justify-between items-start mb-6">
                 <div>
@@ -833,42 +833,43 @@ export function AnalysisPage() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-              className="relative w-full max-w-4xl max-h-[85vh] rounded-2xl shadow-[0_50px_100px_rgba(0,0,0,0.12)] border border-slate-50/60 overflow-hidden flex flex-col transform-gpu"
+              className="relative w-full max-w-4xl max-h-[88dvh] rounded-2xl shadow-[0_50px_100px_rgba(0,0,0,0.12)] border border-slate-50/60 overflow-hidden flex flex-col transform-gpu"
               style={{ willChange: 'opacity, transform' }}
             >
               {/* Glass background */}
               <div className="absolute inset-0 bg-slate-50/80 backdrop-blur-3xl saturate-[1.6] -z-10" />
 
               {/* Header */}
-              <div className="px-8 py-6 border-b border-black/5 flex justify-between items-center bg-slate-50/30">
-                <h3 className="text-xl font-bold text-slate-800 flex items-center gap-3">
-                  <div className="p-2 bg-slate-50/50 rounded-xl border border-slate-50/80 shadow-sm">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-black/5 flex justify-between items-center gap-3 bg-slate-50/30">
+                <h3 className="text-base sm:text-xl font-bold text-slate-800 flex items-center gap-3 min-w-0">
+                  <div className="p-2 bg-slate-50/50 rounded-xl border border-slate-50/80 shadow-sm shrink-0">
                     <Activity size={20} className="text-sky-600" />
                   </div>
                   Raw Telemetry Data
                 </h3>
                 <button
                   onClick={() => setShowRawData(false)}
-                  className="p-2.5 rounded-full bg-slate-50/40 hover:bg-slate-50/60 border border-slate-50/80 text-slate-600 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-95 shadow-sm"
+                  aria-label="Close raw telemetry data"
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] p-2.5 rounded-full bg-slate-50/40 hover:bg-slate-50/60 border border-slate-50/80 text-slate-600 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-95 shadow-sm shrink-0"
                 >
                   <X size={18} strokeWidth={2.5} />
                 </button>
               </div>
 
               {/* Table Body */}
-              <div className="flex-1 overflow-y-auto p-8">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-8">
                 {rawLoading ? (
                   <div className="flex flex-col items-center justify-center py-16 text-slate-500">
                     <Loader2 className="animate-spin mb-4" size={32} />
                     <p className="text-sm font-medium">Inspecting DNS, TLS & WHOIS...</p>
                   </div>
                 ) : rawData ? (
-                  <div className="bg-slate-50/30 rounded-xl border border-slate-50/60 shadow-[0_8px_32px_rgba(0,0,0,0.02),inset_0_0_20px_rgba(255,255,255,0.2)] overflow-hidden">
+                  <div className="bg-slate-50/30 rounded-xl border border-slate-50/60 shadow-[0_8px_32px_rgba(0,0,0,0.02),inset_0_0_20px_rgba(255,255,255,0.2)] overflow-x-auto">
                     <table className="w-full text-sm text-left border-collapse">
                       <thead className="bg-slate-50/45 text-slate-800 font-bold border-b border-black/5">
                         <tr>
-                          <th className="px-6 py-5 w-1/3">PROPERTY</th>
-                          <th className="px-6 py-5 w-2/3">VALUE</th>
+                          <th className="px-3 sm:px-6 py-4 sm:py-5 w-1/3">PROPERTY</th>
+                          <th className="px-3 sm:px-6 py-4 sm:py-5 w-2/3">VALUE</th>
                         </tr>
                       </thead>
                       <motion.tbody
@@ -1148,7 +1149,7 @@ export function AnalysisPage() {
       </AnimatePresence>
 
       {/* Toast Notifications */}
-      <div className="fixed bottom-6 left-6 z-[200] flex flex-col-reverse gap-3 pointer-events-none">
+      <div className="fixed bottom-24 sm:bottom-6 left-3 right-3 sm:left-6 sm:right-auto z-[200] flex flex-col-reverse gap-3 pointer-events-none">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
@@ -1157,7 +1158,7 @@ export function AnalysisPage() {
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.2 } }}
               layout
-              className={`pointer-events-auto px-5 py-3 rounded-xl shadow-lg border backdrop-blur-md flex items-center gap-3 w-max max-w-sm ${
+              className={`pointer-events-auto px-4 sm:px-5 py-3 rounded-xl shadow-lg border backdrop-blur-md flex items-center gap-3 w-full sm:w-max sm:max-w-sm ${
                 t.type === 'allow'
                   ? 'bg-[#F4C2C2]/90 border-[#F4C2C2] text-slate-50'
                   : t.type === 'block'
@@ -1184,7 +1185,8 @@ export function AnalysisPage() {
               <span className="font-semibold text-sm">{t.message}</span>
               <button
                 onClick={() => setToasts((prev) => prev.filter((toast) => toast.id !== t.id))}
-                className={`ml-2 transition-colors ${t.type === 'allow' || t.type === 'block' ? 'text-slate-50/70 hover:text-slate-50' : 'text-slate-400 hover:text-slate-700'}`}
+                aria-label="Dismiss notification"
+                className={`ml-auto sm:ml-2 inline-flex items-center justify-center min-w-[36px] min-h-[36px] transition-colors ${t.type === 'allow' || t.type === 'block' ? 'text-slate-50/70 hover:text-slate-50' : 'text-slate-400 hover:text-slate-700'}`}
               >
                 <X size={14} strokeWidth={3} />
               </button>

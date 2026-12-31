@@ -210,8 +210,8 @@ export function UserReportsPage() {
       </section>
 
       {/* Controls Section */}
-      <section className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row gap-4">
+      <section className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden">
+        <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
           <div className="relative flex-1">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
             <input
@@ -278,7 +278,7 @@ export function UserReportsPage() {
       </section>
 
       {/* Reports Table */}
-      <section className="bg-white border border-black/5 rounded-3xl shadow-sm overflow-hidden flex flex-col min-h-[400px] relative">
+      <section className="bg-white border border-black/5 rounded-3xl shadow-sm overflow-hidden flex flex-col min-h-[240px] sm:min-h-[400px] relative">
         {error ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
             <ShieldAlert className="w-12 h-12 text-rose-500 mb-4 opacity-50" />
@@ -298,14 +298,14 @@ export function UserReportsPage() {
         ) : (
           <>
             <div className="overflow-x-auto flex-1">
-              <table className="w-full text-left text-base whitespace-nowrap table-fixed">
+              <table className="w-full text-left text-sm sm:text-base whitespace-nowrap min-w-[860px]">
                 <thead className="bg-slate-50/50 text-slate-500 border-b border-slate-200/50">
                   <tr>
-                    <th className="px-6 py-4 font-medium w-64">Domain</th>
-                    <th className="px-6 py-4 font-medium w-48">Contact</th>
-                    <th className="px-6 py-4 font-medium w-64">Note</th>
-                    <th className="px-6 py-4 font-medium w-28 text-center">Status</th>
-                    <th className="px-6 py-4 font-medium w-48 text-center">Actions</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-64">Domain</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-44">Contact</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-64">Note</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-28 text-center">Status</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-48 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100/80">
@@ -318,9 +318,9 @@ export function UserReportsPage() {
                         exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
                         className="hover:bg-slate-50/50 transition-colors group"
                       >
-                        <td className="px-6 py-4 w-64">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 w-64">
                           <span
-                            className="font-medium text-slate-700 font-mono block truncate w-60"
+                            className="font-medium text-slate-700 font-mono block truncate max-w-[230px]"
                             title={report.domain}
                           >
                             {report.domain}
@@ -329,28 +329,28 @@ export function UserReportsPage() {
                             {new Date(report.created_at).toLocaleString()}
                           </span>
                         </td>
-                        <td className="px-6 py-4 w-48">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 w-44">
                           <span
-                            className="text-slate-600 truncate w-40 inline-block"
+                            className="text-slate-600 truncate max-w-[160px] inline-block"
                             title={report.contact || 'Anonymous'}
                           >
                             {report.contact || <span className="text-slate-400 italic">Anonymous</span>}
                           </span>
                         </td>
-                        <td className="px-6 py-4 w-64">
-                          <span className="text-slate-600 truncate w-60 block" title={report.note}>
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 w-64">
+                          <span className="text-slate-600 truncate max-w-[230px] block" title={report.note}>
                             {report.note || '-'}
                           </span>
                           {report.review_reason ? (
                             <span
-                              className="mt-1 block w-60 truncate text-xs text-slate-400"
+                              className="mt-1 block max-w-[230px] truncate text-xs text-slate-400"
                               title={`${report.resolution_action}: ${report.review_reason} — ${report.reviewed_by} at ${report.reviewed_at}`}
                             >
                               {report.resolution_action}: {report.review_reason}
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-6 py-4 w-28 text-center">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 w-28 text-center">
                           <span
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-sm font-medium border ${
                               report.status === 'resolved'
@@ -363,7 +363,7 @@ export function UserReportsPage() {
                             {report.status.charAt(0).toUpperCase() + report.status.slice(1)}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-center w-48">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 text-center w-48">
                           <div className="flex items-center justify-center gap-2">
                             {report.status !== 'resolved' && (
                               <>
@@ -404,15 +404,16 @@ export function UserReportsPage() {
             </div>
 
             {totalItems > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 border-t border-slate-200/50 bg-slate-50/30">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-6 py-4 border-t border-slate-200/50 bg-slate-50/30">
                 <span className="text-sm text-slate-500">
                   Total: <span className="font-medium text-slate-700">{totalItems}</span>
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
                   <button
                     onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                     disabled={safeCurrentPage === 1}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+                    aria-label="Previous page"
+                    className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -421,7 +422,7 @@ export function UserReportsPage() {
                       page === null ? (
                         <span
                           key={`gap-${i}`}
-                          className="min-w-[24px] h-8 flex items-center justify-center text-sm text-slate-400 select-none"
+                          className="min-w-[24px] h-9 flex items-center justify-center text-sm text-slate-400 select-none"
                         >
                           …
                         </span>
@@ -429,7 +430,9 @@ export function UserReportsPage() {
                         <button
                           key={page}
                           onClick={() => setCurrentPage(page)}
-                          className={`min-w-[32px] h-8 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
+                          aria-label={`Page ${page}`}
+                          aria-current={safeCurrentPage === page ? 'page' : undefined}
+                          className={`min-w-[38px] h-9 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
                             safeCurrentPage === page
                               ? 'bg-amber-50 text-amber-600 font-semibold'
                               : 'text-slate-600 hover:bg-slate-100 active:bg-slate-200'
@@ -443,7 +446,8 @@ export function UserReportsPage() {
                   <button
                     onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                     disabled={safeCurrentPage === totalPages}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+                    aria-label="Next page"
+                    className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>

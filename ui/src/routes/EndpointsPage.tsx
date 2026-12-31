@@ -275,7 +275,7 @@ export function EndpointsPage() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.05, ease: 'easeOut' }}
-          className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-6 shadow-sm relative overflow-hidden"
+          className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden"
         >
           {/* Decorative background glow */}
           <div className="absolute top-0 right-0 w-64 h-64 bg-blue-100/30 rounded-full blur-3xl -z-10 -translate-y-1/2 translate-x-1/2"></div>
@@ -348,8 +348,8 @@ export function EndpointsPage() {
 
             {/* Background Tasks Table */}
             <div className="col-span-2">
-              <div className="border border-slate-100 rounded-2xl overflow-hidden bg-white shadow-sm">
-                <table className="w-full text-left text-sm">
+              <div className="border border-slate-100 rounded-2xl overflow-x-auto bg-white shadow-sm">
+                <table className="w-full text-left text-sm min-w-[560px]">
                   <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Task Name</th>
@@ -436,9 +436,9 @@ export function EndpointsPage() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.1, ease: 'easeOut' }}
-        className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm relative overflow-hidden"
+        className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden"
       >
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-indigo-100/80 text-indigo-600 rounded-xl">
               <Users size={20} />
@@ -561,7 +561,7 @@ export function EndpointsPage() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
-        className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm relative overflow-hidden"
+        className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden"
       >
         <div className="flex items-center gap-3 mb-6">
           <div className="p-2 bg-rose-100/80 text-rose-600 rounded-xl">
@@ -588,7 +588,7 @@ export function EndpointsPage() {
                     whileTap={{ scale: 0.95, y: 0 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 15 }}
                   >
-                    <SelectTrigger className="w-40 bg-white border-none rounded-xl px-4 py-3 text-sm outline-none focus:ring-0 focus:ring-offset-0 text-slate-700 font-medium cursor-pointer h-auto min-h-[44px]">
+                    <SelectTrigger className="w-full sm:w-40 bg-white border-none rounded-xl px-4 py-3 text-sm outline-none focus:ring-0 focus:ring-offset-0 text-slate-700 font-medium cursor-pointer h-auto min-h-[44px]">
                       <SelectValue placeholder="Map type" />
                     </SelectTrigger>
                   </motion.div>
@@ -637,7 +637,7 @@ export function EndpointsPage() {
               )}
             </div>
 
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <Controller
                 name="mapGroupId"
                 control={control}
@@ -649,7 +649,7 @@ export function EndpointsPage() {
                       transition={{ type: 'spring', stiffness: 500, damping: 15 }}
                     >
                       <SelectTrigger
-                        className={`w-48 bg-white border ${errors.mapGroupId ? 'border-rose-400' : 'border-transparent'} rounded-xl px-4 py-3 text-sm outline-none focus:ring-0 focus:ring-offset-0 text-slate-700 font-medium cursor-pointer h-auto min-h-[44px]`}
+                        className={`w-full sm:w-48 bg-white border ${errors.mapGroupId ? 'border-rose-400' : 'border-transparent'} rounded-xl px-4 py-3 text-sm outline-none focus:ring-0 focus:ring-offset-0 text-slate-700 font-medium cursor-pointer h-auto min-h-[44px]`}
                       >
                         <SelectValue placeholder="Select Group..." />
                       </SelectTrigger>
@@ -688,7 +688,7 @@ export function EndpointsPage() {
               type="submit"
               disabled={!canMutate}
               title={canMutate ? 'Create the client mapping' : READ_ONLY_HINT}
-              className="bg-slate-900 text-white px-5 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 hover:bg-slate-800 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto bg-slate-900 text-white px-5 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 hover:bg-slate-800 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus size={16} />
               Add Map
@@ -696,11 +696,11 @@ export function EndpointsPage() {
           </form>
         </div>
 
-        <div className="border border-slate-100 rounded-2xl overflow-hidden bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
+        <div className="border border-slate-100 rounded-2xl overflow-x-auto bg-white shadow-sm">
+          <table className="w-full text-left text-sm min-w-[520px]">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
               <tr>
-                <th className="px-6 py-4 font-semibold">Type</th>
+                <th className="px-4 sm:px-6 py-3 sm:py-4 font-semibold">Type</th>
                 <th className="px-6 py-4 font-semibold">Value</th>
                 <th className="px-6 py-4 font-semibold">Target Group</th>
                 <th className="px-6 py-4 font-semibold text-right">Action</th>

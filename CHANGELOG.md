@@ -17,6 +17,12 @@ PR merges to `main`, oldest batch first.
   retired generation. Match reads resolve the pointer and score candidates in
   one Redis script. Verdicts, scoring, and admission are unchanged.
 
+- Mobile UI polish — compact phone header, safe-area padding, touch dock that
+  stays visible on touch devices, 16px inputs to avoid iOS zoom, responsive
+  card heights/padding, horizontally scrollable tables on telemetry, endpoints,
+  overrides, snapshots and raw inspection, wrapping action rows/pagination,
+  touch-visible row actions, and mobile-safe toast/modal placement.
+
 - OSINT partial-source label + publication-date shadow prototype (Wave 7C) —
   no verdict or scoring change: `Report` now carries `partial`, `sources_total`
   and `sources_failed` (partial = at least one configured source failed or was

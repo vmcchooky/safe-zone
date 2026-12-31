@@ -179,7 +179,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
               {/* Decorative top gradient */}
               <div className="absolute top-0 inset-x-0 h-32 bg-gradient-to-b from-white/60 to-transparent pointer-events-none" />
 
-              <div className="p-8 pb-6 relative z-10">
+              <div className="p-5 sm:p-8 pb-5 sm:pb-6 relative z-10">
                 <div className="flex flex-col items-center text-center gap-4">
                   <motion.div
                     initial={{ scale: 0.8, opacity: 0 }}

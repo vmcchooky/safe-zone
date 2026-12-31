@@ -278,9 +278,9 @@ const TelemetryCharts = memo(function TelemetryCharts({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
-      className="grid grid-cols-1 lg:grid-cols-3 gap-6"
+      className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6"
     >
-      <article className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm flex flex-col h-[360px] lg:col-span-3">
+      <article className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col h-[320px] sm:h-[360px] lg:col-span-3">
         <div className="mb-6 flex items-center gap-2">
           <h2 className="text-xl font-bold text-slate-800">Threat trend</h2>
           <InfoTooltip content="Displays the volume of telemetry events classified as suspicious or malicious over the selected period. Useful for identifying abnormal traffic spikes." />
@@ -425,7 +425,7 @@ const TelemetryCharts = memo(function TelemetryCharts({
         </div>
       </article>
 
-      <article className="bg-transparent border border-black/5 rounded-3xl p-4 shadow-sm flex flex-col h-[360px] lg:col-span-1">
+      <article className="bg-transparent border border-black/5 rounded-3xl p-4 shadow-sm flex flex-col h-[300px] sm:h-[360px] lg:col-span-1">
         <div className="mb-6 flex items-center gap-2">
           <h2 className="text-xl font-bold text-slate-800">Verdict distribution</h2>
           <InfoTooltip content="Shows the overall distribution of safety verdicts (Safe, Suspicious, Malicious) for all processed telemetry events in this time window." />
@@ -531,7 +531,7 @@ const TelemetryCharts = memo(function TelemetryCharts({
         </div>
       </article>
 
-      <article className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm flex flex-col h-[360px] lg:col-span-2">
+      <article className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col h-[320px] sm:h-[360px] lg:col-span-2">
         <div className="mb-6 flex items-center gap-2">
           <h2 className="text-xl font-bold text-slate-800">Score distribution</h2>
           <InfoTooltip content="Groups all telemetry events into 5 specific threat score ranges (from 0 to 100), providing a detailed view of the risk landscape." />
@@ -813,7 +813,7 @@ export function TelemetryPage() {
               <InfoTooltip content="Live feed of API decisions and threat metrics." />
             </div>
           </header>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="relative">
               <Select
                 value={period}
@@ -826,7 +826,7 @@ export function TelemetryPage() {
                   whileHover={{ scale: 1.02, y: -1 }}
                   whileTap={{ scale: 0.95, y: 0 }}
                   transition={{ type: 'spring', stiffness: 500, damping: 15 }}
-                  className="w-36"
+                  className="w-32 sm:w-36"
                 >
                   <SelectTrigger className="bg-slate-50/60 border border-slate-200 rounded-2xl pl-5 pr-4 py-4 h-[58px] text-slate-700 font-semibold focus:outline-none transition-shadow duration-300 shadow-sm w-full">
                     <SelectValue placeholder="Period" />
@@ -854,7 +854,7 @@ export function TelemetryPage() {
             <motion.button
               whileTap={{ scale: 0.92 }}
               transition={{ type: 'spring', stiffness: 400, damping: 12 }}
-              className="flex items-center gap-2 bg-slate-50/60 border border-slate-200 text-slate-700 px-6 py-4 rounded-2xl font-semibold transition-shadow duration-300 shadow-sm whitespace-nowrap"
+              className="flex items-center gap-2 bg-slate-50/60 border border-slate-200 text-slate-700 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl font-semibold transition-shadow duration-300 shadow-sm whitespace-nowrap"
               type="button"
               onClick={() => void loadTelemetry()}
             >
@@ -880,7 +880,7 @@ export function TelemetryPage() {
         ) : null}
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-6">
           {[
             { label: 'Total analyzed', value: stats?.total || 0, tone: 'sky', icon: <Database size={20} /> },
             { label: 'Safe', value: stats?.safe || 0, tone: 'teal', icon: <ShieldCheck size={20} /> },
@@ -992,8 +992,8 @@ export function TelemetryPage() {
           transition={{ duration: 0.3, delay: 0.2, ease: 'easeOut' }}
           className="border border-white/70 rounded-[2rem] p-1.5 shadow-sm"
         >
-          <article className="bg-slate-50/95 rounded-3xl p-8">
-            <div className="flex justify-between items-center mb-8">
+          <article className="bg-slate-50/95 rounded-3xl p-4 sm:p-8">
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-6 sm:mb-8">
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-bold text-slate-800">Recent activity</h2>
                 <InfoTooltip content="Real-time log of security triage results and network telemetry events with dynamic filtering." />
@@ -1002,8 +1002,8 @@ export function TelemetryPage() {
             </div>
 
             {/* Table Filters */}
-            <div className="flex flex-wrap gap-4 items-end mb-8 bg-slate-50/50 p-5 rounded-3xl border border-slate-100">
-              <div className="flex flex-col gap-2 flex-1 min-w-[240px]">
+            <div className="flex flex-wrap gap-3 sm:gap-4 items-end mb-6 sm:mb-8 bg-slate-50/50 p-3 sm:p-5 rounded-3xl border border-slate-100">
+              <div className="flex flex-col gap-2 flex-1 min-w-[200px] sm:min-w-[240px]">
                 <label
                   htmlFor="telemetry-domain"
                   className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1"
@@ -1025,7 +1025,7 @@ export function TelemetryPage() {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2 w-48">
+              <div className="flex flex-col gap-2 w-full sm:w-48">
                 <label
                   htmlFor="telemetry-verdict"
                   className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1"
@@ -1071,7 +1071,7 @@ export function TelemetryPage() {
                 </Select>
               </div>
 
-              <div className="flex flex-col gap-2 w-48">
+              <div className="flex flex-col gap-2 w-full sm:w-48">
                 <label
                   htmlFor="telemetry-source"
                   className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1"
@@ -1118,7 +1118,7 @@ export function TelemetryPage() {
               </div>
             </div>
 
-            <div className="overflow-clip min-h-[58rem]">
+            <div className="overflow-x-auto min-h-0 sm:min-h-[58rem]">
               <table className="w-full text-left border-collapse min-w-[800px]">
                 <thead>
                   <tr className="border-b border-black/5 text-slate-500 text-sm">
