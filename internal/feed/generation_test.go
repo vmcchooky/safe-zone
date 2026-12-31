@@ -23,6 +23,13 @@ func newGenerationRedis(t *testing.T) (*miniredis.Miniredis, *cache.Redis) {
 	return server, redisCache
 }
 
+func mustSet(t *testing.T, server *miniredis.Miniredis, key, value string) {
+	t.Helper()
+	if err := server.Set(key, value); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func mustActiveFeedKey(t *testing.T, redisCache *cache.Redis) string {
 	t.Helper()
 	key, _, err := ResolveActiveKey(context.Background(), redisCache, DefaultThreatFeedKey)
@@ -281,15 +288,15 @@ func TestZScoresActiveLegacyMode(t *testing.T) {
 func TestResolveActiveKeyRejectsCorruptPointer(t *testing.T) {
 	server, redisCache := newGenerationRedis(t)
 	ctx := context.Background()
-	server.Set(CurrentPointerKey(DefaultThreatFeedKey), "nope")
+	mustSet(t, server, CurrentPointerKey(DefaultThreatFeedKey), "nope")
 	if _, _, err := ResolveActiveKey(ctx, redisCache, DefaultThreatFeedKey); err == nil {
 		t.Fatal("expected invalid pointer to fail")
 	}
-	server.Set(CurrentPointerKey(DefaultThreatFeedKey), "0")
+	mustSet(t, server, CurrentPointerKey(DefaultThreatFeedKey), "0")
 	if _, _, err := ResolveActiveKey(ctx, redisCache, DefaultThreatFeedKey); err == nil {
 		t.Fatal("expected non-positive pointer to fail")
 	}
-	server.Set(CurrentPointerKey(DefaultThreatFeedKey), "3")
+	mustSet(t, server, CurrentPointerKey(DefaultThreatFeedKey), "3")
 	if _, _, err := ResolveActiveKey(ctx, redisCache, DefaultThreatFeedKey); err == nil {
 		t.Fatal("expected missing generation target to fail")
 	}
@@ -374,7 +381,7 @@ func TestStatusOmitsPreviousGenerationWhenTargetMissing(t *testing.T) {
 	if _, err := EnsureGeneration(ctx, redisCache, DefaultThreatFeedKey); err != nil {
 		t.Fatal(err)
 	}
-	server.Set(PreviousPointerKey(DefaultThreatFeedKey), "9")
+	mustSet(t, server, PreviousPointerKey(DefaultThreatFeedKey), "9")
 	summary := ReadStatusSummary(ctx, redisCache, DefaultThreatFeedKey, "", []string{"https://example.test/feed"}, time.Hour)
 	if summary.PreviousGeneration != 0 {
 		t.Fatalf("previous_generation = %d, want omitted/zero when target is missing", summary.PreviousGeneration)
@@ -440,7 +447,7 @@ func TestFlipRejectsCorruptCurrentPointer(t *testing.T) {
 	if _, err := redisCache.ZAdd(ctx, GenerationKey(DefaultThreatFeedKey, 1), redis.Z{Score: live, Member: "live.test"}); err != nil {
 		t.Fatal(err)
 	}
-	server.Set(CurrentPointerKey(DefaultThreatFeedKey), "abc")
+	mustSet(t, server, CurrentPointerKey(DefaultThreatFeedKey), "abc")
 	if _, err := PublishGeneration(ctx, redisCache, DefaultThreatFeedKey, map[string]float64{"next.test": live}); err == nil {
 		t.Fatal("expected publish with corrupt current pointer to fail")
 	}
@@ -465,7 +472,7 @@ func TestCleanupLeavesKeysUntouchedOnCorruptPointers(t *testing.T) {
 		if _, err := redisCache.ZAdd(ctx, GenerationKey(DefaultThreatFeedKey, 1), redis.Z{Score: live, Member: "live.test"}); err != nil {
 			t.Fatal(err)
 		}
-		server.Set(CurrentPointerKey(DefaultThreatFeedKey), pointer)
+		mustSet(t, server, CurrentPointerKey(DefaultThreatFeedKey), pointer)
 		if err := cleanupGenerations(ctx, redisCache, DefaultThreatFeedKey); err == nil {
 			t.Fatalf("cleanup accepted corrupt pointer %q", pointer)
 		}
@@ -486,7 +493,7 @@ func TestCleanupLeavesKeysUntouchedOnCorruptPointers(t *testing.T) {
 	if err := redisCache.Delete(ctx, GenerationKey(DefaultThreatFeedKey, 1)); err != nil {
 		t.Fatal(err)
 	}
-	server.Set(PreviousPointerKey(DefaultThreatFeedKey), "1")
+	mustSet(t, server, PreviousPointerKey(DefaultThreatFeedKey), "1")
 	if err := cleanupGenerations(ctx, redisCache, DefaultThreatFeedKey); err == nil {
 		t.Fatal("cleanup accepted missing current generation")
 	}
@@ -505,7 +512,7 @@ func TestRollbackRejectsCorruptPointersWithoutMutation(t *testing.T) {
 	if _, err := PublishGeneration(ctx, redisCache, DefaultThreatFeedKey, map[string]float64{"new.test": live}); err != nil {
 		t.Fatal(err)
 	}
-	server.Set(CurrentPointerKey(DefaultThreatFeedKey), "abc")
+	mustSet(t, server, CurrentPointerKey(DefaultThreatFeedKey), "abc")
 	if err := Rollback(ctx, redisCache, DefaultThreatFeedKey); err == nil {
 		t.Fatal("expected corrupt current pointer rollback to fail")
 	}

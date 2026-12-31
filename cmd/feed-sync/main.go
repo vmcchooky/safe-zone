@@ -42,34 +42,9 @@ func main() {
 
 	ctx := correlation.WithRunID(context.Background(), correlation.NewID("feed-sync"))
 	if settings.Rollback {
-		if strings.TrimSpace(settings.RedisAddr) == "" {
-			logjson.Error("feed rollback requires redis address", map[string]any{"service": "feed-sync"})
-			os.Exit(1)
+		if code := runRollback(ctx, settings); code != 0 {
+			os.Exit(code)
 		}
-		redisCache := cache.NewRedis(settings.RedisAddr, settings.RedisPassword, settings.RedisDB)
-		defer func() { _ = redisCache.Close() }()
-		if err := feed.Rollback(ctx, redisCache, settings.Key); err != nil {
-			logjson.Error("feed rollback failed", correlation.Fields(ctx, map[string]any{
-				"service": "feed-sync",
-				"key":     settings.Key,
-				"error":   err.Error(),
-			}))
-			os.Exit(1)
-		}
-		activeKey, generation, err := feed.ResolveActiveKey(ctx, redisCache, settings.Key)
-		if err != nil {
-			logjson.Error("feed rollback resolve failed", correlation.Fields(ctx, map[string]any{
-				"service": "feed-sync",
-				"error":   err.Error(),
-			}))
-			os.Exit(1)
-		}
-		logjson.Info("feed rollback completed", correlation.Fields(ctx, map[string]any{
-			"service":    "feed-sync",
-			"key":        settings.Key,
-			"generation": generation,
-			"active_key": activeKey,
-		}))
 		return
 	}
 	reports, err := feedsync.RunCycleAll(ctx, settings, "feed-sync")
@@ -113,4 +88,36 @@ func main() {
 	if err != nil {
 		os.Exit(1)
 	}
+}
+
+func runRollback(ctx context.Context, settings feedsync.Settings) int {
+	if strings.TrimSpace(settings.RedisAddr) == "" {
+		logjson.Error("feed rollback requires redis address", map[string]any{"service": "feed-sync"})
+		return 1
+	}
+	redisCache := cache.NewRedis(settings.RedisAddr, settings.RedisPassword, settings.RedisDB)
+	defer func() { _ = redisCache.Close() }()
+	if err := feed.Rollback(ctx, redisCache, settings.Key); err != nil {
+		logjson.Error("feed rollback failed", correlation.Fields(ctx, map[string]any{
+			"service": "feed-sync",
+			"key":     settings.Key,
+			"error":   err.Error(),
+		}))
+		return 1
+	}
+	activeKey, generation, err := feed.ResolveActiveKey(ctx, redisCache, settings.Key)
+	if err != nil {
+		logjson.Error("feed rollback resolve failed", correlation.Fields(ctx, map[string]any{
+			"service": "feed-sync",
+			"error":   err.Error(),
+		}))
+		return 1
+	}
+	logjson.Info("feed rollback completed", correlation.Fields(ctx, map[string]any{
+		"service":    "feed-sync",
+		"key":        settings.Key,
+		"generation": generation,
+		"active_key": activeKey,
+	}))
+	return 0
 }
