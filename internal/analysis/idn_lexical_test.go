@@ -43,3 +43,30 @@ func TestASCIIDGAStillSuspected(t *testing.T) {
 		t.Fatal("ASCII DGA label must still be suspected")
 	}
 }
+
+func TestMixedScriptIDNDetectedAfterDecode(t *testing.T) {
+	analyzer := NewAnalyzerWithBrandStore(config.DefaultAnalysisConfig(), nil)
+	// Latin 'a' plus Cyrillic 'р' in one label. The A-label is ASCII-only,
+	// so mixed-script scoring must run on the decoded Unicode form.
+	result := analyzer.Analyze("xn--p-7sbp6b.com")
+	found := false
+	for _, reason := range result.Reasons {
+		if reason == "mixed script characters" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("mixed-script IDN reasons = %v, want mixed script characters", result.Reasons)
+	}
+}
+
+func TestBenignVietnameseIDNIsNotMixedScript(t *testing.T) {
+	analyzer := NewAnalyzerWithBrandStore(config.DefaultAnalysisConfig(), nil)
+	result := analyzer.Analyze("nhà-hàng-phở-hà-nội-quận-1.vn")
+	for _, reason := range result.Reasons {
+		if reason == "mixed script characters" {
+			t.Fatalf("benign Vietnamese IDN scored mixed script: %v", result.Reasons)
+		}
+	}
+}

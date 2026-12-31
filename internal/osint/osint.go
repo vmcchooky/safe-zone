@@ -26,6 +26,8 @@ import (
 	"safe-zone/internal/correlation"
 	"safe-zone/internal/logjson"
 	"safe-zone/internal/netguard"
+
+	"golang.org/x/net/idna"
 )
 
 const (
@@ -531,8 +533,14 @@ func ShouldLookup(domain string, result analysis.Result) bool {
 	if isGovVN(normalized) {
 		return false
 	}
+	decoded := normalized
+	if strings.Contains(normalized, "xn--") {
+		if unicodeName, err := idna.ToUnicode(normalized); err == nil && unicodeName != "" {
+			decoded = unicodeName
+		}
+	}
 	for _, term := range sensitiveDomainTerms {
-		if strings.Contains(normalized, term) {
+		if strings.Contains(normalized, term) || strings.Contains(decoded, term) {
 			return true
 		}
 	}

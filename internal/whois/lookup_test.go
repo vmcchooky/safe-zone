@@ -129,6 +129,9 @@ func TestRegisteredDomain(t *testing.T) {
 		{"sub.example.co.uk", "example.co.uk"},
 		{"example.gov.vn", "example.gov.vn"},
 		{"sub.example.gov.vn", "example.gov.vn"},
+		{"example.ne.jp", "example.ne.jp"},
+		{"mail.example.ne.jp", "example.ne.jp"},
+		{"foo.github.io", "github.io"},
 		{"", ""},
 	}
 	for _, tt := range tests {

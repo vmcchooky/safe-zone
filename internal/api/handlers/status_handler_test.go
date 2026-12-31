@@ -194,6 +194,7 @@ func TestStatusHandlerReportsSignalSchemaMetrics(t *testing.T) {
 		"enrichment_whois_timeout_total",
 		"enrichment_whois_unavailable_total",
 		"enrichment_retry_incomplete_enabled",
+		"sqlite_busy_total",
 	} {
 		if _, ok := pipelineRaw[key]; !ok {
 			t.Errorf("decision_pipeline JSON is missing enrichment counter %q", key)
@@ -279,5 +280,50 @@ func TestStatusHandlerReportsOSINTShadowCounters(t *testing.T) {
 		if _, ok := osintRaw[key]; !ok {
 			t.Errorf("osint JSON is missing shadow counter %q", key)
 		}
+	}
+}
+
+func TestCacheFlushHandlerDeletesAnalysisAndOSINTKeys(t *testing.T) {
+	server, err := miniredis.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Close)
+	redisCache := cache.NewRedis(server.Addr(), "", 0)
+	t.Cleanup(func() { _ = redisCache.Close() })
+
+	riskService := risk.NewService(risk.Options{
+		AnalysisConfig: config.DefaultAnalysisConfig(),
+		Redis:          redisCache,
+		RedisTimeout:   time.Second,
+	})
+	t.Cleanup(func() { _ = riskService.Close() })
+
+	ctx := context.Background()
+	if err := redisCache.SetString(ctx, "safe-zone:analysis:flush.test", "{}", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := redisCache.SetString(ctx, "safe-zone:osint:evidence:v4:src:flush.test", "{}", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := redisCache.SetString(ctx, "safe-zone:threat:feed", "keep", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := New(riskService, observability.NewRegistry(), Config{DeploymentTier: "budget-vps"})
+	req := httptest.NewRequest(http.MethodPost, "/v1/cache/flush", nil)
+	rec := httptest.NewRecorder()
+	handler.CacheFlushHandler(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("flush status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if server.Exists("safe-zone:analysis:flush.test") {
+		t.Fatal("analysis cache key survived flush")
+	}
+	if server.Exists("safe-zone:osint:evidence:v4:src:flush.test") {
+		t.Fatal("OSINT evidence cache key survived flush")
+	}
+	if !server.Exists("safe-zone:threat:feed") {
+		t.Fatal("feed key must not be deleted by analysis cache flush")
 	}
 }

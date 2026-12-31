@@ -12,6 +12,8 @@ import (
 
 	"safe-zone/internal/analysis"
 	"safe-zone/internal/config"
+
+	"golang.org/x/net/idna"
 )
 
 type stubResolver struct {
@@ -229,6 +231,17 @@ func TestOfficialGovDomainDoesNotNeedKeywordLookup(t *testing.T) {
 	}
 	if ShouldLookup("dichvucong.hanoi.gov.vn", analyzeWithDefaultConfig("dichvucong.hanoi.gov.vn")) {
 		t.Fatal("official gov.vn subdomain should not trigger protected keyword OSINT lookup")
+	}
+}
+
+func TestSensitiveTermMatchesDecodedIDN(t *testing.T) {
+	result := analysis.Result{Domain: "xn--bank-example", Verdict: analysis.VerdictSafe, Score: 10}
+	encoded, err := idna.ToASCII("bank-пример.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ShouldLookup(encoded, result) {
+		t.Fatalf("decoded sensitive term in %s must trigger OSINT lookup", encoded)
 	}
 }
 

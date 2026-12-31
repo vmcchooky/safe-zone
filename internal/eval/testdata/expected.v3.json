@@ -515,51 +515,56 @@
     },
     "idn-01": {
       "verdict": "MALICIOUS",
-      "score": 85,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "homoglyph visual spoofing of paypal brand (xn--pypal-4ve)"
       ]
     },
     "idn-02": {
       "verdict": "MALICIOUS",
-      "score": 85,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "homoglyph visual spoofing of google brand (xn--ggle-55da)"
       ]
     },
     "idn-03": {
       "verdict": "MALICIOUS",
-      "score": 85,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "homoglyph visual spoofing of apple brand (xn--pple-43d)"
       ]
     },
     "idn-04": {
       "verdict": "MALICIOUS",
-      "score": 85,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "homoglyph visual spoofing of amazon brand (xn--mazon-3ve)"
       ]
     },
     "idn-05": {
       "verdict": "MALICIOUS",
-      "score": 85,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "homoglyph visual spoofing of facebook brand (xn--fcebook-2fg)"
       ]
     },
@@ -570,6 +575,7 @@
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "phishing keyword pattern",
         "suspicious usage of trusted brand keyword (paypal)"
       ]
@@ -820,6 +826,7 @@
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "protected Vietnamese public-service keyword abuse (dichvucong)"
       ]
     },
@@ -853,11 +860,12 @@
     },
     "phish-002": {
       "verdict": "MALICIOUS",
-      "score": 85,
+      "score": 100,
       "policy": "block",
       "decision": "",
       "reasons": [
         "punycode detected",
+        "mixed script characters",
         "homoglyph visual spoofing of apple brand (xn--pple-43d)"
       ]
     },

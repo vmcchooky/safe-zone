@@ -782,6 +782,7 @@ func (d *DB) GetEffectiveOverride(ctx context.Context, groupID int64, domain str
 			}, nil
 		}
 		if err != sql.ErrNoRows {
+			d.noteIfBusy(err)
 			return nil, fmt.Errorf("query group override candidate %s: %w", candidate, err)
 		}
 
@@ -795,6 +796,7 @@ func (d *DB) GetEffectiveOverride(ctx context.Context, groupID int64, domain str
 			return &o, nil
 		}
 		if err != sql.ErrNoRows {
+			d.noteIfBusy(err)
 			return nil, fmt.Errorf("query global override candidate %s: %w", candidate, err)
 		}
 	}
