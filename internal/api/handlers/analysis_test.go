@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"safe-zone/internal/analysis"
+	"safe-zone/internal/auth"
 	"safe-zone/internal/config"
 	"safe-zone/internal/domaintrie"
 	"safe-zone/internal/observability"
@@ -185,6 +186,8 @@ func TestAnalyzeEndpointIncludesOSINTEvidence(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/v1/analyze?domain=baohiem-online.com&include_evidence=1", nil)
+	request = request.WithContext(withAuthIdentity(request.Context(),
+		authIdentity{Username: "admin", Role: auth.RoleAdmin, AuthMethod: "bearer"}))
 
 	handler.AnalyzeHandler(recorder, request)
 

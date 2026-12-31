@@ -110,7 +110,7 @@ func (h *Handler) AnalyzeHandler(w http.ResponseWriter, r *http.Request) {
 
 	clientInfo := httputil.ExtractClientInfo(r)
 	response := h.Risk.AnalyzeWithOptions(r.Context(), domain, clientInfo, risk.AnalyzeOptions{
-		IncludeEvidence:      query.Get("include_evidence") == "1",
+		IncludeEvidence:      includeEvidenceForQuery(r, query),
 		ForceOSINT:           forceOSINTForQuery(r, query),
 		URLContext:           urlContext,
 		MissingContextReason: missingContextReason,
@@ -179,6 +179,14 @@ func forceOSINTForRequest(r *http.Request) bool {
 
 func forceOSINTForQuery(r *http.Request, query url.Values) bool {
 	if query.Get("force_osint") != "1" {
+		return false
+	}
+	identity, ok := authIdentityFromRequest(r)
+	return ok && identity.isAdmin()
+}
+
+func includeEvidenceForQuery(r *http.Request, query url.Values) bool {
+	if query.Get("include_evidence") != "1" {
 		return false
 	}
 	identity, ok := authIdentityFromRequest(r)

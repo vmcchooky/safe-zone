@@ -107,3 +107,22 @@ func TestForceOSINTForRequestRequiresAuth(t *testing.T) {
 		t.Fatal("missing force_osint must stay off even when authenticated")
 	}
 }
+
+func TestIncludeEvidenceRequiresAdmin(t *testing.T) {
+	anon := httptest.NewRequest(http.MethodGet, "/v1/analyze?domain=x.test&include_evidence=1", nil)
+	if includeEvidenceForQuery(anon, anon.URL.Query()) {
+		t.Fatal("anonymous include_evidence=1 must be ignored")
+	}
+	guest := httptest.NewRequest(http.MethodGet, "/v1/analyze?domain=x.test&include_evidence=1", nil)
+	guest = guest.WithContext(withAuthIdentity(guest.Context(),
+		authIdentity{Username: "guest", Role: auth.RoleGuest, AuthMethod: "session"}))
+	if includeEvidenceForQuery(guest, guest.URL.Query()) {
+		t.Fatal("guest include_evidence=1 must be ignored")
+	}
+	admin := httptest.NewRequest(http.MethodGet, "/v1/analyze?domain=x.test&include_evidence=1", nil)
+	admin = admin.WithContext(withAuthIdentity(admin.Context(),
+		authIdentity{Username: "admin", Role: auth.RoleAdmin, AuthMethod: "bearer"}))
+	if !includeEvidenceForQuery(admin, admin.URL.Query()) {
+		t.Fatal("admin include_evidence=1 must be honored")
+	}
+}

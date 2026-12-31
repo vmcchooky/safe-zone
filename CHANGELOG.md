@@ -6,6 +6,10 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- `/v1/analyze?include_evidence=1` now returns OSINT evidence only for admin callers.
+  Guest and anonymous lookups still receive the verdict, without the evidence array.
+- OSINT `ShouldLookup` no longer treats a SAFE punycode-only score of 35 as enough
+  to start an outbound lookup.
 - URL shadow guard tests now allow a 1s Redis timeout so CI race load does not
   fail-open the trusted-host hold and trip the pinned false-positive ceiling.
 - dns-resolver `GET /` now requires the admin bearer key, matching `/metrics`.

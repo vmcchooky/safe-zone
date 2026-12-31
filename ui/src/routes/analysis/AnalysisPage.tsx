@@ -228,8 +228,9 @@ export function AnalysisPage() {
         fetchRecentAnalyses();
         return;
       }
+      const evidenceQuery = canMutate ? '&include_evidence=1' : '';
       const data = await apiFetch<AnalysisResult>(
-        `/v1/analyze?domain=${encodeURIComponent(domain)}&include_evidence=1`,
+        `/v1/analyze?domain=${encodeURIComponent(domain)}${evidenceQuery}`,
         { signal: controller.signal },
       );
       setResult(data);

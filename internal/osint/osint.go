@@ -536,10 +536,22 @@ func ShouldLookup(domain string, result analysis.Result) bool {
 			return true
 		}
 	}
-	if result.Verdict == analysis.VerdictSuspicious || result.Score >= 35 {
+	if result.Verdict == analysis.VerdictSuspicious || result.Score > 35 {
+		return true
+	}
+	// A SAFE score of 35 is the flat punycode penalty on an otherwise clean
+	// IDN. That alone is not enough to spend an outbound OSINT lookup.
+	if result.Score >= 35 && !punycodeOnlySafe(result) {
 		return true
 	}
 	return false
+}
+
+func punycodeOnlySafe(result analysis.Result) bool {
+	if result.Verdict != analysis.VerdictSafe || result.Score != 35 {
+		return false
+	}
+	return len(result.Reasons) == 1 && result.Reasons[0] == "punycode detected"
 }
 
 func HasStrongWarning(evidence []Evidence) bool {
