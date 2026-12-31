@@ -326,7 +326,7 @@ func TestOSINTTaskLooksUpSuspiciousDomainWithoutKeyword(t *testing.T) {
 	if len(lookup.domains) != 1 || lookup.domains[0] != domain {
 		t.Fatalf("expected OSINT lookup for suspicious domain, got %v", lookup.domains)
 	}
-	if _, err := redisCache.ZScore(context.Background(), testThreatKey, domain); err != nil {
+	if _, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), domain); err != nil {
 		t.Fatalf("suspicious domain without keyword was not promoted: %v", err)
 	}
 }
@@ -386,7 +386,7 @@ func TestOSINTTaskSkipsNonBlockingReports(t *testing.T) {
 	if err := task.Run(context.Background()); err != nil {
 		t.Fatalf("run osint task: %v", err)
 	}
-	if _, err := redisCache.ZScore(context.Background(), testThreatKey, domain); err == nil {
+	if _, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), domain); err == nil {
 		t.Fatal("non-blocking report must not be promoted")
 	}
 }
