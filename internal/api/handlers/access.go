@@ -242,18 +242,3 @@ func (h *Handler) RequireAdminFunc(next http.HandlerFunc) http.HandlerFunc {
 		next(w, r)
 	})
 }
-
-func (h *Handler) RequireAdminForMutationFunc(next http.HandlerFunc) http.HandlerFunc {
-	return h.RequireAuthFunc(func(w http.ResponseWriter, r *http.Request) {
-		identity, ok := authIdentityFromRequest(r)
-		if !ok {
-			httputil.WriteError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		if !identity.isAdmin() && isStateChangingMethod(r.Method) {
-			writeGuestReadOnlyError(w)
-			return
-		}
-		next(w, r)
-	})
-}

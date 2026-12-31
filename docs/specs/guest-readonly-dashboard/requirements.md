@@ -35,11 +35,12 @@ Required mitigations:
 - Authentication must support at least two roles: `admin` and `guest`.
 - The dashboard session endpoint must expose the authenticated username, role, and read-only capabilities to the UI.
 - Guest users must be able to:
-  - open `/dashboard`
-  - analyze domains
-  - inspect telemetry and recent activity
-  - inspect read-only policy/group/mapping/report data that is safe to expose
+  - open the dashboard Analysis / link-lookup page
+  - analyze a domain or URL and inspect that lookup result from `/v1/analyze`
 - Guest users must not be able to:
+  - open telemetry, endpoints, overrides, reports, system, or settings pages
+  - trigger forced OSINT, raw DNS/TLS/WHOIS inspection, or OSINT evidence refresh
+  - read operator APIs for those surfaces
   - create, edit, approve, delete, or trigger anything
   - change overrides, groups, mappings, reports, brands, settings, or analysis config
   - trigger agent tasks
@@ -61,10 +62,11 @@ Required mitigations:
 
 ## Acceptance Criteria
 
-- A guest session can load the dashboard and use read-only analysis workflows.
-- Every guest mutation attempt receives `403 Forbidden`, even if the request is forged manually.
+- A guest session can load the Analysis page and look up a link.
+- Direct navigation to any other dashboard page returns the guest to Analysis.
+- Guest requests to operator APIs receive `403 Forbidden`, even if forged manually.
 - Admin-only settings endpoints remain inaccessible to guest sessions.
-- The dashboard shows the required guest warning banner and does not expose the settings tab to guests.
+- The dashboard shows the required guest warning banner and does not expose operator tabs to guests.
 - Admin can enable, disable, and delete the guest account from the control plane.
 - Guest credentials are stored hashed.
 - Focused auth and dashboard tests pass.

@@ -179,8 +179,7 @@ test.describe('whitelist snapshots card', () => {
     });
 
     await page.goto('/app/system');
-    const rollback = page.getByRole('button', { name: 'Roll back the whitelist to snapshot 3' });
-    await expect(rollback).toBeDisabled();
-    await expect(rollback).toHaveAttribute('title', /read-only/i);
+    await expect(page).toHaveURL(/\/app\/analysis$/);
+    await expect(page.getByRole('heading', { name: 'Domain Inspection' })).toBeVisible();
   });
 });

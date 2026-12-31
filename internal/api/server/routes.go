@@ -20,14 +20,11 @@ const (
 	// AuthAttachIdentity routes are public but annotate an authenticated
 	// caller when credentials are presented (/v1/analyze).
 	AuthAttachIdentity RouteAuth = "attach-identity"
-	// AuthAny routes accept the admin API key or any session (admin or
-	// read-only guest).
+	// AuthAny routes accept the admin API key or any session. Guest
+	// sessions are limited to session lifecycle.
 	AuthAny RouteAuth = "auth"
 	// AuthAdmin routes require the admin role for every method.
 	AuthAdmin RouteAuth = "admin"
-	// AuthAdminMutation routes accept any session for reads but require the
-	// admin role for POST/PUT/PATCH/DELETE.
-	AuthAdminMutation RouteAuth = "admin-mutation"
 )
 
 // RouteSpec is one API route registered by NewRouter. Methods lists the
@@ -47,7 +44,7 @@ type RouteSpec struct {
 func apiRoutes() []RouteSpec {
 	return []RouteSpec{
 		// System & health
-		{Path: "/v1/status", Methods: []string{"GET"}, Auth: AuthAny},
+		{Path: "/v1/status", Methods: []string{"GET"}, Auth: AuthAdmin},
 		{Path: "/healthz", Methods: []string{"GET"}, Auth: AuthPublic},
 		{Path: "/readyz", Methods: []string{"GET"}, Auth: AuthPublic},
 		{Path: "/v1/version", Methods: []string{"GET"}, Auth: AuthPublic},
@@ -59,7 +56,7 @@ func apiRoutes() []RouteSpec {
 		// ops/grafana/safe-zone-dashboard.json.
 		{Path: "/metrics", Methods: []string{"GET"}, Auth: AuthAdmin},
 		{Path: "/metrics/prometheus", Methods: []string{"GET"}, Auth: AuthAdmin},
-		{Path: "/v1/cache/flush", Methods: []string{"POST"}, Auth: AuthAdminMutation},
+		{Path: "/v1/cache/flush", Methods: []string{"POST"}, Auth: AuthAdmin},
 		{Path: "/v1/logs/export", Methods: []string{"GET"}, Auth: AuthAdmin},
 
 		// Block pages
@@ -77,28 +74,28 @@ func apiRoutes() []RouteSpec {
 		// annotates authed callers so AnalyzeHandler can gate force_osint
 		// (outbound OSINT) on authentication instead of any anonymous client.
 		{Path: "/v1/analyze", Methods: []string{"GET", "POST"}, Auth: AuthAttachIdentity},
-		{Path: "/v1/url-ml/feedback", Methods: []string{"POST"}, Auth: AuthAny},
-		{Path: "/v1/analyze/raw", Methods: []string{"GET"}, Auth: AuthAny},
-		{Path: "/v1/osint/evidence", Methods: []string{"GET"}, Auth: AuthAny},
-		{Path: "/v1/analysis/recent", Methods: []string{"GET"}, Auth: AuthAny},
+		{Path: "/v1/url-ml/feedback", Methods: []string{"POST"}, Auth: AuthAdmin},
+		{Path: "/v1/analyze/raw", Methods: []string{"GET"}, Auth: AuthAdmin},
+		{Path: "/v1/osint/evidence", Methods: []string{"GET"}, Auth: AuthAdmin},
+		{Path: "/v1/analysis/recent", Methods: []string{"GET"}, Auth: AuthAdmin},
 
 		// Overrides & reports
-		{Path: "/v1/overrides", Methods: []string{"GET", "POST", "DELETE"}, Auth: AuthAdminMutation},
+		{Path: "/v1/overrides", Methods: []string{"GET", "POST", "DELETE"}, Auth: AuthAdmin},
 		{Path: "/v1/overrides/review-false-positive", Methods: []string{"POST"}, Auth: AuthAdmin},
 		{Path: "/v1/reports", Methods: []string{"GET"}, Auth: AuthAdmin},
 		{Path: "/v1/reports/status", Methods: []string{"POST"}, Auth: AuthAdmin},
 
 		// Brands
-		{Path: "/v1/brands", Methods: []string{"GET", "POST", "PUT", "DELETE"}, Auth: AuthAdminMutation},
+		{Path: "/v1/brands", Methods: []string{"GET", "POST", "PUT", "DELETE"}, Auth: AuthAdmin},
 
 		// Telemetry
-		{Path: "/v1/telemetry/recent", Methods: []string{"GET"}, Auth: AuthAny},
-		{Path: "/v1/telemetry/stats", Methods: []string{"GET"}, Auth: AuthAny},
+		{Path: "/v1/telemetry/recent", Methods: []string{"GET"}, Auth: AuthAdmin},
+		{Path: "/v1/telemetry/stats", Methods: []string{"GET"}, Auth: AuthAdmin},
 
 		// Agent
-		{Path: "/v1/agent/status", Methods: []string{"GET"}, Auth: AuthAny},
+		{Path: "/v1/agent/status", Methods: []string{"GET"}, Auth: AuthAdmin},
 		{Path: "/v1/agent/trigger", Methods: []string{"POST"}, Auth: AuthAdmin},
-		{Path: "/v1/agent/proposals", Methods: []string{"GET", "POST"}, Auth: AuthAdminMutation},
+		{Path: "/v1/agent/proposals", Methods: []string{"GET", "POST"}, Auth: AuthAdmin},
 
 		// Whitelist rollback. The allow list is replaced wholesale by an
 		// import, so the operator needs a way to inspect the rollback copies
@@ -108,9 +105,9 @@ func apiRoutes() []RouteSpec {
 		{Path: "/v1/whitelist/rollback", Methods: []string{"POST"}, Auth: AuthAdmin},
 
 		// Groups & mappings
-		{Path: "/v1/groups", Methods: []string{"GET", "POST", "PUT", "DELETE"}, Auth: AuthAdminMutation},
-		{Path: "/v1/mappings", Methods: []string{"GET", "POST", "DELETE"}, Auth: AuthAdminMutation},
-		{Path: "/v1/group-overrides", Methods: []string{"GET", "POST", "PUT", "DELETE"}, Auth: AuthAdminMutation},
+		{Path: "/v1/groups", Methods: []string{"GET", "POST", "PUT", "DELETE"}, Auth: AuthAdmin},
+		{Path: "/v1/mappings", Methods: []string{"GET", "POST", "DELETE"}, Auth: AuthAdmin},
+		{Path: "/v1/group-overrides", Methods: []string{"GET", "POST", "PUT", "DELETE"}, Auth: AuthAdmin},
 
 		// Settings
 		{Path: "/v1/settings", Methods: []string{"GET", "POST"}, Auth: AuthAdmin},
@@ -195,8 +192,6 @@ func applyRouteAuth(h *handlers.Handler, auth RouteAuth, handler http.Handler) h
 		return h.RequireAuthFunc(handler.ServeHTTP)
 	case AuthAdmin:
 		return h.RequireAdminFunc(handler.ServeHTTP)
-	case AuthAdminMutation:
-		return h.RequireAdminForMutationFunc(handler.ServeHTTP)
 	default:
 		panic("unknown route auth: " + string(auth))
 	}

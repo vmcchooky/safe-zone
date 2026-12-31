@@ -56,7 +56,7 @@ re-evaluated on every hit ([dns-cache.md](dns-cache.md)).
 |---|---|---|
 | Credential choice | A valid `Authorization: Bearer <admin key>` wins over a session cookie; the bearer path is exempt from CSRF. With an **invalid** bearer the enforcing middleware falls through to the cookie, while the annotating middleware (`/v1/analyze`) fails closed — deliberate divergence. | `TestBearerCredentialsTakePrecedenceOverSessionCookie`, `TestInvalidBearerFailsClosedOnAnnotatingPathOnly` |
 | CSRF | Cookie-borne state changes require `Origin` (fallback `Referer`) to match the request Host, the configured PublicHost, or `SAFE_ZONE_PUBLIC_HOST`, compared on canonicalised hosts (default ports stripped, non-default ports significant). | `TestValidCSRFSources`, `TestLogoutRequiresCSRFForCookieSessions` |
-| Roles | Read-only guests may call any auth-only endpoint; writes require the admin role (`RequireAdmin*`); guest sessions are revalidated per request. | `TestGuestAccessLifecycleAndPermissions` |
+| Roles | Guest sessions may look up a link via `/v1/analyze` and manage their session; raw inspection, OSINT evidence, operator reads, and writes require the admin role; guest sessions are revalidated per request. | `TestGuestAccessLifecycleAndPermissions` |
 | Sessions | Admin sessions are persisted and revocable; an unavailable session store fails login closed. | `TestSessionStoreUnavailableFailsClosed` |
 | Secure cookie | The session cookie is `Secure` on direct TLS, or when a **trusted proxy** sends `X-Forwarded-Proto: https`, or when `SAFE_ZONE_FORCE_SECURE_COOKIES` is set (production default). An untrusted peer's forwarded header can never set it. | `auth_cookie_test.go` |
 

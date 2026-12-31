@@ -14,8 +14,9 @@ info:
 
     Authentication: dashboard sessions use the `admin_session` cookie (CSRF-checked for
     state-changing requests); machine callers send `Authorization: Bearer
-    <SAFE_ZONE_ADMIN_API_KEY>`. Read-only guest sessions may read any endpoint that only
-    requires authentication; writes additionally require the admin role.
+    <SAFE_ZONE_ADMIN_API_KEY>`. Guest sessions may use `/v1/analyze` and the
+    session lifecycle only; raw inspection, OSINT evidence, operator reads, and
+    every write require the admin role.
 servers:
   - url: https://{host}
     variables:

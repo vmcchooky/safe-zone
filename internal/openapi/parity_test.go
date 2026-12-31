@@ -148,7 +148,7 @@ func TestOpenAPIMatchesRegisteredRoutes(t *testing.T) {
 		}
 		for _, auth := range authByPath[path] {
 			switch auth {
-			case "auth", "admin", "admin-mutation", "bearer-admin":
+			case "auth", "admin", "bearer-admin":
 				for _, op := range ops {
 					if !op.secured {
 						t.Errorf("%s %s is %s but its spec operation declares no security", op.method, path, auth)

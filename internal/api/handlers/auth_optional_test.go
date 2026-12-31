@@ -90,7 +90,14 @@ func TestForceOSINTForRequestRequiresAuth(t *testing.T) {
 	authed = authed.WithContext(withAuthIdentity(authed.Context(),
 		authIdentity{Username: "admin", Role: auth.RoleAdmin, AuthMethod: "bearer"}))
 	if !forceOSINTForRequest(authed) {
-		t.Fatal("authenticated force_osint=1 must be honored")
+		t.Fatal("admin force_osint=1 must be honored")
+	}
+
+	guest := httptest.NewRequest(http.MethodGet, "/v1/analyze?domain=x.test&force_osint=1", nil)
+	guest = guest.WithContext(withAuthIdentity(guest.Context(),
+		authIdentity{Username: "guest", Role: auth.RoleGuest, AuthMethod: "session"}))
+	if forceOSINTForRequest(guest) {
+		t.Fatal("guest force_osint=1 must be ignored")
 	}
 
 	noParam := httptest.NewRequest(http.MethodGet, "/v1/analyze?domain=x.test", nil)

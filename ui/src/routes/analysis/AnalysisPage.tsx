@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Activity,
   ShieldCheck,
@@ -142,7 +142,11 @@ export function AnalysisPage() {
     }, 5000);
   };
 
-  const fetchRecentAnalyses = async (signal?: AbortSignal) => {
+  const fetchRecentAnalyses = useCallback(async (signal?: AbortSignal) => {
+    if (!canMutate) {
+      setRecentAnalyses([]);
+      return;
+    }
     try {
       const data = await apiFetch<{ items?: AnalysisResult[] }>('/v1/analysis/recent', { signal });
       setRecentAnalyses((data.items || []).slice(0, 10));
@@ -150,13 +154,17 @@ export function AnalysisPage() {
       if (signal?.aborted) return;
       console.error(err);
     }
-  };
+  }, [canMutate]);
 
   useEffect(() => {
+    if (!canMutate) {
+      setRecentAnalyses([]);
+      return;
+    }
     const controller = new AbortController();
-    fetchRecentAnalyses(controller.signal);
+    void fetchRecentAnalyses(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [canMutate, fetchRecentAnalyses]);
 
   useLayoutEffect(() => {
     if (!reviewDomain) return;
@@ -362,6 +370,7 @@ export function AnalysisPage() {
               {isScanning ? <Loader2 className="animate-spin" size={20} /> : <Zap size={20} />}
               Analyze
             </button>
+            {canMutate ? (
             <button
               type="button"
               onClick={async () => {
@@ -391,6 +400,7 @@ export function AnalysisPage() {
             >
               OSINT
             </button>
+            ) : null}
           </form>
 
           <div className="mt-6 flex flex-wrap gap-2 items-center text-sm relative">
@@ -531,7 +541,7 @@ export function AnalysisPage() {
                             Score: {result.score}/100
                           </span>
                         </div>
-                        {lastEventId && (
+                        {canMutate && lastEventId && (
                           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                             <span className="text-slate-500 font-medium">URL quan sát có đúng không?</span>
                             <button
@@ -693,6 +703,7 @@ export function AnalysisPage() {
                       >
                         Block
                       </motion.button>
+                      {canMutate ? (
                       <motion.button
                         initial={{ opacity: 0, scale: 0.3 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -727,6 +738,7 @@ export function AnalysisPage() {
                       >
                         View Raw Data
                       </motion.button>
+                      ) : null}
                     </div>
                   </motion.div>
                 )}
@@ -734,7 +746,7 @@ export function AnalysisPage() {
             </div>
           </motion.section>
 
-          {/* Event Stream */}
+          {canMutate ? (
           <motion.aside
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -795,6 +807,7 @@ export function AnalysisPage() {
               ))}
             </div>
           </motion.aside>
+          ) : null}
         </div>
       </motion.div>
 
