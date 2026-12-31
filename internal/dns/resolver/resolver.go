@@ -135,6 +135,25 @@ func (r *Resolver) ResolveQuery(ctx context.Context, query *dns.Msg, client doh.
 
 	responseMsg, cacheHit := r.lookupCache(ctx, query, questionDomain)
 	staleServed := false
+	claimedMiss := false
+	if responseMsg == nil && r.Cache != nil && r.Cache.Cacheable(query) {
+		for responseMsg == nil {
+			if r.Cache.BeginRefresh(query) {
+				claimedMiss = true
+				break
+			}
+			if err := r.Cache.WaitRefresh(ctx, query); err != nil {
+				return nil, err
+			}
+			if r.Metrics != nil {
+				r.Metrics.IncCounter("dns_cache_miss_coalesced_total")
+			}
+			responseMsg, cacheHit = r.lookupCache(ctx, query, questionDomain)
+		}
+	}
+	if claimedMiss {
+		defer r.Cache.EndRefresh(query)
+	}
 	if responseMsg == nil {
 		wire, err := query.Pack()
 		if err != nil {

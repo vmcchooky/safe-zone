@@ -194,7 +194,7 @@ DNS response cache occupancy and hit/miss counters:
 curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/ \
   | jq '.dns_cache'
 curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/metrics \
-  | jq '.metrics.counters | {hits: .dns_cache_hits_total, misses: .dns_cache_misses_total, invalid: .dns_cache_invalid_total, refresh_failures: .dns_cache_refresh_failures_total, stale_served: .dns_cache_stale_served_total}'
+  | jq '.metrics.counters | {hits: .dns_cache_hits_total, misses: .dns_cache_misses_total, coalesced: .dns_cache_miss_coalesced_total, invalid: .dns_cache_invalid_total, refresh_failures: .dns_cache_refresh_failures_total, stale_served: .dns_cache_stale_served_total}'
 ```
 
 A growing `dns_cache_invalid_total` means a cached response failed validation

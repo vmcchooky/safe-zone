@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -202,6 +203,71 @@ func TestResolveQueryServesRepeatedQuestionFromCache(t *testing.T) {
 			counters["dns_cache_hits_total"], counters["dns_cache_misses_total"])
 	}
 }
+
+func TestResolveQueryCoalescesConcurrentCacheMisses(t *testing.T) {
+	handler := echoUpstreamHandler(t)
+	var upstreamCalls atomic.Int64
+	started := make(chan struct{})
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if upstreamCalls.Add(1) == 1 {
+			close(started)
+			<-release
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	upstreamURL, upstreamClient := policyUpstream(t, upstream)
+	r, _, metrics := newPipelineResolverWithCache(t, upstreamURL, upstreamClient, 16)
+
+	const waiters = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, waiters)
+	wg.Add(waiters)
+	for i := 0; i < waiters; i++ {
+		go func(id uint16) {
+			defer wg.Done()
+			query := testPipelineQuery(t, "example.com")
+			query.Id = id
+			response, err := r.ResolveQuery(context.Background(), query, doh.ClientInfo{IP: "192.168.1.10"})
+			if err != nil {
+				errs <- err
+				return
+			}
+			if response.Id != id {
+				errs <- errString("cached response ID was not restored")
+				return
+			}
+			if len(response.Answer) != 1 {
+				errs <- errString("expected one answer")
+			}
+		}(uint16(100 + i))
+	}
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("upstream lookup did not start")
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	if got := upstreamCalls.Load(); got != 1 {
+		t.Fatalf("upstream calls = %d; want 1", got)
+	}
+	counters := metrics.Snapshot().Counters
+	if counters["dns_cache_miss_coalesced_total"] < 1 {
+		t.Fatalf("coalesced misses = %d; want at least 1", counters["dns_cache_miss_coalesced_total"])
+	}
+}
+
+type errString string
+
+func (e errString) Error() string { return string(e) }
 
 func TestResolveQueryRechecksQuestionPolicyOnCacheHit(t *testing.T) {
 	handler := echoUpstreamHandler(t)

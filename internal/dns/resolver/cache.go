@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"container/list"
+	"context"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +63,7 @@ type ResponseCache struct {
 	entries    map[responseCacheKey]*list.Element
 	lru        *list.List
 	refreshing map[responseCacheKey]bool
+	waiters    map[responseCacheKey]chan struct{}
 }
 
 // ResponseCacheStats is the operator-facing view of the cache. It reports
@@ -107,6 +109,7 @@ func newResponseCache(maxEntries int, maxTTL uint32, now func() time.Time) *Resp
 		entries:    make(map[responseCacheKey]*list.Element, maxEntries),
 		lru:        list.New(),
 		refreshing: make(map[responseCacheKey]bool),
+		waiters:    make(map[responseCacheKey]chan struct{}),
 	}
 }
 
@@ -558,7 +561,7 @@ func (c *ResponseCache) BeginRefreshIfDue(query *dns.Msg) bool {
 	if !refreshDue(entry, c.now()) || c.refreshing[key] {
 		return false
 	}
-	c.refreshing[key] = true
+	c.claimRefreshLocked(key)
 	return true
 }
 
@@ -578,8 +581,39 @@ func (c *ResponseCache) BeginRefresh(query *dns.Msg) bool {
 	if c.refreshing[key] {
 		return false
 	}
-	c.refreshing[key] = true
+	c.claimRefreshLocked(key)
 	return true
+}
+
+func (c *ResponseCache) claimRefreshLocked(key responseCacheKey) {
+	c.refreshing[key] = true
+	c.waiters[key] = make(chan struct{})
+}
+
+// WaitRefresh blocks until the in-flight refresh or cache-miss lookup for
+// query finishes, or until ctx is cancelled. A query that is not currently
+// claimed returns immediately.
+func (c *ResponseCache) WaitRefresh(ctx context.Context, query *dns.Msg) error {
+	if c == nil {
+		return nil
+	}
+	key, ok := responseCacheKeyFor(query)
+	if !ok {
+		return nil
+	}
+	c.mu.Lock()
+	ch := c.waiters[key]
+	refreshing := c.refreshing[key]
+	c.mu.Unlock()
+	if !refreshing || ch == nil {
+		return nil
+	}
+	select {
+	case <-ch:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // EndRefresh releases the refresh slot claimed by BeginRefresh.
@@ -589,6 +623,10 @@ func (c *ResponseCache) EndRefresh(query *dns.Msg) {
 	}
 	if key, ok := responseCacheKeyFor(query); ok {
 		c.mu.Lock()
+		if ch, waiting := c.waiters[key]; waiting {
+			close(ch)
+			delete(c.waiters, key)
+		}
 		delete(c.refreshing, key)
 		c.mu.Unlock()
 	}

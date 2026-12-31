@@ -6,6 +6,9 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- Concurrent DNS cache misses for the same question now share one upstream
+  lookup. Each waiter still re-runs policy and CNAME uncloaking on the shared
+  answer. Verdicts are unchanged.
 - Background OSINT audit now uses each candidate's stored verdict and score.
   Suspicious domains without a sensitive keyword are no longer skipped.
 - Gaming category matching now uses whole DNS tokens, so substrings such as
