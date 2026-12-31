@@ -51,11 +51,17 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
   const dockRef = useRef<HTMLElement | null>(null);
   const [showNav, setShowNav] = useState(true);
   const [hasViewedGuestNotice, setHasViewedGuestNotice] = useState(false);
+  const [noticeOpen, setNoticeOpen] = useState(false);
   const guestMessage = session.read_only ? session.guest_message?.trim() : '';
   const noticeLines = guestMessage ? guestNoticeLines(guestMessage) : [];
 
   // Auto-hide navigation logic based on mouse movement (macOS Dock style)
   useEffect(() => {
+    if (window.matchMedia('(max-width: 760px), (pointer: coarse)').matches) {
+      setShowNav(true);
+      return;
+    }
+
     let hideTimeout: ReturnType<typeof setTimeout>;
     let frameID = 0;
     let lastEvent: MouseEvent | null = null;
@@ -126,17 +132,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
       <div className="shell-floating-header">
         <div className="shell-floating-brand flex items-center" style={{ pointerEvents: 'auto' }}>
           <div className="guest-brand-mark">
-            <div
-              className="shrink-0 flex items-center justify-center shadow-sm relative z-10"
-              style={{
-                width: 76,
-                height: 76,
-                borderRadius: '50%',
-                backgroundColor: '#fff',
-                border: '1px solid rgba(0,0,0,0.06)',
-                padding: '3px',
-              }}
-            >
+            <div className="guest-brand-logo shrink-0 flex items-center justify-center shadow-sm relative z-10">
               <img
                 src={logoImg}
                 alt="Logo"
@@ -145,12 +141,17 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
             </div>
             {guestMessage ? (
               <button
-                className={`guest-notice-bell${hasViewedGuestNotice ? ' is-seen' : ' is-ringing'}`}
+                className={`guest-notice-bell${hasViewedGuestNotice ? ' is-seen' : ' is-ringing'}${noticeOpen ? ' is-open' : ''}`}
                 type="button"
                 aria-label="Guest access notice"
                 aria-describedby="guest-access-notice"
+                aria-expanded={noticeOpen}
                 onPointerEnter={() => setHasViewedGuestNotice(true)}
                 onFocus={() => setHasViewedGuestNotice(true)}
+                onClick={() => {
+                  setNoticeOpen((open) => !open);
+                  setHasViewedGuestNotice(true);
+                }}
               >
                 <Bell className="guest-notice-bell-icon" size={17} aria-hidden="true" />
                 <span className="guest-notice-dot" aria-hidden="true" />
@@ -190,6 +191,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
             type="button"
             onClick={() => void logout()}
             title="Sign Out"
+            aria-label="Sign Out"
           >
             <LogOut size={16} />
           </button>
@@ -207,6 +209,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
             <motion.nav
               ref={dockRef}
               className="shell-floating-dock-inner"
+              data-testid="workspace-dock"
               initial={{ y: 100, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 100, opacity: 0 }}

@@ -19,10 +19,18 @@ export function InfoTooltip({
   return (
     <div
       className="relative inline-flex items-center justify-center cursor-help"
+      tabIndex={0}
+      role="button"
+      aria-label={typeof content === 'string' ? content : 'More information'}
+      aria-expanded={isHovered}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsHovered(true)}
       onBlur={() => setIsHovered(false)}
+      onClick={() => setIsHovered(true)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setIsHovered(false);
+      }}
     >
       <Info
         size={size}
@@ -31,8 +39,8 @@ export function InfoTooltip({
 
       {/* Tooltip content */}
       <div
-        className={`absolute left-1/2 -translate-x-1/2 w-max max-w-[280px] pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ease-out z-50 ${positionClasses} ${
-          isHovered ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
+        className={`info-tooltip-panel absolute left-1/2 -translate-x-1/2 w-max max-w-[280px] pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ease-out z-50 ${positionClasses} ${
+          isHovered ? 'block opacity-100 scale-100' : 'hidden opacity-0 scale-95'
         }`}
       >
         <div className="bg-slate-50/90 backdrop-blur-md text-slate-700 text-sm px-4 py-2.5 rounded-xl border border-sky-200 shadow-xl leading-relaxed font-medium text-center">

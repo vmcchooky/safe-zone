@@ -169,13 +169,13 @@ function SystemPageContent() {
         </motion.div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 items-stretch">
         {/* Status Card */}
         <motion.section
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.05, ease: 'easeOut' }}
-          className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-6 shadow-sm relative overflow-hidden flex flex-col h-full"
+          className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden flex flex-col h-full"
         >
           <div className="absolute top-0 right-0 w-64 h-64 bg-blue-100/30 rounded-full blur-3xl -z-10 -translate-y-1/2 translate-x-1/2"></div>
 
@@ -248,7 +248,7 @@ function SystemPageContent() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.1, ease: 'easeOut' }}
-          className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-6 shadow-sm relative overflow-hidden flex flex-col h-full"
+          className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden flex flex-col h-full"
         >
           <div className="absolute top-0 left-0 w-64 h-64 bg-indigo-100/30 rounded-full blur-3xl -z-10 -translate-y-1/2 -translate-x-1/2"></div>
 
@@ -345,7 +345,7 @@ function SystemPageContent() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.1, ease: 'easeOut' }}
-          className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm relative overflow-hidden flex flex-col h-full"
+          className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden flex flex-col h-full"
         >
           <div className="flex items-center gap-3 mb-6">
             <div className="p-2.5 bg-purple-100/80 text-purple-600 rounded-xl">
@@ -409,7 +409,7 @@ function SystemPageContent() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
-          className="bg-transparent border border-black/5 rounded-3xl p-6 shadow-sm relative overflow-hidden lg:col-start-3"
+          className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden lg:col-start-3"
         >
           <div className="flex items-center gap-3 mb-6">
             <div className="p-2.5 bg-orange-100/80 text-orange-600 rounded-xl">
@@ -445,7 +445,7 @@ function SystemPageContent() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.25, ease: 'easeOut' }}
-        className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-6 shadow-sm relative overflow-hidden flex flex-col mt-6"
+        className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden flex flex-col mt-6"
       >
         <div className="flex items-center gap-3 mb-6 relative z-10">
           <div className="p-2.5 bg-rose-100/80 text-rose-600 rounded-xl">

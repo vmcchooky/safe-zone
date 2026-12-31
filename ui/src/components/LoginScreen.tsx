@@ -55,7 +55,7 @@ export function LoginScreen({ initialError }: { initialError: string | null }) {
           initial={{ opacity: 0, y: 30, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-          className="bg-white/90 border border-slate-200 rounded-[32px] p-8 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.12)]"
+          className="bg-white/90 border border-slate-200 rounded-[24px] sm:rounded-[32px] p-5 sm:p-8 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.12)]"
           data-testid="login-card"
         >
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 mb-5 rounded-full bg-[#e0f2fe] text-sky-600 text-xs font-bold tracking-widest uppercase shadow-[inset_0_0_0_1px_rgba(14,165,233,0.1)]">

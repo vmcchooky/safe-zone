@@ -540,7 +540,7 @@ export function SettingsPage() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         data-testid="adblock-control"
-        className="bg-white/70 backdrop-blur-xl border border-slate-200/80 rounded-3xl p-6 shadow-sm"
+        className="bg-white/70 backdrop-blur-xl border border-slate-200/80 rounded-3xl p-4 sm:p-6 shadow-sm"
       >
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
@@ -715,7 +715,7 @@ export function SettingsPage() {
       </motion.div>
 
       {/* Main Grid Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 items-start">
         {/* Left Column: Core & Access */}
         <div className="xl:col-span-1 space-y-6">
           {/* Core Integrations */}
@@ -724,7 +724,7 @@ export function SettingsPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.05, ease: 'easeOut' }}
-            className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-6 shadow-sm relative overflow-hidden flex flex-col"
+            className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden flex flex-col"
           >
             <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-100/30 rounded-full blur-3xl -z-10 -translate-y-1/2 translate-x-1/2"></div>
 
@@ -900,7 +900,7 @@ export function SettingsPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.1, ease: 'easeOut' }}
-            className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-6 shadow-sm relative overflow-hidden flex flex-col"
+            className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden flex flex-col"
           >
             <div className="absolute top-0 left-0 w-64 h-64 bg-emerald-100/30 rounded-full blur-3xl -z-10 -translate-y-1/2 -translate-x-1/2"></div>
 
@@ -1002,7 +1002,7 @@ export function SettingsPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
-            className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-6 shadow-sm relative overflow-hidden flex flex-col h-full"
+            className="bg-white/60 backdrop-blur-xl border border-white/80 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden flex flex-col h-full"
           >
             <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-amber-50/40 rounded-full blur-[80px] -z-10 -translate-y-1/2 translate-x-1/3"></div>
 
