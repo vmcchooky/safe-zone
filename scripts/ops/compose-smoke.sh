@@ -120,7 +120,6 @@ wait_http "$CORE_API_URL/healthz" "core-api /healthz"
 wait_http "$CORE_API_URL/readyz" "core-api /readyz"
 wait_http "$RESOLVER_URL/healthz" "dns-resolver /healthz"
 wait_http "$RESOLVER_URL/readyz" "dns-resolver /readyz"
-wait_http "$RESOLVER_URL/" "dns-resolver status"
 
 # --- Generated admin credentials survived to disk ------------------------------
 # The container path is passed through `sh -c` so Git Bash on Windows does not
@@ -200,6 +199,15 @@ code="$(http_code "$DIAG_DIR/status.json" \
   exit 1
 }
 log "GET /v1/status with generated API key OK"
+
+code="$(http_code "$DIAG_DIR/resolver-status.json" \
+  -H "Authorization: Bearer $ADMIN_API_KEY" \
+  "$RESOLVER_URL/")"
+[ "$code" = "200" ] || {
+  log "FATAL: GET dns-resolver / with the generated API key returned HTTP $code, expected 200"
+  exit 1
+}
+log "GET dns-resolver / with generated API key OK"
 
 brand_body='{"name":"compose-smoke","official_domain":"compose-smoke.invalid","alt_domains":[]}'
 code="$(http_code "$DIAG_DIR/brand-create.json" \
