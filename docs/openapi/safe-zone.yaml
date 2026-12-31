@@ -234,7 +234,7 @@ paths:
       operationId: analyzeDomain
       security: []
       summary: Analyze a domain
-      description: Public; authentication is optional and only gates force_osint (outbound OSINT evidence).
+      description: Public; authentication is optional. force_osint and include_evidence are honored only for admin callers.
       parameters:
         - name: domain
           in: query
@@ -243,12 +243,13 @@ paths:
             type: string
         - name: include_evidence
           in: query
+          description: Requires admin identity; ignored for anonymous and guest callers.
           schema:
             type: string
             enum: ["0", "1"]
         - name: force_osint
           in: query
-          description: Requires authentication; ignored for anonymous callers.
+          description: Requires admin identity; ignored for anonymous and guest callers.
           schema:
             type: string
             enum: ["0", "1"]

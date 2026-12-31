@@ -232,6 +232,16 @@ func TestOfficialGovDomainDoesNotNeedKeywordLookup(t *testing.T) {
 	}
 }
 
+func TestPunycodeOnlySafeDoesNotTriggerOSINT(t *testing.T) {
+	result := analyzeWithDefaultConfig("münchen.de")
+	if result.Score != 35 || result.Verdict != analysis.VerdictSafe {
+		t.Fatalf("münchen.de = %s %d %v, want SAFE 35", result.Verdict, result.Score, result.Reasons)
+	}
+	if ShouldLookup("münchen.de", result) {
+		t.Fatal("punycode-only SAFE IDN must not trigger OSINT lookup")
+	}
+}
+
 func TestNormalizeMode(t *testing.T) {
 	mode, err := NormalizeMode("")
 	if err != nil || mode != ModeBackgroundOnDemand {
