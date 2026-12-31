@@ -184,11 +184,11 @@ func normalizeBlockPageDomain(value string) string {
 	return clipBlockText(value, maxBlockDomainLength)
 }
 
-func clipBlockText(value string, max int) string {
-	if max <= 0 || len(value) <= max {
+func clipBlockText(value string, limit int) string {
+	if limit <= 0 || len(value) <= limit {
 		return value
 	}
-	return value[:max]
+	return value[:limit]
 }
 
 func firstNonEmpty(values ...string) string {
