@@ -96,6 +96,33 @@ func TestMetricsRequiresAdminBearerToken(t *testing.T) {
 // An unset key must deny, not allow. Treating "no key configured" as "no
 // authentication required" is the exact state where an operator believes
 // /metrics is protected while it is public.
+func TestResolverStatusRequiresAdminBearerToken(t *testing.T) {
+	server := newTestRouter(t, testAdminAPIKey)
+
+	resp, err := http.Get(server.URL + "/")
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous status = %d, want %d", resp.StatusCode, http.StatusUnauthorized)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+testAdminAPIKey)
+	authed, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("authed request: %v", err)
+	}
+	defer func() { _ = authed.Body.Close() }()
+	if authed.StatusCode != http.StatusOK {
+		t.Fatalf("authed status = %d, want %d", authed.StatusCode, http.StatusOK)
+	}
+}
+
 func TestMetricsFailsClosedWhenNoAdminKeyConfigured(t *testing.T) {
 	server := newTestRouter(t, "")
 
@@ -115,7 +142,7 @@ func TestMetricsFailsClosedWhenNoAdminKeyConfigured(t *testing.T) {
 func TestClientFacingEndpointsStayPublic(t *testing.T) {
 	server := newTestRouter(t, testAdminAPIKey)
 
-	for _, path := range []string{"/healthz", "/v1/version", "/"} {
+	for _, path := range []string{"/healthz", "/v1/version", "/readyz"} {
 		t.Run(path, func(t *testing.T) {
 			resp, err := http.Get(server.URL + path)
 			if err != nil {

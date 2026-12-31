@@ -15,9 +15,9 @@ metrics_format: json
 # on the argument that it has no login endpoint and therefore no 401/403/429 to
 # leak, but the request summary still discloses which endpoints exist, how they
 # are used, and when the resolver is under load, which is reconnaissance for an
-# attack that never needs a password. dns-resolver status ("/") stays public:
-# it is the liveness source for the dns-resolver-down rule and backs no
-# privileged capability.
+# attack that never needs a password. dns-resolver status ("/") is gated the
+# same way: it publishes upstream, whitelist, feed, and pipeline state.
+# Liveness stays on public /healthz and /readyz.
 #
 # Example (Prometheus/blackbox style):
 #   Authorization: Bearer $SAFE_ZONE_ADMIN_API_KEY
@@ -30,7 +30,7 @@ source_endpoints:
   core_api_metrics: http://127.0.0.1:8080/metrics
   dns_resolver_status: http://127.0.0.1:8081/
   dns_resolver_metrics: http://127.0.0.1:8081/metrics
-# Auth header required for every source above except dns_resolver_status.
+# Auth header required for every source above.
 # Supply the value from SAFE_ZONE_ADMIN_API_KEY; never commit the token itself.
 auth:
   core_api_status:
@@ -42,6 +42,10 @@ auth:
     scheme: Bearer
     value_from: SAFE_ZONE_ADMIN_API_KEY
   dns_resolver_metrics:
+    header: Authorization
+    scheme: Bearer
+    value_from: SAFE_ZONE_ADMIN_API_KEY
+  dns_resolver_status:
     header: Authorization
     scheme: Bearer
     value_from: SAFE_ZONE_ADMIN_API_KEY

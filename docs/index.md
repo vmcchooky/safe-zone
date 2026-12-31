@@ -69,9 +69,8 @@ export SAFE_ZONE_ADMIN_API_KEY=$(grep '^SAFE_ZONE_ADMIN_API_KEY=' tmp/local_admi
 curl -H "Authorization: Bearer $SAFE_ZONE_ADMIN_API_KEY" "http://localhost:8080/v1/status"
 curl -H "Authorization: Bearer $SAFE_ZONE_ADMIN_API_KEY" "http://localhost:8080/metrics"
 curl "http://localhost:8080/v1/analyze?domain=secure-login-wallet-example.com"
-# dns-resolver stays unauthenticated
-curl "http://localhost:8081/"
-curl "http://localhost:8081/metrics"
+curl -H "Authorization: Bearer $SAFE_ZONE_ADMIN_API_KEY" "http://localhost:8081/"
+curl -H "Authorization: Bearer $SAFE_ZONE_ADMIN_API_KEY" "http://localhost:8081/metrics"
 curl "http://localhost:8081/v1/policy?domain=secure-login-wallet-example.com"
 ```
 

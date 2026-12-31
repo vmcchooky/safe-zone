@@ -32,7 +32,11 @@ type RouteSpec struct {
 // apiRoutes is the registration table for every route NewRouter serves.
 func apiRoutes() []RouteSpec {
 	return []RouteSpec{
-		{Path: "/", Methods: []string{"GET"}, Auth: AuthPublic},
+		// "/" publishes operator-grade resolver state: upstream pool, cache,
+		// whitelist, feed, and decision-pipeline counters. It is gated the
+		// same way as /metrics so an anonymous caller cannot fingerprint
+		// degradations. Liveness stays on public /healthz and /readyz.
+		{Path: "/", Methods: []string{"GET"}, Auth: AuthBearerAdmin},
 		{Path: "/healthz", Methods: []string{"GET"}, Auth: AuthPublic},
 		// /readyz is a real readiness probe: it checks the dependencies the
 		// resolver needs, so a container that is running but cannot resolve

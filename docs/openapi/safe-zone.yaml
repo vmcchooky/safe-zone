@@ -57,12 +57,14 @@ paths:
     get:
       tags: [DNS]
       operationId: getResolverStatus
-      security: []
       summary: Resolver status snapshot (served by dns-resolver)
       description: |
         Service-local status for the resolver: cache occupancy, upstream pool
-        health and pipeline counters. core-api has no equivalent free-form
-        root route; its status lives at /v1/status.
+        health and pipeline counters. Admin bearer only, matching /metrics.
+        Public liveness stays on /healthz and /readyz. core-api status lives
+        at /v1/status.
+      security:
+        - apiKeyAuth: []
       responses:
         "200":
           description: Resolver status

@@ -47,7 +47,7 @@ func run() int {
 	addr := config.String("SAFE_ZONE_DNS_RESOLVER_ADDR", "127.0.0.1:8081")
 	shutdownTimeout := config.DurationMillis("SAFE_ZONE_SHUTDOWN_TIMEOUT_MS", 10*time.Second)
 
-	adminAPIKey, err := config.SecretStringE("SAFE_ZONE_ADMIN_API_KEY")
+	adminAPIKey, err := loadResolverAdminAPIKey(30 * time.Second)
 	if err != nil {
 		logjson.Error("failed to load the admin API key", map[string]any{
 			"service": "dns-resolver",

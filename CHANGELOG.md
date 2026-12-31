@@ -6,6 +6,10 @@ PR merges to `main`, oldest batch first.
 ## [Unreleased]
 
 ### Changed
+- dns-resolver `GET /` now requires the admin bearer key, matching `/metrics`.
+  The snapshot exposes upstream, whitelist, feed, and pipeline state. Public
+  liveness remains on `/healthz` and `/readyz`. Local/test stacks reuse the
+  generated core-api admin key from `/app/tmp/local_admin_secrets.txt`.
 - Guest dashboard sessions can open only the link-lookup Analysis page.
   Telemetry, endpoints, overrides, reports, system, and settings redirect to
   analysis. Guest cookies cannot force OSINT, fetch raw inspection, or read

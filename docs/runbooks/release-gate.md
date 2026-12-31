@@ -72,12 +72,12 @@ fi
 
 curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:8080/v1/status \
   | grep -o '"source_policies_fingerprint":"[^"]*"'
-curl -s http://127.0.0.1:8081/ \
+curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:8081/ \
   | grep -o '"source_policies_fingerprint":"[^"]*"'
 ```
 
-The resolver serves its status on `/`, not `/status`, and that endpoint is not
-authenticated; `core-api`'s is. Mismatched digests mean one process has not yet
+The resolver serves its status on `/`, not `/status`, and that endpoint now
+requires the same admin bearer key as `core-api` `/v1/status`. Mismatched digests mean one process has not yet
 reconciled, or is running different configuration. Allow one 30s cycle before
 treating a mismatch as a fault.
 

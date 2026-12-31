@@ -42,8 +42,8 @@ Safe Zone keeps `/metrics` as JSON for the single-VPS MVP. The baseline alert ru
 AUTH_HEADER="Authorization: Bearer $SAFE_ZONE_ADMIN_API_KEY"
 curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8080/v1/status
 curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8080/metrics
-curl -fsS http://127.0.0.1:8081/
-curl -fsS http://127.0.0.1:8081/metrics
+curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/
+curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/metrics
 ```
 
 Locally, `core-api` generates a temporary key on first start and writes it to
@@ -148,7 +148,7 @@ own):
 ```sh
 curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8080/v1/status \
   | jq '.decision_pipeline | {override_lookup_failures, override_consecutive_failures, group_lookup_failures, group_consecutive_failures, feed_lookup_failures, feed_consecutive_failures}'
-curl -fsS http://127.0.0.1:8081/ \
+curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/ \
   | jq '.decision_pipeline | {override_consecutive_failures, group_consecutive_failures, feed_consecutive_failures}'
 ```
 
@@ -163,7 +163,7 @@ first success; the totals keep the historical count.
 Whitelist and adblock exception state:
 
 ```sh
-curl -fsS http://127.0.0.1:8081/ | jq '{whitelist, exceptions: .adblock.exceptions}'
+curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/ | jq '{whitelist, exceptions: .adblock.exceptions}'
 curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8080/v1/status \
   | jq '{whitelist, exceptions: .adblock.exceptions}'
 ```
@@ -178,22 +178,22 @@ Readiness counters are exposed through the authenticated metrics envelope:
 ```sh
 curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8080/metrics \
   | jq '.metrics.counters | with_entries(select(.key | startswith("readiness_check_")))'
-curl -fsS http://127.0.0.1:8081/metrics \
+curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/metrics \
   | jq '.metrics.counters | with_entries(select(.key | startswith("readiness_check_")))'
 ```
 
 Upstream DoH failure count:
 
 ```sh
-curl -fsS http://127.0.0.1:8081/metrics | jq '.upstream_doh.failures_total'
+curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/metrics | jq '.upstream_doh.failures_total'
 ```
 
 DNS response cache occupancy and hit/miss counters:
 
 ```sh
-curl -fsS http://127.0.0.1:8081/ \
+curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/ \
   | jq '.dns_cache'
-curl -fsS http://127.0.0.1:8081/metrics \
+curl -fsS -H "$AUTH_HEADER" http://127.0.0.1:8081/metrics \
   | jq '.metrics.counters | {hits: .dns_cache_hits_total, misses: .dns_cache_misses_total, invalid: .dns_cache_invalid_total, refresh_failures: .dns_cache_refresh_failures_total, stale_served: .dns_cache_stale_served_total}'
 ```
 

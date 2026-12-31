@@ -146,8 +146,7 @@ func TestAlertRulesMatchRuntimeShape(t *testing.T) {
 			t.Errorf("source_endpoints missing %q", required)
 		}
 	}
-	// Every source except the resolver's public status must carry auth.
-	for _, source := range []string{"core_api_status", "core_api_metrics", "dns_resolver_metrics"} {
+	for _, source := range []string{"core_api_status", "core_api_metrics", "dns_resolver_metrics", "dns_resolver_status"} {
 		if _, ok := doc.Auth[source]; !ok {
 			t.Errorf("auth missing for %q", source)
 		}

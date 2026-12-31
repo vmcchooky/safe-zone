@@ -24,7 +24,7 @@ Reduce duplicated risk-analysis/cache behavior between `core-api` and `dns-resol
 
 - `go test ./...` passes.
 - `go build ./...` passes.
-- `GET http://localhost:8081/` returns JSON instead of 404.
+- `GET http://localhost:8081/` returns JSON for an admin bearer caller and 401 otherwise.
 - `GET http://localhost:8081/healthz` returns ok.
 - `GET http://localhost:8080/v1/analyze?domain=secure-login-wallet-example.com` still returns a malicious verdict.
 - `GET http://localhost:8081/v1/policy?domain=secure-login-wallet-example.com` still returns `policy: block`.
