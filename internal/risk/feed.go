@@ -9,6 +9,7 @@ import (
 	"safe-zone/internal/analysis"
 	"safe-zone/internal/cache"
 	"safe-zone/internal/correlation"
+	"safe-zone/internal/feed"
 	"safe-zone/internal/logjson"
 	"safe-zone/internal/whois"
 )
@@ -209,7 +210,7 @@ func (e *FeedEngine) liveFeedCandidates(parent context.Context, candidates []str
 	currentTime := float64(time.Now().Unix())
 	live := make([]bool, len(candidates))
 	err := withRedisTimeout(parent, e.redis, e.redisTimeout, func(ctx context.Context) error {
-		scores, ok, err := e.redis.ZScores(ctx, e.threatFeedKey, candidates)
+		scores, ok, err := feed.ZScoresActive(ctx, e.redis, e.threatFeedKey, candidates)
 		if err != nil {
 			return err
 		}
@@ -235,7 +236,7 @@ func (e *FeedEngine) matchAnyThreatFeedCandidate(parent context.Context, candida
 	// would multiply Redis RTT by attacker-controlled input length
 	// (PR-02/H4). Nearest-first and expiry semantics are unchanged.
 	err := withRedisTimeout(parent, e.redis, e.redisTimeout, func(ctx context.Context) error {
-		scores, ok, err := e.redis.ZScores(ctx, e.threatFeedKey, candidates)
+		scores, ok, err := feed.ZScoresActive(ctx, e.redis, e.threatFeedKey, candidates)
 		if err != nil {
 			return err
 		}

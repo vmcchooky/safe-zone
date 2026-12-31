@@ -76,14 +76,16 @@ type SourceStatus struct {
 }
 
 type StatusSummary struct {
-	Configured    bool   `json:"configured"`
-	Preset        string `json:"preset,omitempty"`
-	FeedKey       string `json:"feed_key,omitempty"`
-	Status        string `json:"status"`
-	Error         string `json:"error,omitempty"`
-	ActiveEntries int64  `json:"active_entries"`
-	Stale         bool   `json:"stale"`
-	ParserDrift   bool   `json:"parser_drift"`
+	Configured         bool   `json:"configured"`
+	Preset             string `json:"preset,omitempty"`
+	FeedKey            string `json:"feed_key,omitempty"`
+	Status             string `json:"status"`
+	Error              string `json:"error,omitempty"`
+	ActiveEntries      int64  `json:"active_entries"`
+	Generation         int64  `json:"generation,omitempty"`
+	PreviousGeneration int64  `json:"previous_generation,omitempty"`
+	Stale              bool   `json:"stale"`
+	ParserDrift        bool   `json:"parser_drift"`
 	// EmptyIngest is true when any configured source synced successfully but
 	// yielded zero valid domains. It reaches alerting through the per-source flag
 	// rather than through Status, so an operator sees which source emptied out.
@@ -193,7 +195,19 @@ func ReadStatusSummary(ctx context.Context, redisCache *cache.Redis, feedKey str
 		return summary
 	}
 	summary.Revision = revision
-	activeEntries, err := redisCache.ZCount(ctx, feedKey, strconv.FormatInt(time.Now().Unix(), 10), "+inf")
+	activeKey, generation, err := ResolveActiveKey(ctx, redisCache, feedKey)
+	if err != nil {
+		summary.Status = "unavailable"
+		summary.Error = err.Error()
+		summary.Sources = buildDefaultSourceStatuses(feedKey, sources, staleAfter)
+		summary.Stale = true
+		return summary
+	}
+	summary.Generation = generation
+	if previous, prevErr := PreviousGenerationIfPresent(ctx, redisCache, feedKey); prevErr == nil {
+		summary.PreviousGeneration = previous
+	}
+	activeEntries, err := redisCache.ZCount(ctx, activeKey, strconv.FormatInt(time.Now().Unix(), 10), "+inf")
 	if err != nil {
 		summary.Status = "unavailable"
 		summary.Error = err.Error()

@@ -261,7 +261,7 @@ func TestSyncAdmissionShadowWritesLegacyMembership(t *testing.T) {
 	redisCache := cache.NewRedis(server.Addr(), "", 0)
 	defer func() { _ = redisCache.Close() }()
 	for _, domain := range []string{"single.test", "repeated.test"} {
-		if _, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, domain); err != nil {
+		if _, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), domain); err != nil {
 			t.Fatalf("expected %s in shadow membership: %v", domain, err)
 		}
 	}
@@ -305,10 +305,10 @@ func TestSyncWritesToRedis(t *testing.T) {
 		}
 	}()
 
-	if score, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, "bad.test"); err != nil || score == 0 {
+	if score, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), "bad.test"); err != nil || score == 0 {
 		t.Fatalf("expected bad.test in redis feed set with score, score=%v err=%v", score, err)
 	}
-	if score, err := redisCache.ZScore(context.Background(), DefaultThreatFeedKey, "evil.test"); err != nil || score == 0 {
+	if score, err := redisCache.ZScore(context.Background(), mustActiveFeedKey(t, redisCache), "evil.test"); err != nil || score == 0 {
 		t.Fatalf("expected evil.test in redis feed set with score, score=%v err=%v", score, err)
 	}
 	revision, err := redisCache.GetInt64(context.Background(), RevisionKey(DefaultThreatFeedKey))
@@ -383,11 +383,11 @@ func TestSyncBumpsRevisionWhenOnlyExpiredCleanupRemoves(t *testing.T) {
 	if report.Written != 0 {
 		t.Fatalf("expected 0 newly written domains (member already live), got %d", report.Written)
 	}
-	if _, err := redisCache.ZScore(ctx, DefaultThreatFeedKey, "expired.test"); err == nil {
+	if _, err := redisCache.ZScore(ctx, mustActiveFeedKey(t, redisCache), "expired.test"); err == nil {
 		t.Fatal("expired member should have been cleaned up")
 	}
-	if !report.CacheInvalidated || report.FeedRevision != 1 {
-		t.Fatalf("cleanup-only sync must bump the revision: invalidated=%v revision=%d, want true/1",
+	if !report.CacheInvalidated || report.FeedRevision != 2 {
+		t.Fatalf("cleanup-only sync must bump the revision: invalidated=%v revision=%d, want true/2",
 			report.CacheInvalidated, report.FeedRevision)
 	}
 }

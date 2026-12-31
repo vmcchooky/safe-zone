@@ -325,8 +325,20 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 	targetKey := options.Key
 	stagingKey := ""
 	if options.Replace {
+		if err := purgeOrphanGenerations(ctx, redisCache, options.Key); err != nil {
+			return fail(err)
+		}
 		stagingKey = fmt.Sprintf("%s:staging:%d", options.Key, time.Now().UnixNano())
 		targetKey = stagingKey
+	} else {
+		if _, err := EnsureGeneration(ctx, redisCache, options.Key); err != nil {
+			return fail(err)
+		}
+		activeKey, _, err := ResolveActiveKey(ctx, redisCache, options.Key)
+		if err != nil {
+			return fail(err)
+		}
+		targetKey = activeKey
 	}
 
 	var (
@@ -435,7 +447,7 @@ func Sync(parent context.Context, options SyncOptions) (SyncReport, error) {
 		// crash between a separate rename and increment would leave the
 		// new feed live under the old epoch, so cached verdicts would
 		// keep matching it.
-		revision, err := redisCache.RenameAndIncrement(ctx, RevisionKey(options.Key), stagingKey, options.Key)
+		revision, err := PublishStagingGeneration(ctx, redisCache, options.Key, stagingKey)
 		if err != nil {
 			_ = redisCache.Delete(ctx, stagingKey)
 			return fail(err)

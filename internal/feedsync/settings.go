@@ -54,6 +54,7 @@ type Settings struct {
 	RedisDB       int
 	Key           string
 	Replace       bool
+	Rollback      bool
 	AllowInsecure bool
 	DryRun        bool
 	Once          bool
@@ -96,9 +97,11 @@ func ParseSettings(mode Mode, flags *flag.FlagSet, args []string) (Settings, err
 	var dryRun *bool
 	var once *bool
 	var interval *time.Duration
+	var rollback *bool
 	switch mode {
 	case ModeOneShot:
 		dryRun = flags.Bool("dry-run", false, "parse feed and report counts without writing Redis")
+		rollback = flags.Bool("rollback", false, "point the live feed at the previous generation and bump revision")
 	case ModeDaemon:
 		once = flags.Bool("once", false, "run one sync cycle and exit")
 		interval = flags.Duration("interval", config.DurationSeconds("SAFE_ZONE_FEED_SYNC_INTERVAL_SECONDS", 24*time.Hour), "time between sync cycles")
@@ -148,7 +151,25 @@ func ParseSettings(mode Mode, flags *flag.FlagSet, args []string) (Settings, err
 		return Settings{}, errFilterEvaluationOnly
 	}
 	sources := feed.ParseSources(*source)
-	if len(sources) == 0 {
+	rollbackRequested := rollback != nil && *rollback
+	if rollbackRequested && mode != ModeOneShot {
+		return Settings{}, fmt.Errorf("rollback is only supported by the one-shot feed-sync tool")
+	}
+	if rollbackRequested {
+		if dryRun != nil && *dryRun {
+			return Settings{}, fmt.Errorf("rollback cannot be combined with --dry-run")
+		}
+		if *replace {
+			return Settings{}, fmt.Errorf("rollback cannot be combined with --replace")
+		}
+		if len(sources) > 0 {
+			return Settings{}, fmt.Errorf("rollback cannot be combined with --source")
+		}
+		if strings.TrimSpace(*redisAddr) == "" {
+			return Settings{}, fmt.Errorf("rollback requires a redis address")
+		}
+	}
+	if len(sources) == 0 && !rollbackRequested {
 		return Settings{}, errSourceRequired
 	}
 	if *replace && len(sources) > 1 {
@@ -171,6 +192,7 @@ func ParseSettings(mode Mode, flags *flag.FlagSet, args []string) (Settings, err
 		RedisDB:       *redisDB,
 		Key:           *key,
 		Replace:       *replace,
+		Rollback:      rollbackRequested,
 		AllowInsecure: *allowInsecure,
 		Timeout:       *timeout,
 		AdmissionMode: normalizedAdmissionMode,

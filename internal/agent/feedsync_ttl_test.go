@@ -43,7 +43,7 @@ func TestFeedSyncTaskScoresMembersWithConfiguredTTL(t *testing.T) {
 
 	wantScore := float64(time.Now().Add(ttl).Unix())
 	for _, domain := range []string{"ttl-parity.test", "ttl-parity-two.test"} {
-		score, err := redisCache.ZScore(context.Background(), testThreatKey, domain)
+		score, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), domain)
 		if err != nil {
 			t.Fatalf("synced domain %s missing from threat zset: %v", domain, err)
 		}
@@ -103,7 +103,7 @@ func TestFeedSyncTaskShortensChurnTenantExpiryOnly(t *testing.T) {
 		"phish.pages.dev":         base,
 		"f-emc.ngsp.gov.vn":       base,
 	} {
-		score, err := redisCache.ZScore(ctx, testThreatKey, domain)
+		score, err := redisCache.ZScore(ctx, activeThreatKey(t, redisCache), domain)
 		if err != nil {
 			// Admission must never be the thing that drops a member:
 			// a missing entry here would mean the churn split started
@@ -145,7 +145,7 @@ func TestFeedSyncTaskChurnDisabledKeepsBaseWindow(t *testing.T) {
 		t.Fatalf("feed sync run: %v", err)
 	}
 
-	score, err := redisCache.ZScore(context.Background(), testThreatKey, "campaign-42.duckdns.org")
+	score, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), "campaign-42.duckdns.org")
 	if err != nil {
 		t.Fatalf("churn tenant missing from threat zset: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestFeedSyncTaskZeroTTLUsesFeedSyncDefault(t *testing.T) {
 		t.Fatalf("feed sync run: %v", err)
 	}
 
-	score, err := redisCache.ZScore(context.Background(), testThreatKey, "ttl-default.test")
+	score, err := redisCache.ZScore(context.Background(), activeThreatKey(t, redisCache), "ttl-default.test")
 	if err != nil {
 		t.Fatalf("synced domain missing from threat zset: %v", err)
 	}
