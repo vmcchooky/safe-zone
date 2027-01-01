@@ -41,7 +41,7 @@ jobs:
             go-v2-${{ runner.os }}-
 
       - name: Set up mise
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           cache: true
           cache_key: ml-pyproject-${{ hashFiles('ml/pyproject.toml') }}
