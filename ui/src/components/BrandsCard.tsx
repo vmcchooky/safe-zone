@@ -153,14 +153,16 @@ export function BrandsCard() {
       className="bg-white border border-black/5 rounded-3xl shadow-sm overflow-hidden"
       data-testid="brands-card"
     >
-      <div className="p-6 pb-4">
+      <div className="p-4 pb-4 sm:p-6 sm:pb-4">
         <div className="flex items-center gap-3 mb-1">
           <div className="p-2.5 bg-indigo-100/80 text-indigo-600 rounded-xl">
             <Building2 size={20} />
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900">Trusted Brands</h2>
-            <p className="text-sm text-slate-500">Rules that power typosquat and spoofing detection</p>
+            <p className="hidden sm:block text-sm text-slate-500">
+              Rules that power typosquat and spoofing detection
+            </p>
           </div>
         </div>
       </div>
@@ -170,14 +172,14 @@ export function BrandsCard() {
           event.preventDefault();
           void handleSubmit();
         }}
-        className="px-6 pb-4 flex flex-wrap items-start gap-3"
+        className="px-4 pb-4 sm:px-6 flex flex-wrap items-start gap-3"
       >
         <div className="flex-1 min-w-[180px] space-y-1">
           <input
             type="text"
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
-            placeholder="Brand name (e.g., vietcombank)"
+            placeholder="Brand name"
             disabled={isSubmitting || !canMutate}
             className="w-full h-11 px-4 bg-white/80 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-sm disabled:opacity-50"
           />
@@ -187,7 +189,7 @@ export function BrandsCard() {
             type="text"
             value={form.official_domain}
             onChange={(event) => setForm({ ...form, official_domain: event.target.value })}
-            placeholder="Official domain (e.g., vietcombank.com.vn)"
+            placeholder="Official domain"
             disabled={isSubmitting || !canMutate}
             className="w-full h-11 px-4 bg-white/80 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-sm disabled:opacity-50"
           />
@@ -197,7 +199,7 @@ export function BrandsCard() {
             type="text"
             value={form.alt_domains}
             onChange={(event) => setForm({ ...form, alt_domains: event.target.value })}
-            placeholder="Alternate domains, comma-separated (optional)"
+            placeholder="Alternate domains (optional)"
             disabled={isSubmitting || !canMutate}
             className="w-full h-11 px-4 bg-white/80 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-sm disabled:opacity-50"
           />
@@ -235,7 +237,7 @@ export function BrandsCard() {
       </form>
       {submitError && (
         <p
-          className="mx-6 mb-4 text-sm text-rose-600 bg-rose-50 p-3 rounded-lg border border-rose-100"
+          className="mx-4 sm:mx-6 mb-4 text-sm text-rose-600 bg-rose-50 p-3 rounded-lg border border-rose-100"
           data-testid="brands-form-error"
         >
           {submitError}
@@ -256,33 +258,33 @@ export function BrandsCard() {
         ) : totalBrands === 0 ? (
           <div className="px-6 py-8 text-center" data-testid="brands-empty">
             <h3 className="text-base font-semibold text-slate-800">No Brand Rules</h3>
-            <p className="text-sm text-slate-500 mt-1">
-              Add the brands your users need protected; imitating domains will be scored as spoofing.
-            </p>
+            <p className="text-sm text-slate-500 mt-1">Add brands to block spoofing.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
             <table className="w-full text-left text-sm whitespace-nowrap">
               <thead className="bg-slate-50/50 text-slate-500 border-y border-slate-200/50">
                 <tr>
-                  <th className="px-6 py-3 font-medium">Brand</th>
-                  <th className="px-6 py-3 font-medium">Official Domain</th>
-                  <th className="px-6 py-3 font-medium">Alternates</th>
-                  <th className="px-6 py-3 font-medium text-right w-32">Manage</th>
+                  <th className="px-4 sm:px-6 py-3 font-medium">Brand</th>
+                  <th className="px-4 sm:px-6 py-3 font-medium">Domain</th>
+                  <th className="px-4 sm:px-6 py-3 font-medium">Aliases</th>
+                  <th className="px-4 sm:px-6 py-3 font-medium text-right w-32 max-sm:sticky max-sm:right-0 max-sm:z-10 max-sm:bg-slate-50 max-sm:shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.25)]">
+                    Manage
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100/80">
                 {brands.map((brand) => (
                   <tr key={brand.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-3 font-medium text-slate-700">{brand.name}</td>
-                    <td className="px-6 py-3 font-mono text-slate-600">{brand.official_domain}</td>
+                    <td className="px-4 sm:px-6 py-3 font-medium text-slate-700">{brand.name}</td>
+                    <td className="px-4 sm:px-6 py-3 font-mono text-slate-600">{brand.official_domain}</td>
                     <td
-                      className="px-6 py-3 font-mono text-slate-500 max-w-[18rem] truncate"
+                      className="px-4 sm:px-6 py-3 font-mono text-slate-500 max-w-[18rem] truncate"
                       title={(brand.alt_domains ?? []).join(', ')}
                     >
                       {(brand.alt_domains ?? []).join(', ') || '—'}
                     </td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="px-4 sm:px-6 py-3 text-right max-sm:sticky max-sm:right-0 max-sm:z-10 max-sm:bg-white">
                       <div className="inline-flex gap-2">
                         <button
                           type="button"
@@ -290,9 +292,9 @@ export function BrandsCard() {
                           disabled={!canMutate}
                           title={canMutate ? `Edit the brand rule for ${brand.name}` : READ_ONLY_HINT}
                           aria-label={`Edit the brand rule for ${brand.name}`}
-                          className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="inline-flex min-w-[40px] min-h-[40px] items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          <Pencil size={14} />
+                          <Pencil size={16} />
                         </button>
                         <button
                           type="button"
@@ -300,9 +302,9 @@ export function BrandsCard() {
                           disabled={!canMutate}
                           title={canMutate ? `Delete the brand rule for ${brand.name}` : READ_ONLY_HINT}
                           aria-label={`Delete the brand rule for ${brand.name}`}
-                          className="p-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="inline-flex min-w-[40px] min-h-[40px] items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          <X size={14} />
+                          <X size={16} />
                         </button>
                       </div>
                     </td>
@@ -313,7 +315,10 @@ export function BrandsCard() {
           </div>
         )}
         {totalBrands > BRANDS_PER_PAGE && (
-          <div className="flex items-center justify-between px-6 pt-4" data-testid="brands-pagination">
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6"
+            data-testid="brands-pagination"
+          >
             <span className="text-sm text-slate-500">
               Total: <span className="font-medium text-slate-700">{totalBrands}</span>
             </span>
@@ -323,7 +328,7 @@ export function BrandsCard() {
                 onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                 disabled={currentPage === 1}
                 aria-label="Previous brands page"
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:pointer-events-none"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:pointer-events-none"
               >
                 Previous
               </button>
@@ -335,7 +340,7 @@ export function BrandsCard() {
                 onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                 disabled={currentPage === totalPages}
                 aria-label="Next brands page"
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Next
               </button>

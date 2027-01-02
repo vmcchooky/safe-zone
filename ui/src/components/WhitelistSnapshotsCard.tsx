@@ -110,7 +110,7 @@ export function WhitelistSnapshotsCard() {
         </div>
         <div>
           <h2 className="text-lg font-bold text-slate-900">Whitelist Snapshots</h2>
-          <p className="text-sm text-slate-500">Roll the allow list back to a verified import</p>
+          <p className="hidden sm:block text-sm text-slate-500">Roll back to a verified import</p>
         </div>
       </div>
 
@@ -142,7 +142,7 @@ export function WhitelistSnapshotsCard() {
           data-testid="whitelist-snapshots-empty"
         >
           <h3 className="text-base font-semibold text-slate-800">No Whitelist Snapshots</h3>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="hidden sm:block text-sm text-slate-500 mt-1">
             Snapshots are stored automatically each time the allow list is replaced by an import.
           </p>
         </div>
@@ -187,7 +187,7 @@ export function WhitelistSnapshotsCard() {
                           canMutate ? `Roll back the whitelist to snapshot ${snapshot.id}` : READ_ONLY_HINT
                         }
                         aria-label={`Roll back the whitelist to snapshot ${snapshot.id}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <RotateCcw
                           size={13}
@@ -202,7 +202,10 @@ export function WhitelistSnapshotsCard() {
             </table>
           </div>
           {totalSnapshots > SNAPSHOTS_PER_PAGE && (
-            <div className="flex items-center justify-between mt-4" data-testid="snapshots-pagination">
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 mt-4"
+              data-testid="snapshots-pagination"
+            >
               <span className="text-sm text-slate-500">
                 Total: <span className="font-medium text-slate-700">{totalSnapshots}</span>
               </span>
@@ -212,7 +215,7 @@ export function WhitelistSnapshotsCard() {
                   onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                   disabled={currentPage === 1}
                   aria-label="Previous snapshots page"
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Previous
                 </button>
@@ -224,7 +227,7 @@ export function WhitelistSnapshotsCard() {
                   onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                   disabled={currentPage === totalPages}
                   aria-label="Next snapshots page"
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Next
                 </button>
@@ -233,7 +236,7 @@ export function WhitelistSnapshotsCard() {
           )}
           <div className="mt-4">
             <label htmlFor="rollback-reason" className="block text-xs font-medium text-slate-500 mb-1">
-              Rollback reason (required, at least {MIN_REASON_LENGTH} characters) — recorded in the audit log
+              Rollback reason (min 8 chars)
             </label>
             <input
               id="rollback-reason"

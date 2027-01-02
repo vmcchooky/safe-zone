@@ -63,7 +63,7 @@ export function LoginScreen({ initialError }: { initialError: string | null }) {
             Safe Zone DNS
           </div>
 
-          <h1 className="text-4xl font-semibold text-slate-900 mb-6 tracking-tight">Operator sign-in</h1>
+          <h1 className="text-4xl font-semibold text-slate-900 mb-6 tracking-tight">Sign in</h1>
 
           <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
             <div className="space-y-2">

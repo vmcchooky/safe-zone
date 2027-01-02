@@ -99,8 +99,8 @@ test.describe('overrides page', () => {
 
     // The action control is a toggle button showing the current action
     // ("Block" by default); click it once to submit an allow override.
-    await page.getByPlaceholder('e.g., trusted-domain.com').fill('new-rule.example');
-    await page.getByPlaceholder('Reason for override...').fill('allowlisted by ops');
+    await page.getByPlaceholder('Domain', { exact: true }).fill('new-rule.example');
+    await page.getByPlaceholder('Reason (optional)', { exact: true }).fill('allowlisted by ops');
     await page.getByRole('button', { name: 'Block', exact: true }).click();
     await overrideForm.getByRole('button', { name: 'Add', exact: true }).click();
 
@@ -128,8 +128,8 @@ test.describe('overrides page', () => {
     const overrideForm = page
       .locator('section', { has: page.getByRole('heading', { name: 'Add New Override' }) })
       .first();
-    await page.getByPlaceholder('e.g., trusted-domain.com').fill('bad..domain');
-    await page.getByPlaceholder('Reason for override...').fill('testing failure path');
+    await page.getByPlaceholder('Domain', { exact: true }).fill('bad..domain');
+    await page.getByPlaceholder('Reason (optional)', { exact: true }).fill('testing failure path');
     await overrideForm.getByRole('button', { name: 'Add', exact: true }).click();
 
     await expect(page.getByText('invalid domain')).toBeVisible();

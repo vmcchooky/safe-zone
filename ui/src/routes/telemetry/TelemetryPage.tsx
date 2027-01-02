@@ -804,7 +804,7 @@ export function TelemetryPage() {
           className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-4"
         >
           <header>
-            <div className="text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-8">
+            <div className="hidden sm:block text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
               Live telemetry workspace
             </div>
             <div className="flex items-center gap-2.5">
@@ -863,7 +863,7 @@ export function TelemetryPage() {
               ) : (
                 <RefreshCcw size={20} className="text-sky-500" />
               )}
-              Refresh now
+              Refresh
             </motion.button>
           </div>
         </motion.div>
@@ -880,9 +880,9 @@ export function TelemetryPage() {
         ) : null}
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-6">
           {[
-            { label: 'Total analyzed', value: stats?.total || 0, tone: 'sky', icon: <Database size={20} /> },
+            { label: 'Total', value: stats?.total || 0, tone: 'sky', icon: <Database size={20} /> },
             { label: 'Safe', value: stats?.safe || 0, tone: 'teal', icon: <ShieldCheck size={20} /> },
             {
               label: 'Suspicious',
@@ -897,7 +897,7 @@ export function TelemetryPage() {
               icon: <ShieldAlert size={20} />,
             },
             {
-              label: 'Cache efficiency',
+              label: 'Cache',
               value: cacheRatio,
               suffix: '%',
               tone: 'indigo',
@@ -917,17 +917,26 @@ export function TelemetryPage() {
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.02 + 0.1, type: 'spring', stiffness: 300, damping: 24 }}
-                className="bg-slate-50 border border-slate-100 rounded-3xl p-6 shadow-sm hover:shadow-md transition-shadow"
+                className={`bg-slate-50 border border-slate-100 rounded-3xl p-3.5 sm:p-6 shadow-sm hover:shadow-md transition-shadow ${
+                  index === 4 ? 'col-span-2 md:col-span-1' : ''
+                }`}
               >
-                <div className="flex items-center gap-3 mb-4">
-                  <div className={`p-2.5 rounded-xl ${colors[card.tone]}`}>{card.icon}</div>
-                  <span className="text-slate-500 font-semibold">{card.label}</span>
+                <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+                  <div className={`shrink-0 p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl ${colors[card.tone]}`}>
+                    {card.icon}
+                  </div>
+                  <span className="min-w-0 text-xs sm:text-base text-slate-500 font-semibold leading-tight">
+                    {card.label}
+                  </span>
                 </div>
-                <div className="text-3xl font-extrabold text-slate-800">
+                <div className="text-2xl sm:text-3xl font-extrabold text-slate-800">
                   {stats ? (
                     <AnimatedMetric value={card.value} suffix={card.suffix} />
                   ) : (
-                    <div className="h-9 w-24 rounded-lg bg-slate-200 animate-pulse" aria-hidden="true" />
+                    <div
+                      className="h-8 sm:h-9 w-20 sm:w-24 rounded-lg bg-slate-200 animate-pulse"
+                      aria-hidden="true"
+                    />
                   )}
                 </div>
               </motion.div>
@@ -940,7 +949,7 @@ export function TelemetryPage() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.1, ease: 'easeOut' }}
-          className="bg-transparent border border-black/5 rounded-3xl p-8 shadow-sm relative"
+          className="bg-transparent border border-black/5 rounded-3xl p-4 sm:p-8 shadow-sm relative"
         >
           <div className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
             <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-rose-400/20 to-amber-400/20 rounded-full -translate-y-1/2 translate-x-1/2 opacity-50" />
@@ -1008,7 +1017,7 @@ export function TelemetryPage() {
                   htmlFor="telemetry-domain"
                   className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1"
                 >
-                  Domain search
+                  Domain
                 </label>
                 <div className="relative">
                   <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1019,7 +1028,7 @@ export function TelemetryPage() {
                       setPage(1);
                       setDomain(event.target.value);
                     }}
-                    placeholder="Filter by domain fragment"
+                    placeholder="Filter domain"
                     className="w-full bg-slate-50/70 border border-slate-200 rounded-xl !py-3 !pr-4 !pl-12 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/20 focus:border-sky-500/40 hover:border-slate-300 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm"
                   />
                 </div>
@@ -1166,7 +1175,7 @@ export function TelemetryPage() {
                       <td colSpan={6} className="py-16 text-center align-middle">
                         <div className="flex flex-col items-center justify-center text-slate-500 gap-4">
                           <AlertTriangle size={28} className="text-amber-500" />
-                          <span className="font-medium">No telemetry records match the current filters.</span>
+                          <span className="font-medium">No matching records.</span>
                         </div>
                       </td>
                     </tr>

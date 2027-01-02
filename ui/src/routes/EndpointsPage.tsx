@@ -237,7 +237,7 @@ export function EndpointsPage() {
         className="flex flex-col md:flex-row md:items-center justify-between gap-6"
       >
         <div>
-          <div className="text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
+          <div className="hidden sm:block text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
             Device & Agent Management
           </div>
           <div className="flex items-center gap-2.5">
@@ -249,7 +249,7 @@ export function EndpointsPage() {
 
         {!status?.enabled && (
           <div className="flex items-center gap-3 px-4 py-2.5 bg-slate-50/60 backdrop-blur-md border border-slate-200 rounded-2xl shadow-sm">
-            <span className="text-sm font-medium text-slate-600">Agent Engine:</span>
+            <span className="text-sm font-medium text-slate-600">Agent</span>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/80 text-slate-700 text-sm font-semibold border border-slate-200/80">
               <span className="w-2 h-2 rounded-full bg-slate-400" />
               Disabled
@@ -286,7 +286,7 @@ export function EndpointsPage() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">Agent Engine Status</h2>
-              <p className="text-sm text-slate-500">Local node health and background tasks</p>
+              <p className="hidden sm:block text-sm text-slate-500">Local node health and background tasks</p>
             </div>
             <div className="ml-auto">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 text-emerald-700 text-sm font-semibold border border-emerald-200">
@@ -403,7 +403,7 @@ export function EndpointsPage() {
                             whileTap={{ scale: 0.95 }}
                             onClick={() => triggerTask(t.name)}
                             disabled={t.state === 'running' || !canMutate}
-                            className="inline-flex items-center justify-center p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-50"
+                            className="inline-flex min-w-[40px] min-h-[40px] items-center justify-center p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-50"
                             title={canMutate ? 'Trigger Now' : READ_ONLY_HINT}
                             aria-label={`Trigger the ${t.name} task now`}
                           >
@@ -455,7 +455,7 @@ export function EndpointsPage() {
               setEditingGroup(null);
               setIsGroupModalOpen(true);
             }}
-            className="flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-sm font-semibold rounded-xl hover:bg-slate-800 transition-colors shadow-md shadow-slate-900/10 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex min-h-[44px] items-center gap-2 px-4 py-2 bg-slate-900 text-white text-sm font-semibold rounded-xl hover:bg-slate-800 transition-colors shadow-md shadow-slate-900/10 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus size={16} /> Add Group
           </motion.button>
@@ -479,7 +479,7 @@ export function EndpointsPage() {
                 </span>
               </div>
               <p className="text-sm text-slate-500 mb-4 flex-1 line-clamp-2">
-                {g.description || 'No description provided.'}
+                {g.description || 'No description'}
               </p>
 
               <div className="flex flex-wrap gap-1.5 mb-4">
@@ -492,7 +492,7 @@ export function EndpointsPage() {
                   </span>
                 ))}
                 {(!g.block_categories || g.block_categories.length === 0) && (
-                  <span className="text-xs text-slate-400 italic">No categories blocked</span>
+                  <span className="text-xs text-slate-400 italic">No categories</span>
                 )}
               </div>
 
@@ -526,7 +526,7 @@ export function EndpointsPage() {
                     setEditingGroup(g);
                     setIsGroupModalOpen(true);
                   }}
-                  className="px-3 py-1.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-100"
+                  className="px-4 min-h-[40px] text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-100"
                   title={canMutate ? 'Edit Group' : READ_ONLY_HINT}
                   aria-label={`Edit the policy group ${g.name}`}
                 >
@@ -538,7 +538,7 @@ export function EndpointsPage() {
                     whileTap={{ scale: 0.9 }}
                     disabled={!canMutate}
                     onClick={() => deleteGroup(g)}
-                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors ml-auto disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:bg-transparent"
+                    className="ml-auto inline-flex min-w-[40px] min-h-[40px] items-center justify-center p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:bg-transparent"
                     title={canMutate ? 'Delete Group' : READ_ONLY_HINT}
                     aria-label={`Delete the policy group ${g.name}`}
                   >
@@ -550,7 +550,7 @@ export function EndpointsPage() {
           ))}
           {groups.length === 0 && (
             <div className="col-span-full py-12 text-center text-slate-500 bg-slate-50/50 rounded-3xl border border-dashed border-slate-200">
-              No policy groups configured.
+              No groups configured.
             </div>
           )}
         </div>
@@ -696,66 +696,65 @@ export function EndpointsPage() {
           </form>
         </div>
 
-        <div className="border border-slate-100 rounded-2xl overflow-x-auto bg-white shadow-sm">
-          <table className="w-full text-left text-sm min-w-[520px]">
-            <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
-              <tr>
-                <th className="px-4 sm:px-6 py-3 sm:py-4 font-semibold">Type</th>
-                <th className="px-6 py-4 font-semibold">Value</th>
-                <th className="px-6 py-4 font-semibold">Target Group</th>
-                <th className="px-6 py-4 font-semibold text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {mappings.map((m, index) => {
-                const typeLabels: Record<string, string> = {
-                  ip: 'IP Address',
-                  cidr: 'CIDR Range',
-                  client_id: 'Client ID',
-                };
-                return (
-                  <motion.tr
-                    key={m.id}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.02 + 0.4 }}
-                    className="hover:bg-slate-50/80 transition-colors"
-                  >
-                    <td className="px-6 py-4 text-slate-500 font-medium">
-                      {typeLabels[m.mapping_type] || m.mapping_type}
-                    </td>
-                    <td className="px-6 py-4 font-bold text-slate-900">{m.value}</td>
-                    <td className="px-6 py-4">
-                      <span className="px-3 py-1.5 bg-indigo-50 text-indigo-700 font-semibold rounded-lg text-xs border border-indigo-100">
-                        {m.group_name || `Group ID ${m.group_id}`}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <motion.button
-                        whileHover={{ scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
-                        disabled={!canMutate}
-                        onClick={() => deleteMapping(m.id)}
-                        className="inline-flex items-center justify-center p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:bg-transparent"
-                        title={canMutate ? 'Delete Mapping' : READ_ONLY_HINT}
-                        aria-label={`Delete the client mapping ${m.value}`}
-                      >
-                        <Trash2 size={18} />
-                      </motion.button>
-                    </td>
-                  </motion.tr>
-                );
-              })}
-              {totalMappings === 0 && (
+        {totalMappings === 0 ? (
+          <div className="border border-slate-100 rounded-2xl bg-white shadow-sm px-4 py-10 text-center text-sm text-slate-500">
+            No mappings.
+          </div>
+        ) : (
+          <div className="border border-slate-100 rounded-2xl overflow-x-auto bg-white shadow-sm">
+            <table className="w-full text-left text-sm min-w-[520px]">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
                 <tr>
-                  <td colSpan={4} className="px-6 py-10 text-center text-slate-500">
-                    No client mappings configured.
-                  </td>
+                  <th className="px-4 sm:px-6 py-3 sm:py-4 font-semibold">Type</th>
+                  <th className="px-6 py-4 font-semibold">Value</th>
+                  <th className="px-4 sm:px-6 py-3 sm:py-4 font-semibold">Group</th>
+                  <th className="px-6 py-4 font-semibold text-right">Action</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {mappings.map((m, index) => {
+                  const typeLabels: Record<string, string> = {
+                    ip: 'IP Address',
+                    cidr: 'CIDR Range',
+                    client_id: 'Client ID',
+                  };
+                  return (
+                    <motion.tr
+                      key={m.id}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: index * 0.02 + 0.4 }}
+                      className="hover:bg-slate-50/80 transition-colors"
+                    >
+                      <td className="px-6 py-4 text-slate-500 font-medium">
+                        {typeLabels[m.mapping_type] || m.mapping_type}
+                      </td>
+                      <td className="px-6 py-4 font-bold text-slate-900">{m.value}</td>
+                      <td className="px-6 py-4">
+                        <span className="px-3 py-1.5 bg-indigo-50 text-indigo-700 font-semibold rounded-lg text-xs border border-indigo-100">
+                          {m.group_name || `Group ID ${m.group_id}`}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <motion.button
+                          whileHover={{ scale: 1.1 }}
+                          whileTap={{ scale: 0.9 }}
+                          disabled={!canMutate}
+                          onClick={() => deleteMapping(m.id)}
+                          className="inline-flex min-w-[40px] min-h-[40px] items-center justify-center p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:bg-transparent"
+                          title={canMutate ? 'Delete Mapping' : READ_ONLY_HINT}
+                          aria-label={`Delete the client mapping ${m.value}`}
+                        >
+                          <Trash2 size={18} />
+                        </motion.button>
+                      </td>
+                    </motion.tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         {totalMappings > MAPPINGS_PER_PAGE && (
           <div className="flex items-center justify-between mt-4" data-testid="mappings-pagination">
             <span className="text-sm text-slate-500">

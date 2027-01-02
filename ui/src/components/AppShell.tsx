@@ -127,7 +127,7 @@ export function AppShell({ children, session }: { children: React.ReactNode; ses
   }, [location.pathname, session.can_view_settings]);
 
   return (
-    <div className="shell">
+    <div className={`shell${guestMessage ? ' has-guest-notice' : ''}`}>
       {/* Top Floating Header for Brand and User Actions */}
       <div className="shell-floating-header">
         <div className="shell-floating-brand flex items-center" style={{ pointerEvents: 'auto' }}>

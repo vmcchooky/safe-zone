@@ -109,17 +109,17 @@ test.describe('brands card', () => {
     await page.goto('/app/overrides');
     const card = page.getByTestId('brands-card');
 
-    await card.getByPlaceholder('Brand name (e.g., vietcombank)').fill('newbank');
+    await card.getByPlaceholder('Brand name').fill('newbank');
     // Invalid official domain: client-side validation, no request.
-    await card.getByPlaceholder('Official domain (e.g., vietcombank.com.vn)').fill('not a domain');
+    await card.getByPlaceholder('Official domain').fill('not a domain');
     await card.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByTestId('brands-form-error')).toContainText(
       'Official domain must be a valid domain',
     );
     expect(created).toBeNull();
 
-    await card.getByPlaceholder('Official domain (e.g., vietcombank.com.vn)').fill('newbank.com.vn');
-    await card.getByPlaceholder('Alternate domains, comma-separated (optional)').fill('newbank.com, nb.vn');
+    await card.getByPlaceholder('Official domain').fill('newbank.com.vn');
+    await card.getByPlaceholder('Alternate domains (optional)').fill('newbank.com, nb.vn');
     await card.getByRole('button', { name: 'Add', exact: true }).click();
 
     await expect.poll(() => created !== null).toBe(true);
@@ -154,7 +154,7 @@ test.describe('brands card', () => {
 
     await card.getByRole('button', { name: 'Edit the brand rule for oldbank' }).click();
     await expect(card.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
-    await card.getByPlaceholder('Brand name (e.g., vietcombank)').fill('renamedbank');
+    await card.getByPlaceholder('Brand name').fill('renamedbank');
     await card.getByRole('button', { name: 'Save', exact: true }).click();
 
     await expect.poll(() => updated !== null).toBe(true);

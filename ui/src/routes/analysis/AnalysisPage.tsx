@@ -261,10 +261,10 @@ export function AnalysisPage() {
         { method: 'POST' },
       );
       if (data.recorded) {
-        addToast('Cảm ơn bạn! Nhãn đã được ghi nhận cho quan sát URL.', 'success');
+        addToast('Đã ghi nhận nhãn URL.', 'success');
         setLastEventId('');
       } else {
-        addToast(`Nhãn chưa ghi nhận: ${data.reason || 'unknown'}`, 'info');
+        addToast(`Chưa ghi nhận: ${data.reason || 'unknown'}`, 'info');
       }
     } catch (err: any) {
       addToast(err.message || 'Không gửi được phản hồi URL', 'error');
@@ -289,7 +289,7 @@ export function AnalysisPage() {
           transition={{ duration: 0.3, ease: 'easeOut' }}
           className="mb-4"
         >
-          <div className="text-xs font-bold tracking-wider uppercase text-sky-600 mb-1.5 pl-8">
+          <div className="hidden sm:block text-xs font-bold tracking-wider uppercase text-sky-600 mb-1.5 pl-1">
             Analysis Deck
           </div>
           <div className="flex items-center gap-2.5">
@@ -360,7 +360,7 @@ export function AnalysisPage() {
                 type="url"
                 value={urlContext}
                 onChange={(e) => setUrlContext(e.target.value)}
-                placeholder="URL đầy đủ (tùy chọn, ví dụ https://example.com/login)"
+                placeholder="URL đầy đủ (tùy chọn)"
                 className="w-full bg-slate-50/70 border border-slate-200 rounded-2xl !py-4 !px-4 text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-500/20 focus:border-sky-500/40 hover:border-slate-300 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300"
                 spellCheck="false"
                 autoComplete="off"
@@ -408,13 +408,13 @@ export function AnalysisPage() {
           </form>
 
           <div className="mt-6 flex flex-wrap gap-2 items-center text-sm relative">
-            <span className="text-slate-500 font-medium mr-2">Quick actions:</span>
+            <span className="hidden sm:inline text-slate-500 font-medium mr-2">Quick actions</span>
             {['example.com', 'login-update.test', 'secure-wallet.test'].map((d, i) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => setQuickDomain(d)}
-                className={`bg-slate-50/50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out shadow-sm hover:border-sky-200 ${
+                className={`bg-slate-50/50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 min-h-[40px] rounded-lg transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out shadow-sm hover:border-sky-200 ${
                   i % 2 === 0
                     ? 'event-card-tilt-left hover:shadow-md'
                     : 'event-card-tilt-right hover:shadow-md'
@@ -472,10 +472,8 @@ export function AnalysisPage() {
                     className="flex-1 flex flex-col items-center justify-center text-center p-4 sm:p-8 text-slate-500"
                   >
                     <Target size={48} strokeWidth={1} className="mb-4 text-slate-400 opacity-50" />
-                    <h3 className="text-lg font-semibold text-slate-700 mb-2">Awaiting inspection target</h3>
-                    <p className="max-w-sm">
-                      Enter a domain above to generate verdict, score, confidence, signals, and evidence.
-                    </p>
+                    <h3 className="text-lg font-semibold text-slate-700 mb-2">No target yet</h3>
+                    <p className="max-w-sm">Enter a domain to inspect.</p>
                   </motion.div>
                 )}
 
@@ -547,20 +545,20 @@ export function AnalysisPage() {
                         </div>
                         {canMutate && lastEventId && (
                           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                            <span className="text-slate-500 font-medium">URL quan sát có đúng không?</span>
+                            <span className="text-slate-500 font-medium">URL đúng không?</span>
                             <button
                               type="button"
                               onClick={() => submitUrlLabel('benign')}
                               className="px-3 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition-colors"
                             >
-                              An toàn (benign)
+                              An toàn
                             </button>
                             <button
                               type="button"
                               onClick={() => submitUrlLabel('malicious')}
                               className="px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors"
                             >
-                              Lừa đảo/độc hại (malicious)
+                              Độc hại
                             </button>
                           </div>
                         )}
@@ -570,7 +568,7 @@ export function AnalysisPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
                         <div className="text-sm font-semibold text-slate-500 mb-3 flex items-center gap-2">
-                          <Fingerprint size={16} /> Signals Detected
+                          <Fingerprint size={16} /> Signals
                         </div>
                         <ul className="space-y-2">
                           {result.reasons && result.reasons.length > 0 ? (
@@ -584,14 +582,14 @@ export function AnalysisPage() {
                               </li>
                             ))
                           ) : (
-                            <li className="text-slate-500 text-sm">No specific signals detected.</li>
+                            <li className="text-slate-500 text-sm">No signals detected.</li>
                           )}
                         </ul>
                       </div>
 
                       <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col">
                         <div className="text-sm font-semibold text-slate-500 mb-2 flex items-center gap-2">
-                          <AlertTriangle size={16} /> OSINT Evidence
+                          <AlertTriangle size={16} /> Evidence
                         </div>
                         {result.evidence && result.evidence.length > 0 ? (
                           <div className="space-y-3 flex-1 overflow-y-auto max-h-48 pr-2">
@@ -629,12 +627,12 @@ export function AnalysisPage() {
                           </div>
                         ) : (
                           <div className="flex-1 text-slate-500 text-sm flex items-center">
-                            No external OSINT evidence found.
+                            No OSINT evidence.
                           </div>
                         )}
 
                         <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                          <div className="text-sm font-semibold text-slate-500">System Confidence</div>
+                          <div className="text-sm font-semibold text-slate-500">Confidence</div>
                           <div className="text-slate-900 font-bold bg-slate-100 px-2 py-0.5 rounded-md text-sm">
                             {Math.round(result.confidence * 100)}%
                           </div>
@@ -642,12 +640,11 @@ export function AnalysisPage() {
                       </div>
                     </div>
 
-                    <div className="mt-auto pt-4 border-t border-slate-100 flex flex-wrap justify-end gap-2 sm:gap-3">
+                    <div className="mt-auto pt-4 border-t border-slate-100 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end sm:gap-3">
                       <motion.button
                         initial={{ opacity: 0, scale: 0.3 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.05 }}
-                        style={{ backgroundColor: '#F4C2C2', color: '#f8fafc' }}
                         disabled={!canMutate || overridePending !== null}
                         title={canMutate ? 'Allow this domain' : READ_ONLY_HINT}
                         aria-disabled={!canMutate}
@@ -664,14 +661,14 @@ export function AnalysisPage() {
                               },
                               { method: 'POST' },
                             );
-                            addToast(`Successfully allowed ${result.domain}`, 'allow');
+                            addToast(`Allowed ${result.domain}`, 'allow');
                           } catch (err) {
                             addToast(`Failed: ${messageFromError(err)}`, 'error');
                           } finally {
                             setOverridePending(null);
                           }
                         }}
-                        className="px-5 sm:px-6 min-h-[44px] py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
+                        className="w-full sm:w-auto px-5 sm:px-6 min-h-[44px] py-2 rounded-xl font-bold shadow-sm bg-emerald-600 text-white hover:bg-emerald-700 active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
                       >
                         Allow
                       </motion.button>
@@ -679,7 +676,6 @@ export function AnalysisPage() {
                         initial={{ opacity: 0, scale: 0.3 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.1 }}
-                        style={{ backgroundColor: '#64748b', color: '#f8fafc' }}
                         disabled={!canMutate || overridePending !== null}
                         title={canMutate ? 'Block this domain' : READ_ONLY_HINT}
                         aria-disabled={!canMutate}
@@ -696,14 +692,14 @@ export function AnalysisPage() {
                               },
                               { method: 'POST' },
                             );
-                            addToast(`Successfully blocked ${result.domain}`, 'block');
+                            addToast(`Blocked ${result.domain}`, 'block');
                           } catch (err) {
                             addToast(`Failed: ${messageFromError(err)}`, 'error');
                           } finally {
                             setOverridePending(null);
                           }
                         }}
-                        className="px-5 sm:px-6 min-h-[44px] py-2 rounded-xl font-bold shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
+                        className="w-full sm:w-auto px-5 sm:px-6 min-h-[44px] py-2 rounded-xl font-bold shadow-sm bg-slate-600 text-white hover:bg-slate-700 active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:!scale-100 disabled:active:!translate-y-0"
                       >
                         Block
                       </motion.button>
@@ -738,7 +734,7 @@ export function AnalysisPage() {
                               }
                             }
                           }}
-                          className="bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 min-h-[44px] py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150"
+                          className="col-span-2 sm:col-span-1 w-full sm:w-auto bg-slate-50 hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 min-h-[44px] py-2 rounded-xl font-medium shadow-sm active:!scale-90 active:!translate-y-1 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 ease-out active:duration-150"
                         >
                           View Raw Data
                         </motion.button>
@@ -759,7 +755,7 @@ export function AnalysisPage() {
             >
               <div className="flex justify-between items-start mb-6">
                 <div>
-                  <div className="text-xs font-semibold tracking-wider uppercase text-slate-500 mb-1">
+                  <div className="hidden sm:block text-xs font-semibold tracking-wider uppercase text-slate-500 mb-1">
                     Event Stream
                   </div>
                   <h2 className="text-xl font-bold text-slate-900">Recent activity</h2>
@@ -846,7 +842,7 @@ export function AnalysisPage() {
                   <div className="p-2 bg-slate-50/50 rounded-xl border border-slate-50/80 shadow-sm shrink-0">
                     <Activity size={20} className="text-sky-600" />
                   </div>
-                  Raw Telemetry Data
+                  Raw Data
                 </h3>
                 <button
                   onClick={() => setShowRawData(false)}
@@ -862,7 +858,7 @@ export function AnalysisPage() {
                 {rawLoading ? (
                   <div className="flex flex-col items-center justify-center py-16 text-slate-500">
                     <Loader2 className="animate-spin mb-4" size={32} />
-                    <p className="text-sm font-medium">Inspecting DNS, TLS & WHOIS...</p>
+                    <p className="text-sm font-medium">Inspecting...</p>
                   </div>
                 ) : rawData ? (
                   <div className="bg-slate-50/30 rounded-xl border border-slate-50/60 shadow-[0_8px_32px_rgba(0,0,0,0.02),inset_0_0_20px_rgba(255,255,255,0.2)] overflow-x-auto">
@@ -1140,7 +1136,7 @@ export function AnalysisPage() {
                 ) : (
                   <div className="flex flex-col items-center justify-center py-16 text-slate-500">
                     <AlertTriangle size={32} className="mb-4 text-slate-400" />
-                    <p className="text-sm font-medium">Failed to load raw inspection data.</p>
+                    <p className="text-sm font-medium">Could not load raw data.</p>
                   </div>
                 )}
               </div>
@@ -1161,7 +1157,7 @@ export function AnalysisPage() {
               layout
               className={`pointer-events-auto px-4 sm:px-5 py-3 rounded-xl shadow-lg border backdrop-blur-md flex items-center gap-3 w-full sm:w-max sm:max-w-sm ${
                 t.type === 'allow'
-                  ? 'bg-[#F4C2C2]/90 border-[#F4C2C2] text-slate-50'
+                  ? 'bg-emerald-600/95 border-emerald-600 text-white'
                   : t.type === 'block'
                     ? 'bg-[#64748b]/90 border-[#64748b] text-slate-50'
                     : t.type === 'success'

@@ -317,7 +317,7 @@ export function SettingsPage() {
       if (coreDirtyFields.geminiKey) payload.gemini_api_key = data.geminiKey.trim();
       if (coreDirtyFields.webhookUrl) payload.agent_webhook_url = data.webhookUrl.trim();
       await apiJSON('/v1/settings', payload, { method: 'POST' });
-      showToast('Core integrations updated successfully', 'ok');
+      showToast('Integrations saved', 'ok');
       loadSettings();
     } catch (err: any) {
       showToast(err.message, 'err');
@@ -346,8 +346,8 @@ export function SettingsPage() {
         field === 'enabled'
           ? value
             ? 'Ad blocking enabled'
-            : 'Ad blocking disabled — service interruptions stopped'
-          : `Adblock match mode set to ${value}`,
+            : 'Ad blocking disabled'
+          : `Match mode: ${value}`,
         'ok',
       );
       loadSettings();
@@ -385,7 +385,7 @@ export function SettingsPage() {
         { method: 'POST' },
       );
       setAdblockPoliciesSaved(adblockPoliciesJson.trim());
-      showToast('Source policies saved — applied on every node within 30 seconds', 'ok');
+      showToast('Policies saved', 'ok');
       loadSettings();
     } catch (err: any) {
       showToast(err.message, 'err');
@@ -401,7 +401,7 @@ export function SettingsPage() {
     setSavingScoring(true);
     try {
       await apiJSON('/v1/config/analysis', fullScoring, { method: 'PUT' });
-      showToast('Scoring engine thresholds updated', 'ok');
+      showToast('Thresholds applied', 'ok');
     } catch (err: any) {
       showToast(err.message, 'err');
     } finally {
@@ -421,7 +421,7 @@ export function SettingsPage() {
       const normalized = normalizeAnalysisConfig(defaultData);
       setScoring(normalized);
       resetScoring(normalized);
-      showToast('Scoring thresholds reset to defaults', 'ok');
+      showToast('Defaults restored', 'ok');
     } catch (err: any) {
       showToast(err.message, 'err');
     } finally {
@@ -432,7 +432,7 @@ export function SettingsPage() {
   const handleSaveGuest = async (data: z.infer<typeof guestSchema>) => {
     if (mutationLocked) return;
     if (!data.guestPassword && !guest.exists) {
-      showToast('Password is required to initialize guest access', 'err');
+      showToast('Password required', 'err');
       return;
     }
     setSavingGuest(true);
@@ -441,7 +441,7 @@ export function SettingsPage() {
       if (data.guestPassword) payload.password = data.guestPassword;
 
       await apiJSON('/v1/settings/guest-access', payload, { method: 'POST' });
-      showToast('Guest access configurations saved', 'ok');
+      showToast('Guest access saved', 'ok');
       resetGuest({ guestPassword: '' });
       loadSettings();
     } catch (err: any) {
@@ -530,6 +530,25 @@ export function SettingsPage() {
       animate={{ opacity: 1 }}
       className="space-y-8 max-w-7xl mx-auto p-4 lg:p-8 pb-32"
     >
+      {/* Header */}
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        className="flex flex-col md:flex-row md:items-center justify-between gap-6"
+      >
+        <div>
+          <div className="hidden sm:block text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
+            Configuration
+          </div>
+          <div className="flex items-center gap-2.5">
+            <Settings size={24} className="text-sky-500" />
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight leading-none">Settings</h1>
+            <InfoTooltip content="Configure core integrations, scoring thresholds, and access controls." />
+          </div>
+        </div>
+      </motion.div>
+
       {/* Adblock control.
 
           This is the emergency stop for the layer that causes most false
@@ -542,17 +561,14 @@ export function SettingsPage() {
         data-testid="adblock-control"
         className="bg-white/70 backdrop-blur-xl border border-slate-200/80 rounded-3xl p-4 sm:p-6 shadow-sm"
       >
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
             <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
-              <Shield size={18} className="text-slate-500" />
+              <Shield size={18} className="text-slate-500 shrink-0" />
               Ad blocking
               <InfoTooltip content="Adblock is a content-policy layer, separate from security verdicts. Turn it off to stop service interruptions instantly; threat-feed, phishing and brand detection keep working either way." />
             </h2>
-            <p className="text-sm text-slate-500 mt-1">
-              Switches apply within 30 seconds without a restart. Turning it off never weakens malware or
-              phishing detection.
-            </p>
+            <p className="text-sm text-slate-500 mt-1">Applies in 30s. Detection unchanged.</p>
           </div>
           <button
             type="button"
@@ -562,7 +578,7 @@ export function SettingsPage() {
             data-testid="adblock-toggle"
             disabled={mutationLocked || savingAdblock}
             onClick={() => saveAdblock('enabled', !adblock.enabled)}
-            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition-colors before:absolute before:-inset-2 before:content-[''] disabled:opacity-50 ${
               adblock.enabled ? 'bg-emerald-500' : 'bg-slate-300'
             }`}
           >
@@ -574,8 +590,8 @@ export function SettingsPage() {
           </button>
         </div>
 
-        <div className="mt-5 pt-4 border-t border-slate-200/70 flex flex-wrap items-center gap-3">
-          <label htmlFor="adblock-match-mode" className="text-sm font-medium text-slate-700">
+        <div className="mt-5 pt-4 border-t border-slate-200/70 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+          <label htmlFor="adblock-match-mode" className="text-sm font-medium text-slate-700 shrink-0">
             Match mode
           </label>
           <select
@@ -584,17 +600,17 @@ export function SettingsPage() {
             value={adblock.match_mode}
             disabled={mutationLocked || savingAdblock}
             onChange={(e) => saveAdblock('mode', e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-50"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-50 sm:w-auto sm:max-w-md"
           >
-            <option value="suffix">suffix — blocks a domain and all its subdomains</option>
-            <option value="exact">exact — blocks only the listed hostname</option>
+            <option value="suffix">suffix — domain and all subdomains</option>
+            <option value="exact">exact — listed hostname only</option>
           </select>
-          {adblockBusy && <Loader2 size={16} className="animate-spin text-slate-400" />}
+          {adblockBusy && <Loader2 size={16} className="animate-spin text-slate-400 shrink-0" />}
         </div>
         <p className="text-xs text-slate-500 mt-2">
           {adblock.match_mode === 'suffix'
-            ? 'Suffix mode is broader and can block shared service infrastructure such as Firebase, Crashlytics or messaging endpoints.'
-            : 'Exact mode is narrower: only the hostnames literally listed in the source are blocked.'}
+            ? 'Also blocks shared services like Firebase.'
+            : 'Only listed hostnames.'}
         </p>
 
         <div className="mt-5 pt-4 border-t border-slate-200/70">
@@ -613,12 +629,10 @@ export function SettingsPage() {
             rows={6}
             disabled={mutationLocked || savingAdblock}
             onChange={(e) => setAdblockPoliciesJson(e.target.value)}
-            placeholder={
-              '{\n  "https://raw.githubusercontent.com/example/hosts": { "category": "tracking", "scope": "suffix" }\n}'
-            }
+            placeholder={'{\n  "https://example.com/hosts": { "category": "tracking", "scope": "suffix" }\n}'}
             className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs disabled:opacity-50"
           />
-          <div className="mt-2 flex items-center gap-3">
+          <div className="mt-2 flex flex-wrap items-center gap-3">
             <button
               type="button"
               data-testid="adblock-source-policies-save"
@@ -626,26 +640,24 @@ export function SettingsPage() {
                 mutationLocked || savingAdblock || adblockPoliciesJson.trim() === adblockPoliciesSaved
               }
               onClick={saveAdblockPolicies}
-              className="rounded-xl bg-slate-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+              className="min-h-[40px] rounded-xl bg-slate-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
             >
               Save policies
             </button>
             {adblockPoliciesJson.trim() === adblockPoliciesSaved ? (
-              <span className="text-xs text-slate-500">In sync with the server.</span>
+              <span className="text-xs text-slate-500">Synced</span>
             ) : (
-              <span className="text-xs text-amber-600">Unsaved changes.</span>
+              <span className="text-xs text-amber-600">Unsaved</span>
             )}
           </div>
           <p className="text-xs text-slate-500 mt-2">
-            Saved to the store and picked up by every node — including{' '}
-            <code className="font-mono">dns-resolver</code> — within 30 seconds, without a restart. Both
-            processes rebuild the rule trie when the policy fingerprint changes.
+            Applied to every node, including <code className="font-mono">dns-resolver</code>, within 30s.
           </p>
         </div>
       </motion.section>
 
       {/* Toasts */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-3">
+      <div className="pointer-events-none fixed bottom-24 left-3 right-3 z-[200] flex flex-col gap-3 sm:bottom-6 sm:left-auto sm:right-6">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
@@ -653,7 +665,7 @@ export function SettingsPage() {
               initial={{ opacity: 0, y: 20, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
-              className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border ${
+              className={`pointer-events-auto flex w-full items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border sm:w-auto sm:max-w-sm ${
                 t.type === 'ok'
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200/50 shadow-emerald-900/5'
                   : 'bg-red-50 text-red-800 border-red-200/50 shadow-red-900/5'
@@ -695,25 +707,6 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-        className="flex flex-col md:flex-row md:items-center justify-between gap-6"
-      >
-        <div>
-          <div className="text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
-            Configuration
-          </div>
-          <div className="flex items-center gap-2.5">
-            <Settings size={24} className="text-sky-500" />
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight leading-none">Settings</h1>
-            <InfoTooltip content="Configure core integrations, scoring thresholds, and access controls." />
-          </div>
-        </div>
-      </motion.div>
-
       {/* Main Grid Layout */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 items-start">
         {/* Left Column: Core & Access */}
@@ -734,7 +727,7 @@ export function SettingsPage() {
               </div>
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Core Integrations</h2>
-                <p className="text-sm text-slate-500">API keys and webhooks</p>
+                <p className="hidden sm:block text-sm text-slate-500">API keys and webhooks</p>
               </div>
             </div>
 
@@ -745,9 +738,7 @@ export function SettingsPage() {
                   <label htmlFor="gemini-key-input" className="block font-semibold text-slate-900 text-sm">
                     Gemini API Key
                   </label>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Used by AI classifier node. You can test a new key before saving.
-                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">Used by the AI classifier.</p>
                 </div>
                 <div className="relative">
                   <input
@@ -756,7 +747,7 @@ export function SettingsPage() {
                     disabled={mutationLocked}
                     {...registerCore('geminiKey')}
                     placeholder="Enter API Key"
-                    className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full pl-3 pr-12 sm:pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
                     autoComplete="off"
                   />
                   {coreErrors.geminiKey && (
@@ -769,7 +760,7 @@ export function SettingsPage() {
                         ? 'Hide Gemini API key'
                         : 'Show Gemini API key'
                     }
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                    className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 sm:right-2 sm:h-8 sm:w-8"
                     onClick={() => setShowApiKey(!showApiKey)}
                   >
                     {showApiKey && !geminiKeyValue.includes('*') ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -785,7 +776,7 @@ export function SettingsPage() {
                     type="button"
                     onClick={handleTestAi}
                     disabled={testingAi || mutationLocked}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
+                    className="flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
                   >
                     {testingAi ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                     Test API
@@ -799,9 +790,7 @@ export function SettingsPage() {
                   <label htmlFor="webhook-url-input" className="block font-semibold text-slate-900 text-sm">
                     Agent Webhook URL
                   </label>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Endpoint for instant alerts. You can test a new URL before saving.
-                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">Instant alert webhook.</p>
                 </div>
                 <div className="relative">
                   <input
@@ -812,7 +801,7 @@ export function SettingsPage() {
                     placeholder="https://..."
                     aria-invalid={coreErrors.webhookUrl ? true : undefined}
                     aria-describedby={coreErrors.webhookUrl ? 'webhook-url-error' : undefined}
-                    className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full pl-3 pr-12 sm:pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
                     autoComplete="off"
                   />
                   {coreErrors.webhookUrl && (
@@ -825,7 +814,7 @@ export function SettingsPage() {
                     aria-label={
                       showWebhook && !webhookUrlValue.includes('*') ? 'Hide webhook URL' : 'Show webhook URL'
                     }
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                    className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 sm:right-2 sm:h-8 sm:w-8"
                     onClick={() => setShowWebhook(!showWebhook)}
                   >
                     {showWebhook && !webhookUrlValue.includes('*') ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -841,7 +830,7 @@ export function SettingsPage() {
                     type="button"
                     onClick={handleTestAlert}
                     disabled={testingAlert || mutationLocked}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
+                    className="flex min-h-[40px] items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
                   >
                     {testingAlert ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                     Test Webhook
@@ -858,7 +847,7 @@ export function SettingsPage() {
                   >
                     Log Retention
                   </label>
-                  <p className="text-xs text-slate-500 mt-0.5">Days to keep diagnostic logs.</p>
+                  <p className="text-xs text-slate-500 mt-0.5">Days to keep logs.</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -910,7 +899,7 @@ export function SettingsPage() {
               </div>
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Guest Access</h2>
-                <p className="text-sm text-slate-500">Read-only dashboard viewers</p>
+                <p className="hidden sm:block text-sm text-slate-500">Read-only dashboard viewers</p>
               </div>
             </div>
 
@@ -922,7 +911,7 @@ export function SettingsPage() {
                       Enable Guest Mode
                     </h4>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Allows login as{' '}
+                      Login as{' '}
                       <code className="px-1 bg-slate-200 rounded text-slate-700 font-mono">guest</code>
                     </p>
                   </div>
@@ -934,7 +923,7 @@ export function SettingsPage() {
                     aria-labelledby="guest-mode-heading"
                     data-testid="guest-mode-toggle"
                     disabled={mutationLocked}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed ${guest.enabled ? 'bg-emerald-500' : 'bg-slate-300'} ${mutationLocked ? 'opacity-60' : ''}`}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors before:absolute before:-inset-2 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed ${guest.enabled ? 'bg-emerald-500' : 'bg-slate-300'} ${mutationLocked ? 'opacity-60' : ''}`}
                     onClick={() => {
                       if (mutationLocked) return;
                       setGuest((prev) => ({ ...prev, enabled: !prev.enabled }));
@@ -951,7 +940,7 @@ export function SettingsPage() {
                     htmlFor="guest-password-input"
                     className="block text-xs font-semibold text-slate-700"
                   >
-                    {guest.exists ? 'Reset Guest Password (Optional)' : 'Set Initial Guest Password'}
+                    {guest.exists ? 'Reset guest password' : 'Set guest password'}
                   </label>
                   <div className="relative">
                     <input
@@ -962,7 +951,7 @@ export function SettingsPage() {
                       placeholder="Enter password..."
                       aria-invalid={guestErrors.guestPassword ? true : undefined}
                       aria-describedby={guestErrors.guestPassword ? 'guest-password-error' : undefined}
-                      className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="w-full pl-3 pr-12 sm:pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] text-sm font-mono text-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
                       autoComplete="new-password"
                     />
                     {guestErrors.guestPassword && (
@@ -973,7 +962,7 @@ export function SettingsPage() {
                     <button
                       type="button"
                       aria-label={showGuestPassword ? 'Hide guest password' : 'Show guest password'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                      className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 sm:right-2 sm:h-8 sm:w-8"
                       onClick={() => setShowGuestPassword(!showGuestPassword)}
                     >
                       {showGuestPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -1013,14 +1002,16 @@ export function SettingsPage() {
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">Engine Thresholds</h2>
-                  <p className="text-sm text-slate-500">Fine-grained scoring weights and heuristics</p>
+                  <p className="hidden sm:block text-sm text-slate-500">
+                    Fine-grained scoring weights and heuristics
+                  </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center md:gap-3">
                 <button
                   onClick={handleResetScoring}
                   disabled={savingScoring || mutationLocked}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap px-4 py-2 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm disabled:opacity-50 disabled:cursor-not-allowed md:w-auto"
                 >
                   <RotateCcw size={14} />
                   Reset Defaults
@@ -1028,7 +1019,7 @@ export function SettingsPage() {
                 <button
                   onClick={handleSubmitScoring(handleSaveScoring)}
                   disabled={savingScoring || mutationLocked}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed md:w-auto"
                 >
                   {savingScoring ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                   Apply Config
@@ -1041,7 +1032,7 @@ export function SettingsPage() {
               <div className="p-5 rounded-2xl bg-white border border-slate-100 shadow-sm space-y-4">
                 <h3 className="font-semibold text-slate-800 flex items-center gap-2 text-sm">
                   <Globe size={16} className="text-sky-500" />
-                  Domain Structure Analysis
+                  Domain Structure
                 </h3>
 
                 <div className="grid grid-cols-2 gap-x-4 gap-y-3 items-center">
@@ -1289,8 +1280,8 @@ export function SettingsPage() {
                   >
                     Suspicious Keywords Dictionary
                   </label>
-                  <p className="text-xs text-slate-500 mb-3">
-                    Add exact match substrings that indicate phishing or scams.
+                  <p className="hidden sm:block text-xs text-slate-500 mb-3">
+                    Add phishing or scam keywords.
                   </p>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 min-h-[120px]">
                     <div className="flex flex-wrap gap-2 mb-3">
@@ -1309,7 +1300,7 @@ export function SettingsPage() {
                               aria-label={`Remove keyword ${kw}`}
                               disabled={mutationLocked}
                               onClick={() => handleRemoveKeyword(kw)}
-                              className="text-slate-400 hover:text-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1 focus-visible:ring-offset-white rounded transition-colors ml-1 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="ml-0.5 -my-1 -mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 transition-colors hover:text-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <X size={14} />
                             </button>
@@ -1324,7 +1315,7 @@ export function SettingsPage() {
                         type="text"
                         disabled={mutationLocked}
                         className="flex-1 bg-transparent border-none focus:ring-0 text-sm outline-none placeholder:text-slate-400 font-medium text-slate-700 disabled:cursor-not-allowed"
-                        placeholder="Add keyword and press Enter..."
+                        placeholder="Add keyword..."
                         value={newKeyword}
                         onChange={(e) => setNewKeyword(e.target.value)}
                         onKeyDown={handleAddKeyword}
@@ -1341,6 +1332,7 @@ export function SettingsPage() {
       <style>{`
         .settings-num-input {
           width: 100%;
+          min-height: 40px;
           padding: 0.4rem 0.75rem;
           background-color: #f8fafc;
           border: 1px solid #e2e8f0;

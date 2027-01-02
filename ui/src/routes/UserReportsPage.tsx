@@ -173,7 +173,7 @@ export function UserReportsPage() {
         className="flex flex-col md:flex-row md:items-center justify-between gap-6"
       >
         <div>
-          <div className="text-amber-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
+          <div className="hidden sm:block text-amber-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
             Feedback
           </div>
           <div className="flex items-center gap-2.5">
@@ -184,10 +184,10 @@ export function UserReportsPage() {
         </div>
       </motion.div>
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Report queue summary">
+      <section className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Report queue summary">
         {[
           {
-            label: 'Pending review',
+            label: 'Pending',
             value: data?.counts?.pending ?? 0,
             tone: 'text-amber-700 bg-amber-50 border-amber-200',
           },
@@ -202,9 +202,11 @@ export function UserReportsPage() {
             tone: 'text-rose-700 bg-rose-50 border-rose-200',
           },
         ].map((item) => (
-          <div key={item.label} className={`rounded-2xl border px-5 py-4 ${item.tone}`}>
-            <div className="text-2xl font-bold tabular-nums">{item.value}</div>
-            <div className="mt-1 text-xs font-semibold uppercase tracking-wide opacity-75">{item.label}</div>
+          <div key={item.label} className={`rounded-2xl border px-3 py-3 sm:px-5 sm:py-4 ${item.tone}`}>
+            <div className="text-xl font-bold tabular-nums sm:text-2xl">{item.value}</div>
+            <div className="mt-1 text-[11px] font-semibold uppercase leading-tight tracking-wide opacity-75 sm:text-xs">
+              {item.label}
+            </div>
           </div>
         ))}
       </section>
@@ -216,7 +218,7 @@ export function UserReportsPage() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
             <input
               type="text"
-              placeholder="Search domains or notes..."
+              placeholder="Search reports"
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -293,11 +295,93 @@ export function UserReportsPage() {
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
             <MessageSquareWarning className="w-12 h-12 text-slate-300 mb-4" />
             <h3 className="text-base font-semibold text-slate-800">No Reports Found</h3>
-            <p className="text-sm text-slate-500 mt-1">There are no user reports matching your criteria.</p>
+            <p className="hidden sm:block text-sm text-slate-500 mt-1">
+              There are no user reports matching your criteria.
+            </p>
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto flex-1">
+            <div className="divide-y divide-slate-100/80 sm:hidden">
+              {currentItems.map((report) => {
+                const statusTone =
+                  report.status === 'resolved'
+                    ? 'bg-blue-50 text-blue-700 border-blue-200/60'
+                    : report.status === 'rejected'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200/60'
+                      : 'bg-amber-50 text-amber-700 border-amber-200/60';
+                return (
+                  <article key={report.id} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <span
+                          className="block truncate font-mono text-sm font-medium text-slate-700"
+                          title={report.domain}
+                        >
+                          {report.domain}
+                        </span>
+                        <span className="mt-1 block text-xs text-slate-400">
+                          {new Date(report.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${statusTone}`}
+                      >
+                        {report.status.charAt(0).toUpperCase() + report.status.slice(1)}
+                      </span>
+                    </div>
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                      <dt className="text-slate-400">Contact</dt>
+                      <dd className="min-w-0 truncate text-slate-600" title={report.contact || 'Anonymous'}>
+                        {report.contact || <span className="italic text-slate-400">Anonymous</span>}
+                      </dd>
+                      <dt className="text-slate-400">Note</dt>
+                      <dd className="min-w-0 whitespace-pre-wrap break-words text-slate-600">
+                        {report.note || '-'}
+                      </dd>
+                      {report.review_reason ? (
+                        <>
+                          <dt className="text-slate-400">Review</dt>
+                          <dd className="min-w-0 break-words text-slate-400">
+                            {report.resolution_action}: {report.review_reason}
+                          </dd>
+                        </>
+                      ) : null}
+                    </dl>
+                    {report.status !== 'resolved' && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          onClick={() => openReview(report, 'allow')}
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-100"
+                          title="Allow this domain (Override)"
+                          aria-label={`Allow ${report.domain} as a false positive`}
+                        >
+                          <ShieldCheck className="h-4 w-4" />
+                          Allow
+                        </button>
+                        <button
+                          onClick={() => openReview(report, 'resolved')}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-blue-50 hover:text-blue-600"
+                          title="Resolve the report and stop blocking this domain"
+                          aria-label={`Resolve the report for ${report.domain} and stop blocking it`}
+                        >
+                          <CheckCircle2 className="h-5 w-5" />
+                        </button>
+                        <button
+                          onClick={() => openReview(report, 'rejected')}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                          title="Reject Report"
+                          aria-label={`Reject the report for ${report.domain}`}
+                        >
+                          <XCircle className="h-5 w-5" />
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="hidden sm:block overflow-x-auto flex-1">
               <table className="w-full text-left text-sm sm:text-base whitespace-nowrap min-w-[860px]">
                 <thead className="bg-slate-50/50 text-slate-500 border-b border-slate-200/50">
                   <tr>
@@ -413,7 +497,7 @@ export function UserReportsPage() {
                     onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                     disabled={safeCurrentPage === 1}
                     aria-label="Previous page"
-                    className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -432,7 +516,7 @@ export function UserReportsPage() {
                           onClick={() => setCurrentPage(page)}
                           aria-label={`Page ${page}`}
                           aria-current={safeCurrentPage === page ? 'page' : undefined}
-                          className={`min-w-[38px] h-9 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
+                          className={`min-w-[40px] h-10 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
                             safeCurrentPage === page
                               ? 'bg-amber-50 text-amber-600 font-semibold'
                               : 'text-slate-600 hover:bg-slate-100 active:bg-slate-200'
@@ -447,7 +531,7 @@ export function UserReportsPage() {
                     onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                     disabled={safeCurrentPage === totalPages}
                     aria-label="Next page"
-                    className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
@@ -476,11 +560,11 @@ export function UserReportsPage() {
               initial={{ opacity: 0, y: 20, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.98 }}
-              className="w-full max-w-xl rounded-3xl border border-white/60 bg-white p-6 shadow-2xl"
+              className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-3xl border border-white/60 bg-white p-4 shadow-2xl sm:p-6"
             >
               <div className="flex items-start justify-between gap-4">
-                <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                <div className="min-w-0">
+                  <div className="hidden sm:block text-xs font-bold uppercase tracking-wider text-amber-600">
                     Operator decision
                   </div>
                   <h2 id="review-dialog-title" className="mt-1 text-xl font-bold text-slate-900">
@@ -498,7 +582,7 @@ export function UserReportsPage() {
                   type="button"
                   onClick={closeReview}
                   disabled={isSubmittingReview}
-                  className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
                   aria-label="Close review dialog"
                 >
                   <XCircle className="h-5 w-5" />
@@ -515,19 +599,19 @@ export function UserReportsPage() {
                 maxLength={2000}
                 value={reviewReason}
                 onChange={(event) => setReviewReason(event.target.value)}
-                placeholder="Describe what was verified, the related ticket/evidence, and whether this decision is temporary."
+                placeholder="Verification details, ticket or evidence."
                 className="mt-2 w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-amber-400 focus:bg-white focus:ring-4 focus:ring-amber-100"
               />
               <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
-                <span>Minimum 8 characters; reviewer and time are recorded automatically.</span>
+                <span>Min 8 characters.</span>
                 <span>{reviewReason.length}/2000</span>
               </div>
 
               {reviewDraft.action === 'allow' || reviewDraft.action === 'resolved' ? (
                 <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                   {reviewDraft.action === 'allow'
-                    ? 'This creates a global allow override and resolves pending reports for the same domain atomically.'
-                    : 'Resolving a report also creates a global allow override for this domain and resolves the other pending reports for it. The domain stops being blocked everywhere.'}
+                    ? 'Creates a global allow override and resolves pending reports for this domain.'
+                    : 'Also creates a global allow override and resolves other pending reports for this domain.'}
                 </div>
               ) : null}
 
@@ -536,7 +620,7 @@ export function UserReportsPage() {
                   type="button"
                   onClick={closeReview}
                   disabled={isSubmittingReview}
-                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                  className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -544,7 +628,7 @@ export function UserReportsPage() {
                   type="button"
                   onClick={() => void submitReview()}
                   disabled={isSubmittingReview || reviewReason.trim().length < 8}
-                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
                     reviewDraft.action === 'rejected'
                       ? 'bg-rose-600 hover:bg-rose-700'
                       : reviewDraft.action === 'allow'
@@ -562,7 +646,7 @@ export function UserReportsPage() {
       </AnimatePresence>
 
       <div
-        className="fixed bottom-6 right-6 z-[200] flex flex-col-reverse gap-3 pointer-events-none"
+        className="pointer-events-none fixed bottom-24 left-3 right-3 z-[200] flex flex-col-reverse gap-3 sm:bottom-6 sm:left-auto sm:right-6"
         aria-live="polite"
       >
         <AnimatePresence>
@@ -572,7 +656,7 @@ export function UserReportsPage() {
               initial={{ opacity: 0, x: 32, scale: 0.96 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 32, scale: 0.96 }}
-              className={`pointer-events-auto flex items-center gap-3 rounded-xl border px-4 py-3 shadow-lg backdrop-blur-md ${
+              className={`pointer-events-auto flex w-full items-center gap-3 rounded-xl border px-4 py-3 shadow-lg backdrop-blur-md sm:w-auto sm:max-w-sm ${
                 toast.type === 'success'
                   ? 'border-emerald-200 bg-emerald-50/95 text-emerald-800'
                   : 'border-rose-200 bg-rose-50/95 text-rose-800'

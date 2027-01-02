@@ -158,7 +158,7 @@ export function OverridesPage() {
         className="flex flex-col md:flex-row md:items-center justify-between gap-6"
       >
         <div>
-          <div className="text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
+          <div className="hidden sm:block text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
             Policy Controls
           </div>
           <div className="flex items-center gap-2.5">
@@ -185,7 +185,7 @@ export function OverridesPage() {
           <div className="w-full sm:w-72 sm:shrink-0 space-y-1">
             <input
               type="text"
-              placeholder="e.g., trusted-domain.com"
+              placeholder="Domain"
               {...register('domain')}
               className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm ${errors.domain ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
               disabled={isSubmitting}
@@ -222,7 +222,7 @@ export function OverridesPage() {
           <div className="w-full sm:flex-1 sm:min-w-[200px] space-y-1">
             <input
               type="text"
-              placeholder="Reason for override..."
+              placeholder="Reason (optional)"
               {...register('reason')}
               className={`w-full h-11 px-4 bg-white/80 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm ${errors.reason ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500'}`}
               disabled={isSubmitting}
@@ -265,7 +265,9 @@ export function OverridesPage() {
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
             <ShieldAlert className="w-12 h-12 text-slate-300 mb-4" />
             <h3 className="text-base font-semibold text-slate-800">No Overrides Found</h3>
-            <p className="text-sm text-slate-500 mt-1">Custom allow and block rules will appear here.</p>
+            <p className="hidden sm:block text-sm text-slate-500 mt-1">
+              Custom allow and block rules will appear here.
+            </p>
           </div>
         ) : (
           <>
@@ -277,7 +279,9 @@ export function OverridesPage() {
                     <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-28 text-center">Action</th>
                     <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium">Reason</th>
                     <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium w-24">Source</th>
-                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium text-right w-24">Manage</th>
+                    <th className="px-4 sm:px-6 py-3 sm:py-4 font-medium text-right w-24 max-sm:sticky max-sm:right-0 max-sm:z-10 max-sm:bg-slate-50 max-sm:shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.25)]">
+                      Manage
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100/80">
@@ -327,7 +331,7 @@ export function OverridesPage() {
                             {override.source || 'manual'}
                           </span>
                         </td>
-                        <td className="px-4 sm:px-6 py-3 sm:py-4 text-right">
+                        <td className="px-4 sm:px-6 py-3 sm:py-4 text-right w-24 max-sm:sticky max-sm:right-0 max-sm:z-10 max-sm:bg-white">
                           <button
                             onClick={() => handleDelete(override.domain)}
                             disabled={!canMutate}
@@ -355,7 +359,7 @@ export function OverridesPage() {
                     onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                     disabled={safeCurrentPage === 1}
                     aria-label="Previous page"
-                    className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -374,7 +378,7 @@ export function OverridesPage() {
                           onClick={() => setCurrentPage(page)}
                           aria-label={`Page ${page}`}
                           aria-current={safeCurrentPage === page ? 'page' : undefined}
-                          className={`min-w-[38px] h-9 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
+                          className={`min-w-[40px] h-10 flex items-center justify-center rounded-lg text-sm font-medium active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 ${
                             safeCurrentPage === page
                               ? 'bg-blue-50 text-blue-600 font-semibold'
                               : 'text-slate-600 hover:bg-slate-100 active:bg-slate-200'
@@ -389,7 +393,7 @@ export function OverridesPage() {
                     onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                     disabled={safeCurrentPage === totalPages}
                     aria-label="Next page"
-                    className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>

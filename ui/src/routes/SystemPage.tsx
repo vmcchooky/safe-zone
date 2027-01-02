@@ -147,7 +147,7 @@ function SystemPageContent() {
         className="flex flex-col md:flex-row md:items-center justify-between gap-6"
       >
         <div>
-          <div className="text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
+          <div className="hidden sm:block text-sky-600 font-bold uppercase tracking-wider text-xs mb-1.5 pl-1">
             Infrastructure & Core
           </div>
           <div className="flex items-center gap-2.5">
@@ -185,7 +185,7 @@ function SystemPageContent() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">System Health</h2>
-              <p className="text-sm text-slate-500">Real-time resource utilization</p>
+              <p className="hidden sm:block text-sm text-slate-500">Real-time resource utilization</p>
             </div>
           </div>
 
@@ -221,19 +221,19 @@ function SystemPageContent() {
               </div>
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Database Size</span>
+                  <span className="text-slate-500">Database</span>
                   <span className="font-medium text-slate-900">
                     {(agentResponse?.database_stats?.file_size_mb || 0).toFixed(2)} MB
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Disk Free Space</span>
+                  <span className="text-slate-500">Disk Free</span>
                   <span className="font-medium text-slate-900">
                     {(agentResponse?.database_stats?.disk_free_gb || 0).toFixed(2)} GB
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Telemetry Retention</span>
+                  <span className="text-slate-500">Retention</span>
                   <span className="font-medium text-slate-900">
                     {agentResponse?.telemetry_retention_days || 30} Days
                   </span>
@@ -258,7 +258,7 @@ function SystemPageContent() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">Core Services</h2>
-              <p className="text-sm text-slate-500">Backend API & integrations</p>
+              <p className="hidden sm:block text-sm text-slate-500">Backend API & integrations</p>
             </div>
           </div>
 
@@ -353,7 +353,7 @@ function SystemPageContent() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">Cache Management</h2>
-              <p className="text-sm text-slate-500">In-memory bloom filters & threat data</p>
+              <p className="hidden sm:block text-sm text-slate-500">In-memory bloom filters & threat data</p>
             </div>
           </div>
 
@@ -378,13 +378,13 @@ function SystemPageContent() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Memory Usage (RAM)</span>
+                <span className="text-slate-500">RAM</span>
                 <span className="font-medium text-slate-900">
                   {(agentResponse?.whitelist_stats?.bloom_size_ram_kb || 0).toFixed(2)} KB
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">False Positive Rate</span>
+                <span className="text-slate-500">FPR</span>
                 <span className="font-medium text-slate-900">
                   {((agentResponse?.whitelist_stats?.fpr || 0) * 100).toFixed(4)}%
                 </span>
@@ -417,13 +417,12 @@ function SystemPageContent() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">System Logs</h2>
-              <p className="text-sm text-slate-500">Export and view diagnostic logs</p>
+              <p className="hidden sm:block text-sm text-slate-500">Diagnostic logs, last 7 days</p>
             </div>
           </div>
 
-          <div className="text-sm text-slate-600 mb-6 bg-orange-50/50 p-4 rounded-2xl border border-orange-100/50">
-            Download diagnostic logs to troubleshoot agent engine issues, network errors, and system faults.
-            Logs contain the last 7 days of activity.
+          <div className="hidden sm:block text-sm text-slate-600 mb-6 bg-orange-50/50 p-4 rounded-2xl border border-orange-100/50">
+            Last 7 days of diagnostic logs.
           </div>
 
           <motion.button
@@ -435,7 +434,7 @@ function SystemPageContent() {
             className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-slate-200 hover:border-slate-300 text-slate-700 hover:text-slate-900 rounded-xl font-medium transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download size={18} />
-            Download Diagnostic Logs
+            Download Logs
           </motion.button>
         </motion.section>
       </div>
@@ -453,18 +452,18 @@ function SystemPageContent() {
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900">Request Metrics</h2>
-            <p className="text-sm text-slate-500">API endpoint performance and latency</p>
+            <p className="hidden sm:block text-sm text-slate-500">API endpoint performance and latency</p>
           </div>
         </div>
 
         <div className="overflow-x-auto relative z-10">
-          <table className="w-full text-left border-collapse text-sm">
+          <table className="w-full min-w-[640px] text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-slate-200">
-                <th className="pb-3 font-semibold text-slate-500">ENDPOINT</th>
-                <th className="pb-3 font-semibold text-slate-500">REQUESTS</th>
-                <th className="pb-3 font-semibold text-slate-500">AVG LATENCY</th>
-                <th className="pb-3 font-semibold text-slate-500">MAX LATENCY</th>
+              <tr className="border-b border-slate-200 whitespace-nowrap">
+                <th className="pb-3 pr-4 font-semibold text-slate-500">ENDPOINT</th>
+                <th className="pb-3 pr-4 font-semibold text-slate-500">REQUESTS</th>
+                <th className="pb-3 pr-4 font-semibold text-slate-500">AVG LATENCY</th>
+                <th className="pb-3 pr-4 font-semibold text-slate-500">MAX LATENCY</th>
                 <th className="pb-3 font-semibold text-slate-500 text-right">OUTCOME</th>
               </tr>
             </thead>
@@ -482,7 +481,10 @@ function SystemPageContent() {
                     metric.count > 0 ? (metric.total_duration_ms / metric.count).toFixed(2) : '0.00';
                   const outcome = requestOutcome(endpoint, metric.last_status);
                   return (
-                    <tr key={endpoint} className="group hover:bg-slate-50/50 transition-colors">
+                    <tr
+                      key={endpoint}
+                      className="group hover:bg-slate-50/50 transition-colors whitespace-nowrap"
+                    >
                       <td className="py-3 pr-4 font-medium text-slate-700">{endpoint}</td>
                       <td className="py-3 px-4 text-slate-600">{metric.count.toLocaleString()}</td>
                       <td className="py-3 px-4 text-slate-600">{avgLatency} ms</td>
