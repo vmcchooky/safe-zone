@@ -18,7 +18,7 @@ export function InfoTooltip({
 
   return (
     <div
-      className="relative inline-flex items-center justify-center cursor-help"
+      className="info-tooltip-trigger relative inline-flex items-center justify-center cursor-help"
       tabIndex={0}
       role="button"
       aria-label={typeof content === 'string' ? content : 'More information'}

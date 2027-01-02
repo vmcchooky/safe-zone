@@ -200,13 +200,13 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                 </div>
               </div>
 
-              <div className="px-8 py-6 bg-slate-50/50 border-t border-slate-100/50 flex justify-center gap-3 relative z-10">
+              <div className="px-4 py-4 sm:px-8 sm:py-6 bg-slate-50/50 border-t border-slate-100/50 flex justify-center gap-3 relative z-10">
                 {config.isConfirm && (
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={handleCancel}
-                    className="px-6 py-2.5 text-sm font-semibold text-slate-700 bg-white/80 border border-slate-200/80 rounded-2xl hover:bg-slate-100 hover:text-slate-900 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm"
+                    className="min-h-[44px] px-6 py-2.5 text-sm font-semibold text-slate-700 bg-white/80 border border-slate-200/80 rounded-2xl hover:bg-slate-100 hover:text-slate-900 transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-sm"
                   >
                     {config.cancelText}
                   </motion.button>
@@ -215,7 +215,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
                   onClick={handleConfirm}
-                  className={`px-6 py-2.5 text-sm font-semibold text-white rounded-2xl transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-md ${
+                  className={`min-h-[44px] px-6 py-2.5 text-sm font-semibold text-white rounded-2xl transition-[color,background-color,border-color,box-shadow,transform,opacity] shadow-md ${
                     config.type === 'error'
                       ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20'
                       : config.type === 'warning'

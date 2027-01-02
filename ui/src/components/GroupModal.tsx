@@ -235,22 +235,22 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl bg-white/80 backdrop-blur-xl border border-white rounded-3xl shadow-2xl z-[101] overflow-hidden flex flex-col max-h-[90vh]"
+            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-1.5rem)] max-w-2xl bg-white/80 backdrop-blur-xl border border-white rounded-3xl shadow-2xl z-[101] overflow-hidden flex flex-col max-h-[90dvh]"
           >
-            <div className="flex items-center justify-between p-6 border-b border-black/5 bg-white/50">
-              <h2 id="group-modal-title" className="text-xl font-semibold text-slate-900">
+            <div className="flex items-center justify-between p-4 sm:p-6 border-b border-black/5 bg-white/50">
+              <h2 id="group-modal-title" className="text-lg font-semibold text-slate-900 sm:text-xl">
                 {group ? 'Edit Policy Group' : 'New Policy Group'}
               </h2>
               <button
                 onClick={closeAndRestoreFocus}
                 aria-label="Close"
-                className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center hover:bg-slate-100 rounded-full text-slate-500 transition-colors"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1 custom-scrollbar">
               <form id="group-form" onSubmit={handleSubmit(onSubmit, handleInvalid)} className="space-y-8">
                 {apiError && (
                   <div
@@ -276,7 +276,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                       aria-invalid={errors.name ? true : undefined}
                       aria-describedby={errors.name ? 'group-name-error' : undefined}
                       {...register('name')}
-                      placeholder="e.g., Office WiFi, Guest Network"
+                      placeholder="e.g., Office WiFi"
                       className={`w-full bg-white border rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] ${errors.name ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-sky-500/20 focus:border-sky-500'}`}
                     />
                     {errors.name && (
@@ -298,7 +298,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                       aria-invalid={errors.description ? true : undefined}
                       aria-describedby={errors.description ? 'group-description-error' : undefined}
                       {...register('description')}
-                      placeholder="Optional details about this group"
+                      placeholder="Optional description"
                       className={`w-full bg-white border rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] ${errors.description ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 focus:ring-sky-500/20 focus:border-sky-500'}`}
                     />
                     {errors.description && (
@@ -350,7 +350,9 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                                   >
                                     {cat.name}
                                   </div>
-                                  <div className="text-xs text-slate-500 mt-0.5 line-clamp-2">{cat.desc}</div>
+                                  <div className="hidden sm:block text-xs text-slate-500 mt-0.5 line-clamp-2">
+                                    {cat.desc}
+                                  </div>
                                 </div>
                               </div>
                               <div
@@ -399,7 +401,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                               >
                                 Strict Phishing Protection
                               </div>
-                              <div className="text-xs text-slate-500 mt-0.5">
+                              <div className="hidden sm:block text-xs text-slate-500 mt-0.5">
                                 Aggressively block domains resembling popular brands.
                               </div>
                             </div>
@@ -441,7 +443,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                               >
                                 Strict Malware Filtering
                               </div>
-                              <div className="text-xs text-slate-500 mt-0.5">
+                              <div className="hidden sm:block text-xs text-slate-500 mt-0.5">
                                 Block newly registered domains and low-reputation IPs.
                               </div>
                             </div>
@@ -461,11 +463,11 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
               </form>
             </div>
 
-            <div className="p-6 border-t border-black/5 bg-white/50 flex justify-end gap-3">
+            <div className="p-4 sm:p-6 border-t border-black/5 bg-white/50 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={closeAndRestoreFocus}
-                className="px-5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
               >
                 Cancel
               </button>
@@ -474,7 +476,7 @@ export function GroupModal({ isOpen, onClose, onSave, group, canMutate }: GroupM
                 form="group-form"
                 disabled={saving || !canMutate}
                 title={canMutate ? undefined : READ_ONLY_HINT}
-                className="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
               >
                 {saving && (
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

@@ -76,6 +76,12 @@ PR merges to `main`, oldest batch first.
   card heights/padding, horizontally scrollable tables on telemetry, endpoints,
   overrides, snapshots and raw inspection, wrapping action rows/pagination,
   touch-visible row actions, and mobile-safe toast/modal placement.
+- Mobile UI refinement — settings no longer overflow on phones, the guest
+  notice popover stays on-screen and clears the page heading, policy-group and
+  report dialogs keep viewport margins, row actions stay pinned on narrow
+  tables, reports render as mobile cards, telemetry stats use a 2-column phone
+  grid, tap targets meet touch sizing, and verbose labels/copy are trimmed on
+  small screens.
 
 - OSINT partial-source label + publication-date shadow prototype (Wave 7C) —
   no verdict or scoring change: `Report` now carries `partial`, `sources_total`

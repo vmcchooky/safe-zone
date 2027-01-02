@@ -543,6 +543,7 @@
   display: grid;
   width: 32px;
   height: 32px;
+  margin-left: -16px;
   padding: 0;
   place-items: center;
   color: #9f6516;
@@ -553,7 +554,6 @@
     0 7px 16px rgba(120, 53, 15, 0.16),
     inset 0 1px rgba(255, 255, 255, 0.9);
   cursor: help;
-  transform: translateX(-50%);
   transition:
     color 180ms ease,
     background 180ms ease,
@@ -831,21 +831,54 @@
     padding-bottom: calc(118px + env(safe-area-inset-bottom, 0px));
   }
 
+  .shell.has-guest-notice .shell-main {
+    padding-top: calc(112px + env(safe-area-inset-top, 0px));
+  }
+
+  .guest-notice-bell::after {
+    position: absolute;
+    inset: -6px;
+    content: '';
+    border-radius: 999px;
+  }
+
   .guest-notice-bubble {
-    left: 50%;
-    width: min(320px, calc(100vw - 24px));
-    transform: translate(-50%, -7px) scale(0.96);
+    position: fixed;
+    top: calc(108px + env(safe-area-inset-top, 0px));
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+    transform: translateY(-6px) scale(0.98);
     transform-origin: top center;
   }
 
   .guest-notice-bubble::before {
-    left: calc(50% - 6px);
+    left: 18px;
   }
 
   .guest-notice-bell:hover .guest-notice-bubble,
   .guest-notice-bell:focus-visible .guest-notice-bubble,
   .guest-notice-bell.is-open .guest-notice-bubble {
-    transform: translate(-50%, 0) scale(1);
+    transform: translateY(0) scale(1);
+  }
+
+  .shell-floating-dock-inner:has(a:only-child) {
+    width: auto;
+    min-width: 132px;
+  }
+
+  .shell-floating-dock-inner:has(a:only-child) a {
+    flex: 1 1 auto;
+    min-width: 112px;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .info-tooltip-trigger {
+    min-width: 32px;
+    min-height: 32px;
+    margin: -7px;
   }
 }
 
